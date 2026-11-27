@@ -16,6 +16,10 @@ export type TurnState = {
   remoteFallback: string | null;
   /** escolha do roteador LPF (KALLY_ROUTER=lpf), com os candidatos e o registro da camada externa */
   lpf: LpfDecision | null;
+  /** a escolha do LPF vale neste pedido (KALLY_ROUTER=lpf); senão é só sombra no registro */
+  lpfApplied: boolean;
+  /** o modelo que deveria responder (antes de qualquer queda) */
+  intended: string | null;
   /** o texto já mandado à pessoa */
   answer: string;
   continuations: number;
@@ -30,5 +34,5 @@ export type TurnState = {
 };
 
 export function newTurn(): TurnState {
-  return { route: { target: "local", reason: "fora do pipeline" }, remoteFallback: null, lpf: null, answer: "", continuations: 0, deepReport: null, postReview: null, modelName: null, stats: null, lease: null, firstText: 0 };
+  return { route: { target: "local", reason: "fora do pipeline" }, remoteFallback: null, lpf: null, lpfApplied: false, intended: null, answer: "", continuations: 0, deepReport: null, postReview: null, modelName: null, stats: null, lease: null, firstText: 0 };
 }

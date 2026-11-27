@@ -62,6 +62,11 @@ export type GenerateInput = {
 
 export async function generateAnswer(t: TurnState, g: GenerateInput): Promise<void> {
   const { send, emit, cleaner, cancel, message, ownWords, mode, competence, casual, effort, plan, essential, prompt, fullPrompt, competenceArgs, withMemory, examples, web, canDraft, shortMaterial, bigPost, model, temperature, maxTokens, extra, codingTurn, dev, devLight } = g;
+  // Remoto: o modelo escolhido pelo LPF (KALLY_ROUTER=lpf), o Kally Coding ou a Kally 32.
+  const lpfModel = t.lpfApplied && t.lpf && t.lpf.tier !== "economica" ? t.lpf.model : null;
+  const remoteTarget = (coding: boolean): Pick<AiOptions, "target" | "api"> =>
+    lpfModel ? { target: "api", api: { model: lpfModel.id, reasoning: lpfModel.reasoning } } : { target: coding ? "coding" : "remote" };
+  const remoteModelId = (coding: boolean) => lpfModel?.id ?? (coding ? codingConfig().model : remoteConfig().model);
   const runLocal = async () => {
     let messages = prompt;
     for (let round = 0; round <= MAX_CONTINUATIONS; round++) {
@@ -82,6 +87,8 @@ export async function generateAnswer(t: TurnState, g: GenerateInput): Promise<vo
   const runRemote = async (): Promise<boolean> => {
     const cfg = remoteConfig();
     const health = await remoteHealth();
+    // Janela do modelo que vai responder: a do escolhido pelo LPF (catálogo) ou a informada pelo vLLM/provedor.
+    const windowLen = lpfModel ? lpfModel.context : health.maxModelLen;
     // Prompt do remoto: o mesmo da Kally (material, regras, histórico) + o estilo de alta qualidade no fim.
     const brief = BRIEF.test(message);
     const isPost = competence === "post" && canDraft;
@@ -95,9 +102,9 @@ export async function generateAnswer(t: TurnState, g: GenerateInput): Promise<vo
     // Raciocínio escondido nas tarefas difíceis: mais tokens (o pensar conta no teto) e mais prazo para o 1º texto.
     const thinks = plan.think;
     const wanted = (isPost ? Math.max(maxTokens, remoteMaxTokens(competence, brief, isPost)) : Math.max(maxTokens, plan.maxTokens)) + (thinks ? 3_000 : 0);
-    const remoteMax = health.maxModelLen ? Math.min(wanted, health.maxModelLen - promptTokens - 64) : wanted;
+    const remoteMax = windowLen ? Math.min(wanted, windowLen - promptTokens - 64) : wanted;
     if (remoteMax < 512) {
-      t.remoteFallback = `contexto do remoto (${health.maxModelLen}) pequeno para ~${promptTokens} tokens de prompt`;
+      t.remoteFallback = `contexto do remoto (${windowLen}) pequeno para ~${promptTokens} tokens de prompt`;
       return false;
     }
     const firstToken = new AbortController();
@@ -119,9 +126,9 @@ export async function generateAnswer(t: TurnState, g: GenerateInput): Promise<vo
       for (let round = 0; round <= MAX_CONTINUATIONS; round++) {
         let reason = "other" as FinishReason;
         // Continuação: cabe no contexto do vLLM junto com o fim do que já foi escrito (~2.000 tokens).
-        const roundMax = round === 0 ? remoteMax : health.maxModelLen ? Math.max(512, Math.min(remoteMax, health.maxModelLen - promptTokens - 2_100)) : remoteMax;
-        const chunks = await openChatStream(messages, { temperature: isPost ? 0.2 : Math.max(temperature, 0.4), maxTokens: roundMax, target: codingTurn ? "coding" : "remote", think: round === 0 ? thinks : false, signal: round === 0 ? AbortSignal.any([cancel.signal, firstToken.signal]) : cancel.signal, onStats: (s) => (t.stats = s), onFinish: (r) => (reason = r) });
-        t.modelName = codingTurn ? codingConfig().model : cfg.model;
+        const roundMax = round === 0 ? remoteMax : windowLen ? Math.max(512, Math.min(remoteMax, windowLen - promptTokens - 2_100)) : remoteMax;
+        const chunks = await openChatStream(messages, { temperature: isPost ? 0.2 : Math.max(temperature, 0.4), maxTokens: roundMax, ...remoteTarget(codingTurn), think: round === 0 ? thinks : false, signal: round === 0 ? AbortSignal.any([cancel.signal, firstToken.signal]) : cancel.signal, onStats: (s) => (t.stats = s), onFinish: (r) => (reason = r) });
+        t.modelName = remoteModelId(codingTurn);
         for await (const chunk of chunks) {
           if (!gotText) {
             gotText = true;
@@ -226,8 +233,8 @@ export async function generateAnswer(t: TurnState, g: GenerateInput): Promise<vo
           let reason = "other" as FinishReason;
           if (remote) {
             const thinkPart = round === 0 && (deep.think || remoteThinks({ competence, mode, message, brief: false }));
-            const chunks = await openChatStream(current, { temperature: 0.4, maxTokens: maxTokens + (thinkPart ? 2_500 : 0), target: "remote", think: thinkPart, signal, onStats: (st) => (t.stats = st), onFinish: (r) => (reason = r) });
-            t.modelName = remoteConfig().model;
+            const chunks = await openChatStream(current, { temperature: 0.4, maxTokens: maxTokens + (thinkPart ? 2_500 : 0), ...remoteTarget(false), think: thinkPart, signal, onStats: (st) => (t.stats = st), onFinish: (r) => (reason = r) });
+            t.modelName = remoteModelId(false);
             for await (const chunk of chunks) text += cleaner.push(chunk);
           } else {
             for await (const chunk of streamChat(current, { temperature, maxTokens, model, onStats: (st) => (t.stats = st), onLease: (info) => (t.lease = info), signal, onFinish: (r) => (reason = r), ...extra })) text += cleaner.push(chunk);

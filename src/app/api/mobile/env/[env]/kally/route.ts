@@ -1,10 +1,11 @@
 import { AiError, defaultChatModel, lightServes, ollamaMemory, type AiMessage, type LeaseInfo } from "@/server/ai";
 import { ensureGpuWatcher, gpuConfig, startGpu } from "@/server/ai/gpu";
 import { logPerf, memorySampler } from "@/server/ai/perf";
-import { codingConfig, codingServes, lightConfig, remoteConfig, remoteHealth } from "@/server/ai/remote";
-import { modelChoiceFrom, routeModel } from "@/server/kally/router";
+import { codingConfig, codingServes, estimateTokens, lightConfig, remoteConfig, remoteHealth } from "@/server/ai/remote";
+import { HARD, modelChoiceFrom, routeModel } from "@/server/kally/router";
 import { newTurn } from "@/server/kally/turn/state";
 import { generateAnswer } from "@/server/kally/turn/generate";
+import { lpfEnabled, recordOutcome, routeLpf } from "@/server/kally/lpf";
 import { asksForCode, asksForMath, remoteThinks } from "@/server/kally/remote-style";
 import { autoWebEnabled, citedSources, filterRelevant, findAnswerSources, findPostSources, intimateStory, localSources, postSearchTerms, postSourcesEnabled } from "@/server/kally/post-sources";
 import { memoryBlock, recallMemories, rememberFrom } from "@/server/kally/memory";
@@ -368,11 +369,27 @@ export async function POST(request: Request, context: EnvContext) {
     );
   }
   // Modo dev: o modelo escolhido responde tudo (comandos e esforços incluídos), sem o roteador trocar de modelo.
+  // Roteador LPF (lpf.ts): calculado em todo pedido do pipeline (sem chamar modelo) e anotado no registro, para ver o que ele
+  // escolheria e quando a camada externa entraria. Só vale de fato com KALLY_ROUTER=lpf, no Automático e fora do modo dev.
+  if (pipeline && review?.kind !== "textual") {
+    const historyChars = history.reduce((n, m) => n + m.content.length, 0);
+    t.lpf = routeLpf({
+      kind: understanding.kind, competence, mode, casual, code: asksForCode(message), math: asksForMath(message), hard: HARD.some((re) => re.test(message)),
+      deep: interpretation?.profundidade === "aprofundada", effort, brief: BRIEF.test(message), materialChars, sources: posts.length + documents.length,
+      draftsPost: competence === "post" && canDraft && !thinMaterial, bigPost, promptTokens: estimateTokens(message) + Math.ceil((historyChars + materialChars) / 3.2) + 2_500,
+    });
+    if (t.lpf && lpfEnabled() && remoteConfig().enabled && chosen === "auto" && !dev) {
+      t.lpfApplied = true;
+      const why = `LPF: ${t.lpf.cls} → ${t.lpf.model.label} (${t.lpf.reason})`;
+      t.route = t.lpf.tier === "economica" ? { target: "local", reason: why } : { target: "remote", reason: why };
+    }
+  }
   if (dev) t.route = { target: dev.engine === "120b" ? "remote" : "local", reason: `modo dev: ${DEV_ENGINE_LABEL[dev.engine]}` };
   // Pedido local no modo dev: o 20B só pela API; o Qwen só no PC.
   const devLight = dev ? (dev.engine === "20b" ? ("only" as const) : dev.engine === "qwen" ? ("never" as const) : undefined) : undefined;
   {
-    if (t.route.target === "remote") {
+    // Com o LPF valendo, a disponibilidade de cada modelo (teto do dia, falha recente) já entrou na escolha.
+    if (t.route.target === "remote" && !t.lpfApplied) {
       const health = await remoteHealth();
       if (health.state !== "disponivel") {
         t.remoteFallback = `remoto ${health.state}${health.detail ? `: ${health.detail}` : ""}`;
@@ -605,7 +622,9 @@ export async function POST(request: Request, context: EnvContext) {
           const localName = devLight === "never" ? t.modelName : devLight === "only" || lightServes(model) ? lightConfig().model : t.modelName;
           // Programação e contas: o remoto é o Kally Coding (DeepSeek), se estiver disponível; o resto fica no principal.
           // Medido em 15/11 (20 contas difíceis, 3 vezes cada): DeepSeek 60/60 em 5 s; o principal 52/60 (8 sem resposta) em 19 s.
-          const codingTurn = t.route.target === "remote" && (asksForCode(message) || asksForMath(message)) && codingServes();
+          const codingTurn = !t.lpfApplied && t.route.target === "remote" && (asksForCode(message) || asksForMath(message)) && codingServes();
+          // O modelo que deveria responder (para o LPF aprender com quedas e acertos).
+          t.intended = t.route.target === "remote" ? (t.lpfApplied && t.lpf ? t.lpf.model.id : codingTurn ? codingConfig().model : remoteConfig().model) : lightServes(model) ? lightConfig().model : null;
           if (showStats) send({ model: t.route.target === "remote" ? (codingTurn ? codingConfig().model : remoteConfig().model) : localName, backend: codingTurn ? "coding" : t.route.target });
           generationStarted = Date.now();
           // Com 800, o código pedido pelo Rafael e a conta da Sônia saíram cortados no meio (simulação, rodada 1). O modelo
@@ -732,6 +751,13 @@ ${progressCard}` });
           // já fechado pelo cancelamento
         }
         const memory = sampler.stop();
+        // O que o pedido ensinou ao LPF: o modelo que deveria responder caiu (falha) ou o que respondeu deu conta.
+        if (t.lpf && !cancel.signal.aborted) {
+          const used = t.stats?.model || t.modelName;
+          const fixedQuiz = !!quizReport && quizReport.problems > 0;
+          if (t.intended && t.remoteFallback && t.intended !== used) recordOutcome(t.intended, t.lpf.cls, { ok: false });
+          if (used) recordOutcome(used, t.lpf.cls, { ok: !failed && !!t.answer.trim() && !fixedQuiz, ms: t.firstText ? t.firstText - startedAt : undefined, outputTokens: t.stats?.outputTokens });
+        }
         void (async () =>
           logPerf({
             route: "app",
@@ -759,6 +785,10 @@ ${progressCard}` });
             interpreter: interpreterReport,
             // roteamento: onde respondeu, por quê e, se caiu para o local, o motivo (sem conteúdo do pedido)
             backend: { target: t.route.target, reason: t.route.reason, choice, fallback: t.remoteFallback },
+            // LPF: classe, camada, escolha e candidatos (aplicado ou só sombra) e quando a camada externa entraria
+            lpf: t.lpf
+              ? { applied: t.lpfApplied, cls: t.lpf.cls, tier: t.lpf.tier, role: t.lpf.role, model: t.lpf.model.id, reason: t.lpf.reason, intended: t.intended, external: t.lpf.external, candidates: t.lpf.candidates.map((c) => ({ ...c, usdPerSuccess: Math.round(c.usdPerSuccess * 1e6) / 1e6 })) }
+              : null,
             understanding: { certainty: fast.certainty, kind: understanding.kind, interpreted: understanding.interpreted, reason: understanding.reason, referent: !!understanding.referent },
             plan: { effort: plan.effort, think: plan.think, reason: plan.reason },
             // fontes do post (quantas páginas e sites, sem o texto) e revisão de fidelidade
