@@ -38,6 +38,7 @@ const SYSTEM = [
   "- naosei: se o material não responde o que foi pedido, a resposta precisa dizer isso com clareza, em vez de supor.",
   "Conhecimento geral correto e bem estabelecido (fora do material) é permitido, desde que não contradiga o material.",
   "Para cada frase com problema, dê o número, o critério, o problema em poucas palavras e a frase reescrita inteira, corrigida e natural, sem o número da frase na frente (ou \"\" para tirar a frase). Mude o mínimo. Não reescreva frases que estão certas, não mexa em código, tabelas ou blocos, e não acrescente assunto novo.",
+  "Os marcadores de fonte no texto, como ⟦1⟧ ou ⟦2⟧, apontam o item do material de onde a frase veio: mantenha-os na reescrita, no mesmo lugar, e tire um marcador só se a frase deixar de usar aquele item.",
   "Quando a frase afirma algo que o material não traz e era justamente o que a pessoa perguntou, não tire a frase: reescreva-a dizendo com clareza que o material não traz essa informação (ex.: \"O seu resumo não traz a data da prova.\").",
   "Em \"falta\", diga numa frase curta o que o pedido pedia e a resposta não cobriu, mas que dava para responder (com o material ou com conhecimento geral); \"\" se nada faltou. Informação que o material não tem não é \"falta\": é o caso da regra acima.",
   'Responda só com o JSON compacto: {"atende":true,"problemas":[{"n":3,"criterio":"fonte","problema":"...","frase":"..."}],"falta":""}',

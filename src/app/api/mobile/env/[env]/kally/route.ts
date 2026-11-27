@@ -40,6 +40,8 @@ import {
   needsOutsideHelp,
   reviewText,
   toSources,
+  citationMap,
+  citationsEnabled,
   type KallyMode,
 } from "@/server/kally";
 import { searchWeb, type WebResult } from "@/server/web-search";
@@ -646,7 +648,8 @@ export async function POST(request: Request, context: EnvContext) {
           const pipelineTimeout = Number(process.env.KALLY_TIMEOUT_MS) || 180_000;
           const extra = { ...(pipeline ? { sameContext: true, timeoutMs: pipelineTimeout } : {}), ...(devLight ? { light: devLight } : {}) };
           // Rótulos internos ([P1], "material fornecido") saem da resposta antes de chegar à pessoa (clean.ts).
-          const cleaner = createAnswerCleaner();
+          // Marcadores de fonte (Tarefa 4): o rótulo citado ([D1]) vira o número da fonte na lista (⟦n⟧), que o app desenha.
+          const cleaner = createAnswerCleaner(citationsEnabled() ? citationMap(posts, web, documents) : undefined);
           const emit = (text: string) => {
             if (!text) return;
             t.answer += text;
@@ -710,6 +713,8 @@ export async function POST(request: Request, context: EnvContext) {
               send({ text: note });
             }
             send({ status: verifyReport.applied ? `Conferi e corrigi ${verifyReport.applied === 1 ? "um trecho" : `${verifyReport.applied} trechos`}.` : "", step: "conferido" });
+            // O app mostra a linha "Conferi a resposta com as fontes" (ou "…e corrigi N trechos") embaixo da resposta.
+            if (vMode === "ligado" && !verifyReport.error) send({ verified: { applied: verifyReport.applied, sources: usedMaterial.length > 0 } });
           }
           // Pedido de progresso: o cartão vem dos dados do banco, montado pelo servidor (o modelo não inventa números).
           if (progressCard && !cancel.signal.aborted) {
