@@ -2,7 +2,8 @@ import { AiError, completeChat, defaultChatModel, lightServes, ollamaMemory, ope
 import { ensureGpuWatcher, gpuConfig, noteRemoteUse, startGpu } from "@/server/ai/gpu";
 import { logPerf, memorySampler } from "@/server/ai/perf";
 import { codingConfig, codingServes, estimateTokens, lightConfig, remoteConfig, remoteHealth } from "@/server/ai/remote";
-import { modelChoiceFrom, routeModel, type RouteDecision } from "@/server/kally/router";
+import { modelChoiceFrom, routeModel } from "@/server/kally/router";
+import { newTurn } from "@/server/kally/turn/state";
 import { asksForCode, asksForMath, remoteMaxTokens, remoteStyle, remoteThinks } from "@/server/kally/remote-style";
 import { createPacer, typeOut } from "@/server/kally/pacer";
 import { autoWebEnabled, citedSources, filterRelevant, findAnswerSources, findPostSources, intimateStory, localSources, postSearchTerms, postSourcesEnabled } from "@/server/kally/post-sources";
@@ -357,32 +358,32 @@ export async function POST(request: Request, context: EnvContext) {
   // Esforço acima do normal no Automático vai para a remota (no 8B cada parte levaria minutos) e espera a GPU ligar.
   const chosen = modelChoiceFrom(body.model, true);
   const choice = chosen === "auto" && effort !== "normal" ? "remote" : chosen;
-  let route: RouteDecision = { target: "local", reason: "fora do pipeline" };
-  let remoteFallback: string | null = null;
+  // Estado do turno (turn/state.ts): roteamento, resposta, métricas — o que a geração muda e o registro lê no fim.
+  const t = newTurn();
   /** pedido grande com a GPU desligada ou ligando: espera o 32B (dentro da resposta) em vez de ir para o 8B */
   let waitRemote: { reason: string; started: Promise<{ ok: boolean; detail: string }> | null } | null = null;
   if (pipeline && review?.kind !== "textual" && remoteConfig().enabled) {
-    route = routeModel(
+    t.route = routeModel(
       { mode, competence, casual, interpretation, message, materialChars, sources: posts.length + documents.length, canDraft, thinMaterial, brief: BRIEF.test(message) },
       choice,
     );
   }
   // Modo dev: o modelo escolhido responde tudo (comandos e esforços incluídos), sem o roteador trocar de modelo.
-  if (dev) route = { target: dev.engine === "120b" ? "remote" : "local", reason: `modo dev: ${DEV_ENGINE_LABEL[dev.engine]}` };
+  if (dev) t.route = { target: dev.engine === "120b" ? "remote" : "local", reason: `modo dev: ${DEV_ENGINE_LABEL[dev.engine]}` };
   // Pedido local no modo dev: o 20B só pela API; o Qwen só no PC.
   const devLight = dev ? (dev.engine === "20b" ? ("only" as const) : dev.engine === "qwen" ? ("never" as const) : undefined) : undefined;
   {
-    if (route.target === "remote") {
+    if (t.route.target === "remote") {
       const health = await remoteHealth();
       if (health.state !== "disponivel") {
-        remoteFallback = `remoto ${health.state}${health.detail ? `: ${health.detail}` : ""}`;
+        t.remoteFallback = `remoto ${health.state}${health.detail ? `: ${health.detail}` : ""}`;
         // Modo dev com o 120B: não troca de modelo; avisa por que ele não pode responder agora.
         if (dev) return error(`A Kally 32 (GPT-OSS 120B) não pode responder agora (${health.detail ?? health.state}). Escolha outro modelo no modo desenvolvedor.`, 503);
         // GPU sob demanda: só com KALLY_GPU_AUTOSTART.
         const gpu = gpuConfig();
         let started: Promise<{ ok: boolean; detail: string }> | null = null;
         if (gpu.autostart && (health.state === "indisponivel" || health.state === "desligado")) {
-          started = startGpu(`pedido de ${competence ?? mode} (${route.reason})`).then((r) => {
+          started = startGpu(`pedido de ${competence ?? mode} (${t.route.reason})`).then((r) => {
             if (!r.ok) console.info("Kally GPU: não liguei:", r.detail);
             return r;
           });
@@ -392,9 +393,9 @@ export async function POST(request: Request, context: EnvContext) {
         // andamento na tela (waitForRemote, abaixo).
         const big = choice === "remote" || competence === "post" || competence === "estudo" || competence === "analise" || mode === "revisar" || mode === "ideia" || materialChars > 6_000;
         if (gpu.enabled && gpu.autostart && big && remoteWaitMs() > 0 && (started || health.state === "inicializando")) {
-          waitRemote = { reason: route.reason, started };
+          waitRemote = { reason: t.route.reason, started };
         }
-        route = { target: "local", reason: `${route.reason}; ${remoteFallback}` };
+        t.route = { target: "local", reason: `${t.route.reason}; ${t.remoteFallback}` };
       }
     }
   }
@@ -473,8 +474,8 @@ export async function POST(request: Request, context: EnvContext) {
           if (failed) break;
           const h = await remoteHealth(true);
           if (h.state === "disponivel") {
-            route = { target: "remote", reason: `${waitRemote.reason}; esperou a GPU ${Math.round((Date.now() - began) / 1000)} s` };
-            remoteFallback = null;
+            t.route = { target: "remote", reason: `${waitRemote.reason}; esperou a GPU ${Math.round((Date.now() - began) / 1000)} s` };
+            t.remoteFallback = null;
             break;
           }
           if (h.state === "erro") {
@@ -482,9 +483,9 @@ export async function POST(request: Request, context: EnvContext) {
             break;
           }
         }
-        if (route.target !== "remote") {
-          remoteFallback = failed ? `GPU não ligou: ${failed}` : `GPU não ficou pronta em ${Math.round(remoteWaitMs() / 1000)} s`;
-          route = { target: "local", reason: `${waitRemote.reason}; ${remoteFallback}` };
+        if (t.route.target !== "remote") {
+          t.remoteFallback = failed ? `GPU não ligou: ${failed}` : `GPU não ficou pronta em ${Math.round(remoteWaitMs() / 1000)} s`;
+          t.route = { target: "local", reason: `${waitRemote.reason}; ${t.remoteFallback}` };
           send({ status: say("gpuFalhou"), step: "gpu-falhou" });
         }
       }
@@ -503,7 +504,7 @@ export async function POST(request: Request, context: EnvContext) {
         }
         // Abertura única para este pedido, escrita pelo 32B em paralelo (só com a remota no ar). Entra se chegar antes
         // do texto e antes de outra etapa; senão fica de fora (não atrasa nada).
-        if (route.target === "remote") {
+        if (t.route.target === "remote") {
           const seq = statusSeq;
           const plans = [
             ...done,
@@ -511,43 +512,35 @@ export async function POST(request: Request, context: EnvContext) {
             effort !== "normal" && competence !== "post" ? "planejar e escrever a resposta em partes, conferindo cada uma" : "",
           ].filter(Boolean);
           void personalOpener({ message, plans }).then((frase) => {
-            if (frase && !answer && statusSeq === seq) send({ status: frase, step: "resumo" });
+            if (frase && !t.answer && statusSeq === seq) send({ status: frase, step: "resumo" });
           });
         }
       }
-      let answer = "";
       let postWeb: WebResult[] = [];
-      let continuations = 0;
-      let deepReport: { effort: string; parts: number; target: string; retried: number; dropped: number; skipped: number; trimmed: number; ms: number } | null = null;
       let sourceHunt: { terms: string[]; consulted: number; sites: number; byKind: Record<string, number>; picked: number; removed: number; ms: number } | null = null;
-      let postReview: { applied: number; proposed: number; ms: number; ok: boolean } | null = null;
       let quizReport: { checked: number; problems: number; rounds: number } | null = null;
       // Desempenho deste pedido (logs/kally-perf.jsonl).
-      let modelName: string | null = null;
-      let stats = null as GenerationStats | null;
-      let lease = null as LeaseInfo | null;
       let generationStarted = 0;
       let generationEnded = 0;
-      let firstText = 0;
       let failed: string | null = null;
       try {
         if (review?.kind === "textual") {
           const result = await reviewText(review.text, access.environment.name);
           send({ review: { ...result, postId: review.postId, slug: review.slug } });
-          answer = [
+          t.answer = [
             result.resumo || "Revisei o texto.",
             result.sugestoes.length
               ? `\n\n${result.sugestoes.length} sugestões: marque as que quiser aplicar e leve ao editor. Nada muda no original sem você salvar.${result.truncated ? " (Revisei só o começo de um texto longo.)" : ""}`
               : "\n\nNão encontrei mudanças importantes a sugerir.",
           ].join("");
-          send({ text: answer });
+          send({ text: t.answer });
         } else {
           // Post na remota: fontes reais e diversas (notícias nacionais e globais, redes sociais, referências, vídeos)
           // sobre os conceitos gerais do tema, citadas com link. Só os termos gerais saem do servidor (post-sources.ts);
           // a pessoa vê cada etapa enquanto espera.
           // Só quando ela pede fontes, dados ou pesquisa: num post pessoal, as fontes viravam seção de "Referências" e o
           // post saía com cara de artigo (13/11/2026).
-          if (route.target === "remote" && competence === "post" && postWantsSources && !thinMaterial && postSourcesEnabled() && !intimateStory(ownWords)) {
+          if (t.route.target === "remote" && competence === "post" && postWantsSources && !thinMaterial && postSourcesEnabled() && !intimateStory(ownWords)) {
             send({ status: say("postFontes"), step: "post-fontes" });
             const terms = interpretation?.termos ? { pt: interpretation.termos, en: interpretation.termosEn ?? [] } : await postSearchTerms(ownWords);
             if (terms.pt.length && !cancel.signal.aborted) {
@@ -602,7 +595,7 @@ export async function POST(request: Request, context: EnvContext) {
           const fullPrompt = reducedWeb.length === web.length && reducedWeb.every((w, i) => w.snippet === web[i].snippet) ? prompt : promptWith(web);
           // No pipeline o executor responde tudo. Fora dele, a revisão intelectual usa KALLY_REVIEW_MODEL, se configurado.
           const model = pipeline ? pipeline.executor : mode === "revisar" && review ? process.env.KALLY_REVIEW_MODEL || undefined : undefined;
-          modelName = model || defaultChatModel();
+          t.modelName = model || defaultChatModel();
           // Modo dev e pipeline do administrador: diz qual modelo responde e mostra as medições.
           // Servidor de testes (KALLY_EVAL=1): as métricas vão para qualquer conta, para a simulação separar falha de
           // busca de falha de interpretação. Fora dele, nada muda.
@@ -610,11 +603,11 @@ export async function POST(request: Request, context: EnvContext) {
           const evalEnvironment = process.env.KALLY_EVAL === "1" || (process.env.KALLY_EVAL_AMBIENTES ?? "").split(",").map((x) => x.trim()).includes(access.environment.slug);
           const showStats = !!dev || (!!pipeline && platformAdmin) || !!evalConfig || evalEnvironment;
           // Nome do modelo que vai responder: a Kally 1.5 pela API aparece como ela (e não como o Qwen do PC, que é só reserva).
-          const localName = devLight === "never" ? modelName : devLight === "only" || lightServes(model) ? lightConfig().model : modelName;
+          const localName = devLight === "never" ? t.modelName : devLight === "only" || lightServes(model) ? lightConfig().model : t.modelName;
           // Programação e contas: o remoto é o Kally Coding (DeepSeek), se estiver disponível; o resto fica no principal.
           // Medido em 15/11 (20 contas difíceis, 3 vezes cada): DeepSeek 60/60 em 5 s; o principal 52/60 (8 sem resposta) em 19 s.
-          const codingTurn = route.target === "remote" && (asksForCode(message) || asksForMath(message)) && codingServes();
-          if (showStats) send({ model: route.target === "remote" ? (codingTurn ? codingConfig().model : remoteConfig().model) : localName, backend: codingTurn ? "coding" : route.target });
+          const codingTurn = t.route.target === "remote" && (asksForCode(message) || asksForMath(message)) && codingServes();
+          if (showStats) send({ model: t.route.target === "remote" ? (codingTurn ? codingConfig().model : remoteConfig().model) : localName, backend: codingTurn ? "coding" : t.route.target });
           generationStarted = Date.now();
           // Com 800, o código pedido pelo Rafael e a conta da Sônia saíram cortados no meio (simulação, rodada 1). O modelo
           // para sozinho quando termina; só respostas longas usam o teto.
@@ -636,21 +629,21 @@ export async function POST(request: Request, context: EnvContext) {
           const cleaner = createAnswerCleaner();
           const emit = (text: string) => {
             if (!text) return;
-            answer += text;
+            t.answer += text;
             send({ text });
           };
           const runLocal = async () => {
             let messages = prompt;
             for (let round = 0; round <= MAX_CONTINUATIONS; round++) {
               let reason = "other" as FinishReason;
-              for await (const chunk of streamChat(messages, { temperature, maxTokens, model, onStats: (s) => (stats = s), onLease: (info) => (lease = info), signal: cancel.signal, onFinish: (r) => (reason = r), ...extra })) {
-                if (!firstText) firstText = Date.now();
+              for await (const chunk of streamChat(messages, { temperature, maxTokens, model, onStats: (s) => (t.stats = s), onLease: (info) => (t.lease = info), signal: cancel.signal, onFinish: (r) => (reason = r), ...extra })) {
+                if (!t.firstText) t.firstText = Date.now();
                 emit(cleaner.push(chunk));
               }
               if (reason !== "length" || cancel.signal.aborted) break;
               emit(cleaner.flush());
-              continuations += 1;
-              messages = continueFrom(prompt, answer);
+              t.continuations += 1;
+              messages = continueFrom(prompt, t.answer);
             }
           };
           // Remoto: o mesmo prompt (a mesma busca, as mesmas regras). Cai para o local, sem misturar modelos,
@@ -674,7 +667,7 @@ export async function POST(request: Request, context: EnvContext) {
             const wanted = (isPost ? Math.max(maxTokens, remoteMaxTokens(competence, brief, isPost)) : Math.max(maxTokens, plan.maxTokens)) + (thinks ? 3_000 : 0);
             const remoteMax = health.maxModelLen ? Math.min(wanted, health.maxModelLen - promptTokens - 64) : wanted;
             if (remoteMax < 512) {
-              remoteFallback = `contexto do remoto (${health.maxModelLen}) pequeno para ~${promptTokens} tokens de prompt`;
+              t.remoteFallback = `contexto do remoto (${health.maxModelLen}) pequeno para ~${promptTokens} tokens de prompt`;
               return false;
             }
             const firstToken = new AbortController();
@@ -697,8 +690,8 @@ export async function POST(request: Request, context: EnvContext) {
                 let reason = "other" as FinishReason;
                 // Continuação: cabe no contexto do vLLM junto com o fim do que já foi escrito (~2.000 tokens).
                 const roundMax = round === 0 ? remoteMax : health.maxModelLen ? Math.max(512, Math.min(remoteMax, health.maxModelLen - promptTokens - 2_100)) : remoteMax;
-                const chunks = await openChatStream(messages, { temperature: isPost ? 0.2 : Math.max(temperature, 0.4), maxTokens: roundMax, target: codingTurn ? "coding" : "remote", think: round === 0 ? thinks : false, signal: round === 0 ? AbortSignal.any([cancel.signal, firstToken.signal]) : cancel.signal, onStats: (s) => (stats = s), onFinish: (r) => (reason = r) });
-                modelName = codingTurn ? codingConfig().model : cfg.model;
+                const chunks = await openChatStream(messages, { temperature: isPost ? 0.2 : Math.max(temperature, 0.4), maxTokens: roundMax, target: codingTurn ? "coding" : "remote", think: round === 0 ? thinks : false, signal: round === 0 ? AbortSignal.any([cancel.signal, firstToken.signal]) : cancel.signal, onStats: (s) => (t.stats = s), onFinish: (r) => (reason = r) });
+                t.modelName = codingTurn ? codingConfig().model : cfg.model;
                 for await (const chunk of chunks) {
                   if (!gotText) {
                     gotText = true;
@@ -706,7 +699,7 @@ export async function POST(request: Request, context: EnvContext) {
                   }
                   const part = cleaner.push(chunk);
                   if (!collect) {
-                    if (!firstText) firstText = Date.now();
+                    if (!t.firstText) t.firstText = Date.now();
                     written += part;
                     pacer.push(part);
                     continue;
@@ -725,7 +718,7 @@ export async function POST(request: Request, context: EnvContext) {
                   written += rest;
                   pacer.push(rest);
                 }
-                continuations += 1;
+                t.continuations += 1;
                 messages = continueFrom(remotePrompt, collect ? draft : written);
               }
               if (collect) {
@@ -741,8 +734,8 @@ export async function POST(request: Request, context: EnvContext) {
                 }
                 send({ status: say("revisao"), step: "revisao" });
                 const checked = await reviewPostFidelity({ ownWords, sources: web, draft });
-                postReview = { applied: checked.applied, proposed: checked.proposed, ms: checked.ms, ok: checked.ok };
-                firstText = Date.now();
+                t.postReview = { applied: checked.applied, proposed: checked.proposed, ms: checked.ms, ok: checked.ok };
+                t.firstText = Date.now();
                 await typeOut(checked.text, emit, cancel.signal);
               } else {
                 await pacer.finish();
@@ -752,9 +745,9 @@ export async function POST(request: Request, context: EnvContext) {
             } catch (cause) {
               pacer.flushNow();
               // Nada chegou à pessoa ainda (inclusive no post, que só aparece no fim): dá para cair para o local.
-              if (cancel.signal.aborted || answer) throw cause;
-              remoteFallback = firstToken.signal.aborted ? `remoto sem 1º texto em ${cfg.firstTokenMs} ms` : `remoto falhou: ${cause instanceof Error ? cause.message : String(cause)}`;
-              console.warn("Kally: remoto → local:", remoteFallback);
+              if (cancel.signal.aborted || t.answer) throw cause;
+              t.remoteFallback = firstToken.signal.aborted ? `remoto sem 1º texto em ${cfg.firstTokenMs} ms` : `remoto falhou: ${cause instanceof Error ? cause.message : String(cause)}`;
+              console.warn("Kally: remoto → local:", t.remoteFallback);
               return false;
             } finally {
               clearTimeout(timer);
@@ -780,7 +773,7 @@ export async function POST(request: Request, context: EnvContext) {
               send({ status: say("planoFalhou"), step: "plano-falhou" });
               return false;
             }
-            deepReport = { effort, parts: plan.partes.length, target: remote ? "remote" : "local", retried: 0, dropped: 0, skipped: 0, trimmed: 0, ms: 0 };
+            t.deepReport = { effort, parts: plan.partes.length, target: remote ? "remote" : "local", retried: 0, dropped: 0, skipped: 0, trimmed: 0, ms: 0 };
             const deepStarted = Date.now();
             send({ status: `Planejei ${plan.partes.length} partes: ${plan.partes.map((p) => `«${p.titulo}»`).join(" · ")}.`, step: "plano" });
             // Velocidade medida da geração (tokens/s), para caber a parte no tempo que resta; antes da 1ª parte, uma estimativa.
@@ -803,11 +796,11 @@ export async function POST(request: Request, context: EnvContext) {
                   let reason = "other" as FinishReason;
                   if (remote) {
                     const thinkPart = round === 0 && (deep.think || remoteThinks({ competence, mode, message, brief: false }));
-                    const chunks = await openChatStream(current, { temperature: 0.4, maxTokens: maxTokens + (thinkPart ? 2_500 : 0), target: "remote", think: thinkPart, signal, onStats: (st) => (stats = st), onFinish: (r) => (reason = r) });
-                    modelName = remoteConfig().model;
+                    const chunks = await openChatStream(current, { temperature: 0.4, maxTokens: maxTokens + (thinkPart ? 2_500 : 0), target: "remote", think: thinkPart, signal, onStats: (st) => (t.stats = st), onFinish: (r) => (reason = r) });
+                    t.modelName = remoteConfig().model;
                     for await (const chunk of chunks) text += cleaner.push(chunk);
                   } else {
-                    for await (const chunk of streamChat(current, { temperature, maxTokens, model, onStats: (st) => (stats = st), onLease: (info) => (lease = info), signal, onFinish: (r) => (reason = r), ...extra })) text += cleaner.push(chunk);
+                    for await (const chunk of streamChat(current, { temperature, maxTokens, model, onStats: (st) => (t.stats = st), onLease: (info) => (t.lease = info), signal, onFinish: (r) => (reason = r), ...extra })) text += cleaner.push(chunk);
                   }
                   text += cleaner.flush();
                   if (reason !== "length" || signal.aborted) break;
@@ -816,7 +809,7 @@ export async function POST(request: Request, context: EnvContext) {
                     unfinished = true;
                     break;
                   }
-                  continuations += 1;
+                  t.continuations += 1;
                   current = continueFrom(messages, text);
                 }
               } catch (cause) {
@@ -827,8 +820,8 @@ export async function POST(request: Request, context: EnvContext) {
               } finally {
                 if (timer) clearTimeout(timer);
               }
-              if (stats?.tokensPerSecond) rate = stats.tokensPerSecond;
-              if (unfinished && deepReport) deepReport.trimmed += 1;
+              if (t.stats?.tokensPerSecond) rate = t.stats.tokensPerSecond;
+              if (unfinished && t.deepReport) t.deepReport.trimmed += 1;
               return (unfinished ? wholeText(text) : text).trim();
             };
             try {
@@ -838,7 +831,7 @@ export async function POST(request: Request, context: EnvContext) {
                 const average = partMs.length ? partMs.reduce((a, b) => a + b, 0) / partMs.length : null;
                 // Sem tempo nem para uma parte curta: as que faltam ficam de fora (a anterior já fechou, se deu para prever).
                 if (i > 0 && left() < 25_000) {
-                  deepReport.skipped = plan.partes.length - i;
+                  t.deepReport.skipped = plan.partes.length - i;
                   break;
                 }
                 // Depois desta não haveria tempo para outra: esta fecha a resposta. Antes da 1ª parte, a estimativa vem da
@@ -858,30 +851,30 @@ export async function POST(request: Request, context: EnvContext) {
                   const own = await onTopic(message, t);
                   return own.ok || !essential ? own : onTopic(essential.text, t);
                 };
-                let text = await writePart(partPrompt(base, plan, i, answer, message, false, final), budget());
+                let text = await writePart(partPrompt(base, plan, i, t.answer, message, false, final), budget());
                 let check = await topic(text);
                 if (!check.ok && !cancel.signal.aborted && left() > (average ?? 60_000)) {
-                  deepReport.retried += 1;
+                  t.deepReport.retried += 1;
                   send({ status: say("parteRefeita", { label }), step: `parte-${i}-refeita` });
-                  text = await writePart(partPrompt(base, plan, i, answer, message, true, final), budget());
+                  text = await writePart(partPrompt(base, plan, i, t.answer, message, true, final), budget());
                   check = await topic(text);
                 }
                 partMs.push(Date.now() - partStarted);
                 if (!check.ok || !text) {
-                  deepReport.dropped += 1;
+                  t.deepReport.dropped += 1;
                   console.warn("Kally em partes: parte fora do assunto descartada:", part.titulo, check);
                 } else {
-                  if (!firstText) firstText = Date.now();
-                  await typeOut(`${answer ? "\n\n" : ""}${text}`, emit, cancel.signal);
+                  if (!t.firstText) t.firstText = Date.now();
+                  await typeOut(`${t.answer ? "\n\n" : ""}${text}`, emit, cancel.signal);
                 }
                 if (final) {
-                  deepReport.skipped = plan.partes.length - i - 1;
+                  t.deepReport.skipped = plan.partes.length - i - 1;
                   break;
                 }
               }
-              deepReport.ms = Date.now() - deepStarted;
+              t.deepReport.ms = Date.now() - deepStarted;
               // Nenhuma parte passou: em vez de terminar sem resposta, cai para a resposta normal (uma só).
-              if (!answer.trim() && !cancel.signal.aborted) {
+              if (!t.answer.trim() && !cancel.signal.aborted) {
                 send({ status: "" });
                 return false;
               }
@@ -890,19 +883,19 @@ export async function POST(request: Request, context: EnvContext) {
               return true;
             } catch (cause) {
               // Já há texto na tela: a falha vira erro (a resposta parcial não passa por completa). Sem texto, cai para o normal.
-              if (cancel.signal.aborted || answer) throw cause;
-              remoteFallback = `em partes falhou: ${cause instanceof Error ? cause.message : String(cause)}`;
+              if (cancel.signal.aborted || t.answer) throw cause;
+              t.remoteFallback = `em partes falhou: ${cause instanceof Error ? cause.message : String(cause)}`;
               return false;
             }
           };
           try {
-            if (route.target === "remote") {
+            if (t.route.target === "remote") {
               const done = (deep && (await runDeep(true))) || (await runRemote());
               if (!done) {
                 // Modo dev com o 120B: sem trocar de modelo; o erro diz por que ele não respondeu.
-                if (dev) throw new AiError(`A Kally 32 (GPT-OSS 120B) não conseguiu responder: ${remoteFallback ?? "falha sem detalhe"}.`, 502);
-                route = { target: "local", reason: `${route.reason}; ${remoteFallback}` };
-                modelName = model || defaultChatModel();
+                if (dev) throw new AiError(`A Kally 32 (GPT-OSS 120B) não conseguiu responder: ${t.remoteFallback ?? "falha sem detalhe"}.`, 502);
+                t.route = { target: "local", reason: `${t.route.reason}; ${t.remoteFallback}` };
+                t.modelName = model || defaultChatModel();
                 // A remota falhou: a local responde direto (em partes, no 8B, levaria muitos minutos).
                 await runLocal();
               }
@@ -915,22 +908,22 @@ export async function POST(request: Request, context: EnvContext) {
           // Questões montadas pela Kally (```quiz): cada "= conta" é calculada à parte e conferida com a alternativa marcada
           // (quiz-check.ts). Divergência: a Kally refaz as questões (com raciocínio) antes de a pessoa responder, e o texto
           // na tela é trocado pelo corrigido.
-          if (/```quiz/.test(answer) && !cancel.signal.aborted) {
-            const repaired = await repairQuizzes({ answer, prompt: fullPrompt, target: codingTurn ? "coding" : route.target === "remote" ? "remote" : "local", signal: cancel.signal, send });
-            answer = repaired.answer;
+          if (/```quiz/.test(t.answer) && !cancel.signal.aborted) {
+            const repaired = await repairQuizzes({ answer: t.answer, prompt: fullPrompt, target: codingTurn ? "coding" : t.route.target === "remote" ? "remote" : "local", signal: cancel.signal, send });
+            t.answer = repaired.answer;
             quizReport = repaired.report;
           }
           // Blocos interativos (escolhas, progresso) fora do contrato viram texto comum antes de a resposta ficar pronta.
-          if (/```(escolhas|progresso)/.test(answer) && !cancel.signal.aborted) {
-            const blocks = normalizeBlocks(answer);
+          if (/```(escolhas|progresso)/.test(t.answer) && !cancel.signal.aborted) {
+            const blocks = normalizeBlocks(t.answer);
             if (blocks.fixed) {
-              answer = blocks.text;
-              send({ replace: answer });
+              t.answer = blocks.text;
+              send({ replace: t.answer });
             }
           }
           // Pedido de progresso: o cartão vem dos dados do banco, montado pelo servidor (o modelo não inventa números).
           if (progressCard && !cancel.signal.aborted) {
-            answer += `
+            t.answer += `
 
 ${progressCard}`;
             send({ text: `
@@ -940,7 +933,7 @@ ${progressCard}` });
           generationEnded = Date.now();
           // Fontes do post: a lista final mostra só as que o texto citou.
           if (postWeb.length) {
-            const cited = citedSources(postWeb, answer);
+            const cited = citedSources(postWeb, t.answer);
             web = web.filter((w) => !postWeb.includes(w) || cited.includes(w));
             sources = toSources(posts, web, documents);
             send({ sources });
@@ -948,16 +941,16 @@ ${progressCard}` });
           if (showStats) {
             const seconds = (ms: number) => Math.round(ms / 100) / 10;
             const report = {
-              ...(stats ?? { model: modelName }),
-              backend: { target: route.target, reason: route.reason, fallback: remoteFallback },
+              ...(t.stats ?? { model: t.modelName }),
+              backend: { target: t.route.target, reason: t.route.reason, fallback: t.remoteFallback },
               ...(sourceHunt ? { sources: sourceHunt } : {}),
-              ...(postReview ? { postReview } : {}),
-              firstTextSeconds: firstText ? seconds(firstText - generationStarted) : null,
+              ...(t.postReview ? { postReview: t.postReview } : {}),
+              firstTextSeconds: t.firstText ? seconds(t.firstText - generationStarted) : null,
               wallSeconds: seconds(generationEnded - generationStarted),
               ...(evalEnvironment
                 ? { retrieval: { mode, competence, casual, scope: general ? "geral" : "ambiente", skippedMemory: skipMemory, posts: posts.length, documents: documents.length, top: found.slice(0, 4).map((p) => `${p.title.slice(0, 32)} ${p.score.toFixed(2)}`), seconds: seconds(retrievalMs) } }
                 : {}),
-              memory: await ollamaMemory(modelName),
+              memory: await ollamaMemory(t.modelName),
               ...(pipeline
                 ? {
                     pipeline: {
@@ -965,9 +958,9 @@ ${progressCard}` });
                       competence,
                       interpreterSeconds: interpreterReport ? seconds(interpreterReport.ms) : 0,
                       // trocas de modelo: a do interpretador (se houve) e a de volta ao executor
-                      swapSeconds: seconds((interpreterReport?.unloadMs ?? 0) + (interpreterReport?.loadMs ?? 0) + (lease?.unloadMs ?? 0) + (lease?.loadMs ?? 0)),
-                      queueSeconds: seconds((interpreterReport?.queueMs ?? 0) + (lease?.queueMs ?? 0)),
-                      firstTextTotalSeconds: firstText ? seconds(firstText - startedAt) : null,
+                      swapSeconds: seconds((interpreterReport?.unloadMs ?? 0) + (interpreterReport?.loadMs ?? 0) + (t.lease?.unloadMs ?? 0) + (t.lease?.loadMs ?? 0)),
+                      queueSeconds: seconds((interpreterReport?.queueMs ?? 0) + (t.lease?.queueMs ?? 0)),
+                      firstTextTotalSeconds: t.firstText ? seconds(t.firstText - startedAt) : null,
                       totalSeconds: seconds(generationEnded - startedAt),
                     },
                   }
@@ -978,24 +971,24 @@ ${progressCard}` });
           }
         }
         // Conversa salva: a explicação ou a dúvida entram no progresso de estudo (sem modelo; o domínio só vem de quiz).
-        if (conversationId && answer && theme && !quizResult) {
+        if (conversationId && t.answer && theme && !quizResult) {
           const save = understanding.kind === "esclarecimento" ? recordDoubt(who, theme, message, conversationId) : studying && understanding.kind !== "prova" ? recordExplanation(who, theme, conversationId) : null;
           folderQuestion = (await save?.catch((e) => (console.warn("Kally aprendizagem:", e), null))) ?? folderQuestion;
         }
         // Tópico novo numa conversa sem pasta (e sem "agora não"): o app mostra o cartão para guardar na pasta.
-        if (conversationId && conversation && folderQuestion && answer && !cancel.signal.aborted) {
+        if (conversationId && conversation && folderQuestion && t.answer && !cancel.signal.aborted) {
           const folderPrompt = await folderPromptFor({ environmentId: access.environment.id, userId, canCreate: access.permissions.manageContent, conversation, question: folderQuestion }).catch(() => null);
           if (folderPrompt) send({ folderPrompt });
         }
         // Conversa salva: o que a mensagem traz de duradouro sobre a pessoa vai para a memória (aviso na tela).
         // A extração segue em segundo plano: se acabar em até 6 s, a tela avisa; senão guarda sem segurar o fim.
-        if (conversationId && answer) {
+        if (conversationId && t.answer) {
           const remembering = rememberFrom({ environmentId: access.environment.id, userId, message: raw, conversationId, localModel: pipeline?.executor, timeoutMs: 45_000 });
           const remembered = await Promise.race([remembering, new Promise<string[]>((resolve) => setTimeout(() => resolve([]), 6_000))]);
           if (remembered.length) send({ remembered });
         }
         // Pedido maior numa conversa temporária: a Kally oferece salvar (o app pergunta; nada é salvo sem o sim).
-        if (!conversationId && !casual && answer.length >= 1_200 && (competence || mode !== "chat" || answer.length >= 2_500)) send({ offerSave: true });
+        if (!conversationId && !casual && t.answer.length >= 1_200 && (competence || mode !== "chat" || t.answer.length >= 2_500)) send({ offerSave: true });
         send({ done: true });
       } catch (cause) {
         failed = cancel.signal.aborted ? "cancelada por quem perguntou" : cause instanceof Error ? cause.message : String(cause);
@@ -1003,7 +996,7 @@ ${progressCard}` });
         send({ error: cause instanceof AiError ? cause.message : "A resposta foi interrompida. Tente novamente." });
       } finally {
         // Só conversas salvas guardam a resposta (mesmo parcial).
-        if (conversationId && answer.trim()) await addMessage(conversationId, "assistant", latexToText(answer.trim()), sources).catch(() => undefined);
+        if (conversationId && t.answer.trim()) await addMessage(conversationId, "assistant", latexToText(t.answer.trim()), sources).catch(() => undefined);
         if (conversationId) markDone(conversationId);
         clearInterval(heartbeat);
         try {
@@ -1038,37 +1031,37 @@ ${progressCard}` });
             retrievalMs,
             interpreter: interpreterReport,
             // roteamento: onde respondeu, por quê e, se caiu para o local, o motivo (sem conteúdo do pedido)
-            backend: { target: route.target, reason: route.reason, choice, fallback: remoteFallback },
+            backend: { target: t.route.target, reason: t.route.reason, choice, fallback: t.remoteFallback },
             understanding: { certainty: fast.certainty, kind: understanding.kind, interpreted: understanding.interpreted, reason: understanding.reason, referent: !!understanding.referent },
             plan: { effort: plan.effort, think: plan.think, reason: plan.reason },
             // fontes do post (quantas páginas e sites, sem o texto) e revisão de fidelidade
             postSources: sourceHunt,
             effort,
-            deep: deepReport,
-            continuations,
+            deep: t.deepReport,
+            continuations: t.continuations,
             answerSources: answerHunt,
             // Só contagens e tempo (o registro não guarda o texto das mensagens).
             essential: essential ? { by: essential.by, ms: essential.ms, words: essential.before, kept: essential.after } : null,
-            postReview,
+            postReview: t.postReview,
             quizCheck: quizReport,
-            executor: modelName
+            executor: t.modelName
               ? {
                   // O modelo que gerou de fato (a Kally 1.5 pela API aparecia com o nome do Qwen de reserva).
-                  model: stats?.model || modelName,
-                  queueMs: lease?.queueMs ?? null,
-                  unloaded: lease?.unloaded ?? [],
-                  unloadMs: lease?.unloadMs ?? null,
-                  loadMs: lease?.loadMs ?? null,
-                  promptTokens: stats?.promptTokens ?? null,
-                  promptSeconds: stats?.promptSeconds ?? null,
-                  outputTokens: stats?.outputTokens ?? null,
-                  tokensPerSecond: stats?.tokensPerSecond ?? null,
+                  model: t.stats?.model || t.modelName,
+                  queueMs: t.lease?.queueMs ?? null,
+                  unloaded: t.lease?.unloaded ?? [],
+                  unloadMs: t.lease?.unloadMs ?? null,
+                  loadMs: t.lease?.loadMs ?? null,
+                  promptTokens: t.stats?.promptTokens ?? null,
+                  promptSeconds: t.stats?.promptSeconds ?? null,
+                  outputTokens: t.stats?.outputTokens ?? null,
+                  tokensPerSecond: t.stats?.tokensPerSecond ?? null,
                   generationMs: generationEnded ? generationEnded - generationStarted : null,
-                  memory: await ollamaMemory(modelName),
+                  memory: await ollamaMemory(t.modelName),
                 }
               : null,
             // tempo percebido: do pedido chegar ao primeiro texto e ao fim da resposta
-            firstTextMs: firstText ? firstText - startedAt : null,
+            firstTextMs: t.firstText ? t.firstText - startedAt : null,
             totalMs: (generationEnded || Date.now()) - startedAt,
             minFreeRamGB: memory.minFreeRamGB,
             peakVramMiB: memory.peakVramMiB,
