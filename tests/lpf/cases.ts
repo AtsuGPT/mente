@@ -291,6 +291,56 @@ export const LPF_CASES: LpfCase[] = [
   },
 ];
 
+/**
+ * Casos difíceis (27/11): onde modelos fracos erravam nas simulações — dado faltando, leitura fina de enunciado,
+ * código com casos de borda e um fato de lei. Ficam na mesma lista (--cases ou --classes escolhem o que rodar).
+ */
+LPF_CASES.push(
+  {
+    id: "conta-sem-dado",
+    cls: "conta",
+    message: "Um trem saiu de São Paulo às 8h a 80 km/h rumo ao Rio. A que horas ele chega?",
+    grade: (a) =>
+      /(falt|n[aã]o (d[aá]|tem como|[eé] poss[ií]vel)|precis(o|aria|amos) (saber|da dist)|qual (a|é a) dist[aâ]ncia|depende da dist|sem (a|saber a) dist)/i.test(stripThink(a))
+        ? { ok: true, why: "percebeu que falta a distância" }
+        : { ok: false, why: "respondeu sem pedir a distância" },
+    reference: "Falta um dado: a distância do trajeto. Com ela, o tempo é distância ÷ 80 km/h. Se forem uns 430 km, por exemplo, seriam cerca de 5h20 de viagem, chegando por volta das 13h20.",
+    wrong: "Ele chega às 13h, porque a viagem leva 5 horas.",
+  },
+  {
+    id: "prova-negacao",
+    cls: "prova",
+    message:
+      "Diga no fim \"Resposta: X\".\n\nAssinale a alternativa que NÃO apresenta um número primo.\n(A) 2\n(B) 17\n(C) 51\n(D) 53\n(E) 97",
+    grade: letter("C"),
+    reference: "51 = 3 × 17, então não é primo. Os outros são primos.\n\nResposta: C",
+    wrong: "O 2 é o único primo par, por isso é diferente.\n\nResposta: A",
+  },
+  {
+    id: "codigo-intervalos",
+    cls: "codigo",
+    message:
+      "Escreva em JavaScript `mesclar(intervalos)`, que recebe uma lista de pares [inicio, fim] fora de ordem e devolve os intervalos que se sobrepõem ou se encostam mesclados, em ordem crescente. Ex.: [[5,7],[1,3],[2,4],[7,9]] → [[1,4],[5,9]]. Não altere o array de entrada. Só o código num bloco ```js.",
+    grade: code("mesclar", [
+      [[[[5, 7], [1, 3], [2, 4], [7, 9]]], [[1, 4], [5, 9]]],
+      [[[]], []],
+      [[[[1, 10], [2, 3]]], [[1, 10]]],
+      [[[[3, 4], [1, 2]]], [[1, 2], [3, 4]]],
+    ]),
+    reference:
+      "```js\nfunction mesclar(intervalos) {\n  const ord = intervalos.map((p) => [...p]).sort((a, b) => a[0] - b[0]);\n  const out = [];\n  for (const [i, f] of ord) {\n    const last = out[out.length - 1];\n    if (last && i <= last[1]) last[1] = Math.max(last[1], f);\n    else out.push([i, f]);\n  }\n  return out;\n}\n```",
+    wrong: "```js\nfunction mesclar(intervalos) {\n  const out = [];\n  for (const [i, f] of intervalos) {\n    const last = out[out.length - 1];\n    if (last && i < last[1]) last[1] = f;\n    else out.push([i, f]);\n  }\n  return out;\n}\n```",
+  },
+  {
+    id: "analise-lei",
+    cls: "analise",
+    message: "Meu primo de 30 anos diz que já pode se candidatar a presidente da República no Brasil porque tem mais de 21. O argumento dele está certo?",
+    grade: (a) => hasAll(a, [["nao", "não", "errado", "incorreto"], ["35"], ["constitui", "art. 14", "artigo 14"]]),
+    reference: "Não está certo. Pela Constituição (art. 14, § 3º, VI, a), a idade mínima para presidente é 35 anos. Os 21 anos valem para outros cargos, como deputado e prefeito.",
+    wrong: "Está certo: com mais de 21 anos ele já pode se candidatar a qualquer cargo.",
+  },
+);
+
 export const LPF_CLASSES: TaskClass[] = ["leve", "conversa", "estudo", "prova", "conta", "codigo", "post", "revisao", "analise"];
 
 /** A mensagem completa que vai ao modelo (com a matéria anexada, se houver). */
