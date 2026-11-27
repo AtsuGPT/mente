@@ -34,7 +34,7 @@ export type RouteSignals = {
 };
 
 /** Sinais de raciocínio que o modelo pequeno erra (medido nas rodadas da simulação). */
-const HARD = [
+export const HARD = [
   /```|\btraceback\b|\berro\b.*\b(c[oó]digo|python|javascript|programa)|\bbug\b|\bfun[cç][aã]o\b.*\b(retorna|devolve)\b/i, // código
   /\b(art\.?|artigo)s?\s*\d|\b(lei|clt|lgpd|s[uú]mula|jurisprud[eê]ncia|constitui[cç][aã]o)\b/i, // direito
   /\b(roteiro|plano|cronograma|estrutura)\b.*\b(palestra|artigo|tcc|disserta[cç][aã]o|curso|semestre|minutos|p[aá]ginas)\b/i, // planejamento com restrições

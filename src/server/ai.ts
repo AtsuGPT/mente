@@ -1,7 +1,7 @@
 import "server-only";
 import { acquireModel, runtimeOptions, thinkOption, type Lease, type LeaseInfo } from "@/server/ai/model-manager";
 import { acquireRemoteSlot, codingConfig, codingServes, invalidateRemoteHealth, lightConfig, lightCoolingDown, noteCodingFailure, noteLightFailure, remoteConfig, remoteHeaders } from "@/server/ai/remote";
-import { codingLimitUsd, overBudget, recordSpend } from "@/server/ai/spend";
+import { apiLimitUsd, codingLimitUsd, overBudget, recordSpend } from "@/server/ai/spend";
 
 /**
  * Provedor de IA da Kally, configurado só no servidor (.env). O app nunca fala com o
@@ -36,7 +36,9 @@ export type AiOptions = {
   /** Recebe a espera na fila e as trocas de modelo feitas pelo gerenciador central. */
   onLease?: (info: LeaseInfo) => void;
   /** "remote": o vLLM da GPU alugada (server/ai/remote.ts); padrão: o provedor local. */
-  target?: "local" | "remote" | "coding";
+  target?: "local" | "remote" | "coding" | "api";
+  /** target "api": o modelo do catálogo escolhido pelo roteador LPF (catalog.ts), no mesmo provedor da Kally 32. */
+  api?: { model: string; reasoning: "effort" | "toggle" };
   /** Cancela a resposta (a pessoa saiu ou o roteador desistiu do remoto). */
   signal?: AbortSignal;
   /** Remoto: liga (true) ou desliga (false) o raciocínio do modelo neste pedido; padrão: KALLY_REMOTE_NO_THINK. */
@@ -156,12 +158,20 @@ function remoteReasoning(cfg: ApiProfile, think: boolean | undefined) {
  * profile "light": a Kally 1.5 pela API (lightConfig); "coding": o Kally Coding (codingConfig, artefatos e programação).
  * Os dois sem vaga limitada, com teto de gasto próprio e sem mexer na saúde da Kally 32 ("main").
  */
-type RemoteProfile = "main" | "light" | "coding";
-const PROFILE_LABEL: Record<RemoteProfile, string> = { main: "Kally remoto:", light: "Kally 1.5 (API):", coding: "Kally Coding:" };
+type RemoteProfile = "main" | "light" | "coding" | "api";
+const PROFILE_LABEL: Record<RemoteProfile, string> = { main: "Kally remoto:", light: "Kally 1.5 (API):", coding: "Kally Coding:", api: "Kally LPF:" };
+
+/** Perfil de um modelo do catálogo LPF: endereço e chave da Kally 32, raciocínio do jeito do modelo. */
+function apiProfile(api: NonNullable<AiOptions["api"]>): ApiProfile {
+  const main = remoteConfig();
+  return { baseUrl: main.baseUrl, apiKey: main.apiKey, model: api.model, timeoutMs: main.timeoutMs, noThink: true, reasoning: api.reasoning, effortLow: "low", effortHigh: "high" };
+}
 
 async function remoteRequest(messages: AiMessage[], options: AiOptions, stream: boolean, profile: RemoteProfile = "main") {
   const main = remoteConfig();
-  const cfg: ApiProfile = profile === "light" ? lightConfig() : profile === "coding" ? codingConfig() : main;
+  const cfg: ApiProfile = profile === "light" ? lightConfig() : profile === "coding" ? codingConfig() : profile === "api" && options.api ? apiProfile(options.api) : main;
+  if (profile === "api" && (!main.baseUrl || !main.apiKey)) throw new AiError("O provedor da API não está configurado.", 503);
+  if (profile === "api" && overBudget(cfg.model, apiLimitUsd(cfg.model))) throw new AiError(`${cfg.model} atingiu o teto de gasto do dia.`, 503);
   if (profile === "main" && !main.enabled) throw new AiError("O modelo remoto não está configurado.", 503);
   if (profile === "main" && main.hosted && overBudget(main.model)) throw new AiError("O modelo remoto atingiu o teto de gasto do dia.", 503);
   if (profile === "coding" && !codingConfig().enabled) throw new AiError("O Kally Coding não está configurado (KALLY_CODING_*).", 503);
@@ -237,6 +247,7 @@ export function lightServes(model?: string) {
 }
 
 async function request(messages: AiMessage[], options: AiOptions, stream: boolean) {
+  if (options.target === "api" && options.api) return remoteRequest(messages, options, stream, "api");
   if (options.target === "coding") {
     if (options.coding === "only" || codingServes()) {
       try {
