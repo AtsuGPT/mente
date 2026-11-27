@@ -20,9 +20,7 @@ import { searchDocuments } from "@/server/kally/documents";
 import { asksOpinionOnly, competenceFor, competenceMode, EVAL_CONFIGS, evalPipeline, interpret, interpretationGuide, pipelineFor, refersToOwnPosts, wantsDraft, type Interpretation } from "@/server/kally/pipeline";
 import { competenceOfKind, fastRoute, needsInterpreter, referentGuide, settle } from "@/server/kally/understand";
 import { planResponse } from "@/server/kally/plan";
-import { canEditPost } from "@/server/environments";
 import { findCategory, listCategories } from "@/server/categories";
-import { getAdminPost, getPublishedPostBySlug } from "@/server/posts";
 import {
   addMessage,
   buildCompetencePrompt,
@@ -45,7 +43,6 @@ import {
 import { searchWeb, type WebResult } from "@/server/web-search";
 import { maybeArtifactTurn } from "@/server/artifacts/turn";
 import { asksVerdict, examGuide, examKey, findExamQuestion } from "@/server/kally/exam-solve";
-import { checkQuizzes } from "@/server/kally/quiz-check";
 import { normalizeBlocks, recentInteractive } from "@/server/kally/blocks";
 import { asksProgress, learningContext, quizResultFrom, recordDoubt, recordExplanation, recordQuiz, topicFromMessage, type FolderQuestion } from "@/server/kally/learning";
 import { asksSaveTopic, folderPromptFor } from "@/server/kally/folder-prompt";
@@ -54,6 +51,8 @@ import { findUserById } from "@/server/users";
 import { envAccess, error, json, readJson, type EnvContext } from "../../../_lib/http";
 import { allowed, BRIEF, continueFrom, MAX_CONTINUATIONS, namesAuthor, postTopic, remoteWaitMs, resumedNote, siteNames, textField } from "@/server/kally/turn/helpers";
 import { appHistory, readAttachment } from "@/server/kally/turn/input";
+import { reviewTarget } from "@/server/kally/turn/review";
+import { repairQuizzes } from "@/server/kally/turn/quiz-repair";
 import { eventStreamResponse, saveTopicTurn } from "@/server/kally/turn/save-topic";
 
 export const runtime = "nodejs";
@@ -75,7 +74,6 @@ export async function GET(request: Request, context: EnvContext) {
   }
   return json({ conversations: await listConversations(access.environment.id, access.userId, access.platformDev), allUsers: access.platformDev });
 }
-
 
 /**
  * Mensagem à Kally:
@@ -187,26 +185,8 @@ export async function POST(request: Request, context: EnvContext) {
   const examPromise = examQuestion ? examKey(examQuestion) : null;
 
   // Texto para revisar: só o que esta pessoa pode ler (rascunho próprio/editável, publicado visível ou colado).
-  let review: { kind: "textual" | "intelectual"; text: string; postId: string | null; slug: string | null } | null = null;
-  if (mode === "revisar") {
-    const r = (body.review && typeof body.review === "object" ? body.review : {}) as Record<string, unknown>;
-    const kind = r.kind === "textual" ? "textual" : "intelectual";
-    if (typeof r.postId === "string") {
-      const post = await getAdminPost(r.postId, access.environment.id);
-      if (!post || !canEditPost(access, post)) return error("Pensamento não encontrado.", 404);
-      review = { kind, text: `# ${post.title}\n\n${post.content}`, postId: post.id, slug: post.slug };
-    } else if (typeof r.slug === "string") {
-      const post = await getPublishedPostBySlug(r.slug, access.scope);
-      if (!post) return error("Pensamento não encontrado.", 404);
-      review = { kind, text: `# ${post.title}\n\n${post.content}`, postId: null, slug: post.slug };
-    } else if (textField(r.text, 20_000)) {
-      review = { kind, text: textField(r.text, 20_000), postId: null, slug: null };
-    } else if (message.length > 400) {
-      // Automático/Revisar com o texto colado na própria mensagem.
-      review = { kind, text: message, postId: null, slug: null };
-    }
-    // Sem texto: a Kally pede, com naturalidade, que a pessoa cole ou escolha um pensamento.
-  }
+  const review = mode === "revisar" ? await reviewTarget(access, body.review, message) : null;
+  if (review === "nao-encontrado") return error("Pensamento não encontrado.", 404);
 
   // Competência (só no pipeline): instruções, critérios e exemplos próprios de estudo, post e análise.
   // Pedido explícito ("me explica…", "analise…") não é papo casual, mesmo curto e sem "?".
@@ -936,25 +916,9 @@ export async function POST(request: Request, context: EnvContext) {
           // (quiz-check.ts). Divergência: a Kally refaz as questões (com raciocínio) antes de a pessoa responder, e o texto
           // na tela é trocado pelo corrigido.
           if (/```quiz/.test(answer) && !cancel.signal.aborted) {
-            let check = checkQuizzes(answer);
-            quizReport = { checked: check.checked, problems: check.problems.length, rounds: 0 };
-            for (let round = 0; check.problems.length && round < 2 && !cancel.signal.aborted; round++) {
-              send({ status: `Conferi as contas das questões e vou corrigir antes de você responder: ${check.problems[0].text}.`, step: `quiz-conserto-${round}` });
-              const fixMessages: AiMessage[] = [
-                ...fullPrompt,
-                { role: "assistant", content: answer },
-                { role: "system", content: `As questões acima foram conferidas por um cálculo independente e têm problemas:\n- ${check.problems.map((p) => p.text).join("\n- ")}\nRefaça a resposta inteira com as questões corrigidas: recalcule cada resposta a partir do enunciado, marque com * a alternativa que tem exatamente esse valor, deixe as outras com valores diferentes e escreva, logo depois das alternativas de cada questão numérica, a linha "= conta" (a conta em JavaScript com os números do enunciado, ex.: = 1500*3*30/1000). Mesmo assunto e mesmo formato, com o bloco \`\`\`quiz.` },
-              ];
-              const fixOptions = { target: codingTurn ? ("coding" as const) : route.target === "remote" ? ("remote" as const) : ("local" as const), temperature: 0.2, maxTokens: 6_000, timeoutMs: 120_000, signal: cancel.signal };
-              // Com raciocínio; se vier vazio (o modelo gastou os tokens pensando) ou sem o quiz, de novo sem ele.
-              let fixed = await completeChat(fixMessages, { ...fixOptions, think: true }).catch(() => "");
-              if (!/```quiz/.test(fixed)) fixed = await completeChat(fixMessages, { ...fixOptions, think: false }).catch(() => "");
-              if (!/```quiz/.test(fixed)) break;
-              answer = cleanAnswer(fixed);
-              check = checkQuizzes(answer);
-              quizReport = { checked: check.checked, problems: check.problems.length, rounds: round + 1 };
-              send({ replace: answer });
-            }
+            const repaired = await repairQuizzes({ answer, prompt: fullPrompt, target: codingTurn ? "coding" : route.target === "remote" ? "remote" : "local", signal: cancel.signal, send });
+            answer = repaired.answer;
+            quizReport = repaired.report;
           }
           // Blocos interativos (escolhas, progresso) fora do contrato viram texto comum antes de a resposta ficar pronta.
           if (/```(escolhas|progresso)/.test(answer) && !cancel.signal.aborted) {
