@@ -25,6 +25,17 @@ export type KallyPerf = {
   geradoEm: string;
   janelas: Record<string, KallyPerfWindow>;
   gastoHoje: { day: string; limitUsd: number; models: Record<string, { usd: number; requests: number }> };
+  /** roteador LPF nos últimos 7 dias (modo sombra até ser ligado no servidor); ausente em servidores antigos */
+  lpf?: {
+    pedidos: number;
+    aplicados: number;
+    dias: number;
+    porClasse: Record<string, { pedidos: number; usado: Record<string, number>; lpf: Record<string, number>; externa: number; custoAtual: number; custoLpf: number; custoComExterna: number }>;
+    porDia: { pedidos: number; atual: number; lpf: number; comExterna: number; externa: number };
+    externa: { vezes: number; modelos: Record<string, number>; motivos: Record<string, number> };
+    base: { pedidos: number; dias: number; custoPorDia: number; pedidosPorDia: number; tokensEntrada: number; tokensSaida: number };
+    aprendizado: Record<string, Record<string, { ok: number; fail: number; ms: number; out: number }>>;
+  };
   recentes: {
     at: string;
     modelo: string | null;

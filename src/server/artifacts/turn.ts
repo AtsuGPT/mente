@@ -1,7 +1,8 @@
 import "server-only";
-import { completeChat, openChatStream, type AiMessage, type FinishReason } from "@/server/ai";
+import { completeChat, openChatStream, type AiMessage, type AiOptions, type FinishReason } from "@/server/ai";
 import { logPerf } from "@/server/ai/perf";
-import { codingConfig, codingServes, remoteConfig, remoteHealth } from "@/server/ai/remote";
+import { codingConfig, codingServes, estimateTokens, remoteConfig, remoteHealth } from "@/server/ai/remote";
+import { lpfEnabled, routeLpf } from "@/server/kally/lpf";
 import { addMessage, createConversation, dropLastAnswer, findRelevantPosts, toSources } from "@/server/kally";
 import { asksEnvironment } from "@/server/kally/need";
 import { markDone, markRunning } from "@/server/kally/running";
@@ -145,7 +146,9 @@ function artifactStream(input: ArtifactTurnInput & { task: ArtifactTask; base: B
         }
       }, 15_000);
       let answer = "";
-      let target: "coding" | "remote" | "local" = "local";
+      let target: "coding" | "remote" | "local" | "api" = "local";
+      /** com o LPF valendo (KALLY_ROUTER=lpf): o modelo do papel de código escolhido por ele */
+      let api: AiOptions["api"];
       let failed: string | null = null;
       let firstText = 0;
       const report: Record<string, unknown> = { task, base: base ? { saved: !!base.id, chars: base.source.length } : null };
@@ -220,6 +223,11 @@ function artifactStream(input: ArtifactTurnInput & { task: ArtifactTask; base: B
         // Kally Coding (DeepSeek) cria e conserta artefatos; sem ele, o modelo principal; sem os dois, o local.
         const cfg = remoteConfig();
         target = codingServes() ? "coding" : cfg.enabled && (await remoteHealth()).state === "disponivel" ? "remote" : "local";
+        // Roteador LPF: o artefato é uma tarefa de código; o modelo mais barato que dá conta no papel de código.
+        if (lpfEnabled() && cfg.enabled) {
+          const pick = routeLpf({ kind: "programacao", competence: null, mode: "chat", casual: false, code: true, math: false, hard: true, deep: false, effort: "normal", brief: false, materialChars: material.reduce((n, m) => n + m.excerpt.length, 0), sources: 0, draftsPost: false, bigPost: false, promptTokens: estimateTokens(prompt.map((m) => m.content).join("\n")) });
+          if (pick && pick.tier !== "economica") [target, api] = ["api", { model: pick.model.id, reasoning: pick.model.reasoning }];
+        }
         report.target = target;
         const generation = Date.now();
 
@@ -229,8 +237,9 @@ function artifactStream(input: ArtifactTurnInput & { task: ArtifactTask; base: B
           let reason = "other" as FinishReason;
           const chunks = await openChatStream(messages, {
             target,
+            api,
             temperature: 0.3,
-            maxTokens: target === "coding" ? 16_000 : target === "remote" ? 9_000 : 5_000,
+            maxTokens: target === "coding" || target === "api" ? 16_000 : target === "remote" ? 9_000 : 5_000,
             think: false,
             timeoutMs: 120_000,
             signal: cancel.signal,
@@ -252,7 +261,7 @@ function artifactStream(input: ArtifactTurnInput & { task: ArtifactTask; base: B
         // Validação e montagem final.
         let final = answer;
         // Consertos com raciocínio ligado (depurar pede pensar no fluxo inteiro); o teto de tokens cobre o pensar + a página.
-        const complete = (msgs: AiMessage[], think = false, timeoutMs?: number) => completeChat(msgs, { target, temperature: 0.2, maxTokens: target === "coding" ? (think ? 20_000 : 16_000) : target === "remote" ? (think ? 14_000 : 9_000) : 5_000, timeoutMs: timeoutMs ?? (think ? 240_000 : 180_000), think, signal: cancel.signal });
+        const complete = (msgs: AiMessage[], think = false, timeoutMs?: number) => completeChat(msgs, { target, api, temperature: 0.2, maxTokens: target === "coding" || target === "api" ? (think ? 20_000 : 16_000) : target === "remote" ? (think ? 14_000 : 9_000) : 5_000, timeoutMs: timeoutMs ?? (think ? 240_000 : 180_000), think, signal: cancel.signal });
         let note = "";
         if (task === "editar" && base) {
           const edits = parseEditBlocks(final);
@@ -412,7 +421,7 @@ ${await deliverFile(v.artifact, fileFormat)}`;
           ...report,
           messageChars: message.length,
           historyMessages: history.length,
-          executor: { model: target === "coding" ? codingConfig().model : target === "remote" ? remoteConfig().model : "local" },
+          executor: { model: target === "api" && api ? api.model : target === "coding" ? codingConfig().model : target === "remote" ? remoteConfig().model : "local" },
           backend: { target },
           firstTextMs: firstText ? firstText - input.startedAt : null,
           totalMs: Date.now() - input.startedAt,
