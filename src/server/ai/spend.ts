@@ -61,15 +61,22 @@ function save() {
 }
 
 /** Soma o custo de um pedido (usage do fim da resposta). */
-export function recordSpend(model: string, usage: { cost?: unknown; prompt_tokens?: number; completion_tokens?: number } | null | undefined) {
-  if (!model || !usage) return;
+type Usage = { cost?: unknown; prompt_tokens?: number; completion_tokens?: number };
+
+/** Preço por milhão de tokens (entrada, saída) da tabela de estimativa, ou null se o modelo não está nela. */
+export const pricePerMillion = (model: string): [number, number] | null => PRICES[model] ?? null;
+
+/** Custo de um pedido: o informado pela API (usage.cost) ou a estimativa pelos tokens; 0 sem preço conhecido. */
+export function costOf(model: string, usage: Usage | null | undefined): number {
+  if (!usage) return 0;
+  if (typeof usage.cost === "number" && Number.isFinite(usage.cost)) return usage.cost;
   const price = PRICES[model];
-  const usd =
-    typeof usage.cost === "number" && Number.isFinite(usage.cost)
-      ? usage.cost
-      : price
-        ? ((usage.prompt_tokens ?? 0) * price[0] + (usage.completion_tokens ?? 0) * price[1]) / 1e6
-        : 0;
+  return price ? ((usage.prompt_tokens ?? 0) * price[0] + (usage.completion_tokens ?? 0) * price[1]) / 1e6 : 0;
+}
+
+export function recordSpend(model: string, usage: Usage | null | undefined) {
+  if (!model || !usage) return;
+  const usd = costOf(model, usage);
   const l = ledger();
   const entry = (l.models[model] ??= { usd: 0, requests: 0 });
   entry.usd += usd;
