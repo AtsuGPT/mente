@@ -17,12 +17,12 @@ import { completeChat, type AiOptions } from "@/server/ai";
  * o verificador só diz quais números trocar ou tirar e o que faltou. As trocas passam por travas (tamanho, código e
  * tabelas intocados) e, se mudarem algo, a tela recebe a resposta corrigida com um aviso curto.
  *
- *   KALLY_VERIFY = "ligado" troca de verdade; "0" desliga; padrão: "registro" (só anota no registro o que trocaria),
- *   até o verificador passar no teste ao vivo (tests/bench-verify.ts).
+ *   KALLY_VERIFY = "registro" só anota no registro o que trocaria; "0" desliga; padrão: ligado (passou no teste ao vivo de
+ *   27/11, tests/bench-verify.ts: número errado corrigido, falta apontada, data inventada trocada por "o resumo não traz").
  */
 
 export type VerifyMode = "ligado" | "registro" | "desligado";
-export const verifyMode = (): VerifyMode => (process.env.KALLY_VERIFY === "0" ? "desligado" : process.env.KALLY_VERIFY === "ligado" ? "ligado" : "registro");
+export const verifyMode = (): VerifyMode => (process.env.KALLY_VERIFY === "0" ? "desligado" : process.env.KALLY_VERIFY === "registro" ? "registro" : "ligado");
 
 export type VerifyProblem = { criterio: string; n?: number; problema: string; frase?: string };
 export type VerifyReport = { ok: boolean; checked: number; problems: VerifyProblem[]; applied: number; missing: string | null; ms: number; error?: string };
@@ -37,8 +37,9 @@ const SYSTEM = [
   "- conta: contas, unidades, datas e passos de raciocínio estão certos;",
   "- naosei: se o material não responde o que foi pedido, a resposta precisa dizer isso com clareza, em vez de supor.",
   "Conhecimento geral correto e bem estabelecido (fora do material) é permitido, desde que não contradiga o material.",
-  "Para cada frase com problema, dê o número, o critério, o problema em poucas palavras e a frase reescrita inteira, corrigida e natural (ou \"\" para tirar a frase). Mude o mínimo. Não reescreva frases que estão certas, não mexa em código, tabelas ou blocos, e não acrescente assunto novo.",
-  "Em \"falta\", diga numa frase curta o que o pedido pedia e a resposta não cobriu (ou \"\" se nada faltou).",
+  "Para cada frase com problema, dê o número, o critério, o problema em poucas palavras e a frase reescrita inteira, corrigida e natural, sem o número da frase na frente (ou \"\" para tirar a frase). Mude o mínimo. Não reescreva frases que estão certas, não mexa em código, tabelas ou blocos, e não acrescente assunto novo.",
+  "Quando a frase afirma algo que o material não traz e era justamente o que a pessoa perguntou, não tire a frase: reescreva-a dizendo com clareza que o material não traz essa informação (ex.: \"O seu resumo não traz a data da prova.\").",
+  "Em \"falta\", diga numa frase curta o que o pedido pedia e a resposta não cobriu, mas que dava para responder (com o material ou com conhecimento geral); \"\" se nada faltou. Informação que o material não tem não é \"falta\": é o caso da regra acima.",
   'Responda só com o JSON compacto: {"atende":true,"problemas":[{"n":3,"criterio":"fonte","problema":"...","frase":"..."}],"falta":""}',
 ].join("\n");
 
@@ -88,7 +89,8 @@ export function applyFixes(text: string, problems: VerifyProblem[]): { text: str
     if (!p.n || seen.has(p.n) || typeof p.frase !== "string") continue;
     const u = units[p.n - 1];
     if (!u) continue;
-    const rewrite = p.frase.trim();
+    // O verificador às vezes copia o número da frase ("1. Segundo…"): sai, a menos que a original começasse assim.
+    const rewrite = /^\d+[.)]\s/.test(u.text) ? p.frase.trim() : p.frase.trim().replace(/^\d+[.)]\s+/, "");
     if (rewrite && !safeRewrite(u.text, rewrite)) continue;
     // Só tira frase inteira por fonte ou invenção (as outras precisam de reescrita).
     if (!rewrite && !["fonte", "invencao"].includes(p.criterio)) continue;
@@ -138,17 +140,25 @@ export async function verifyAnswer(input: {
     `MATERIAL CONSULTADO:\n${input.material.slice(0, 16_000) || "(nenhum: só conhecimento geral)"}`,
     `RESPOSTA (frases numeradas):\n${numbered.slice(0, 16_000)}`,
   ].join("\n\n");
-  try {
+  type Verdict = { atende?: boolean; problemas?: VerifyProblem[]; falta?: string };
+  // O modelo às vezes devolve o JSON vazio ou quebrado (teste ao vivo de 27/11: 2 de 6): uma segunda tentativa, sem o
+  // modo JSON do provedor e a temperatura um pouco acima, antes de desistir (desistir = não mexer na resposta).
+  const ask = async (json: boolean): Promise<Verdict> => {
     const raw = await completeChat(
       [
         { role: "system", content: SYSTEM },
         { role: "user", content: user },
       ],
-      { ...input.target, json: true, temperature: 0, maxTokens: 2_500, timeoutMs: 45_000, think: false, signal: input.signal },
-    );
-    const data = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1)) as { atende?: boolean; problemas?: VerifyProblem[]; falta?: string };
+      { ...input.target, json, temperature: json ? 0 : 0.2, maxTokens: 2_500, timeoutMs: 45_000, think: false, signal: input.signal },
+    ).catch(() => "");
+    return JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1)) as Verdict;
+  };
+  try {
+    const data = await ask(true).catch(() => (input.signal?.aborted ? Promise.reject(new Error("cancelado")) : ask(false)));
     const problems = (data.problemas ?? []).filter((p) => p && typeof p.problema === "string").slice(0, 12);
-    const missing = typeof data.falta === "string" && data.falta.trim() ? data.falta.trim() : null;
+    // "Falta" que é só o material não ter a informação não é falta (a frase já diz isso): não vira aviso.
+    const said = typeof data.falta === "string" ? data.falta.trim() : "";
+    const missing = said && !/(material|resumo|documento|fonte)s? (consultad[oa]s? )?n[aã]o (cont[eé]m|traz|tem|possui|menciona|informa)|n[aã]o (est[aá]|consta) no (material|resumo|documento)/i.test(said) ? said : null;
     return { ok: data.atende !== false && !problems.length && !missing, checked: units.length, problems, applied: 0, missing, ms: Date.now() - started };
   } catch (cause) {
     return { ...empty, ms: Date.now() - started, error: cause instanceof Error ? cause.message : String(cause) };
