@@ -34,7 +34,7 @@ const nextConfig: NextConfig = {
       { source: "/", headers: [{ key: "Cache-Control", value: "no-cache" }] },
       // As rotas do app (/feed, /post/…) entregam a mesma página: sempre revalidada, para quem
       // voltou ao site depois de uma exportação nunca ficar com a versão anterior.
-      { source: "/((?!_expo/|assets/|api/|uploads/|canvaskit\\.wasm).*)", headers: [{ key: "Cache-Control", value: "no-cache" }] },
+      { source: "/((?!_expo/|assets/|api/|uploads/).*)", headers: [{ key: "Cache-Control", value: "no-cache" }] },
     ];
   },
   // A query string é repassada automaticamente ao destino dos redirecionamentos.

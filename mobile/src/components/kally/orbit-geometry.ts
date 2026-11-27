@@ -8,10 +8,6 @@
 
 export const TAU = Math.PI * 2;
 
-/** Estados visuais. "thinking" é o processando; "speaking" usa o desenho de "responding". */
-export const ORB_STATES = ["idle", "listening", "thinking", "responding", "memory", "research", "docs", "post", "error"] as const;
-export type OrbShape = (typeof ORB_STATES)[number];
-
 /** Estilos de traço: sweep = degradê circular da órbita (lavanda → orquídea → roxo profundo). */
 export const STYLE = { sweep: 0, core: 1, comet: 2, light: 3, dim: 4, fault: 5 } as const;
 

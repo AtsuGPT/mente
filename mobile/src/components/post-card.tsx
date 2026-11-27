@@ -2,7 +2,6 @@ import { memo } from "react";
 import { markOrigin } from "@/lib/feedback";
 import { Platform, StyleSheet, View, type ViewStyle } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { Image } from "expo-image";
 import { router } from "expo-router";
 import { readableAccent } from "@shared/color";
 import type { Category, PostCard as PostCardData } from "@/lib/types";
@@ -17,20 +16,6 @@ export function CategoryTag({ category, onPress }: { category: Category; onPress
       <View style={[styles.dot, { backgroundColor: category.color }]} />
       <AppText variant="label" color={readableAccent(category.color)} style={{ fontSize: 11 }}>{category.name}</AppText>
     </Touchable>
-  );
-}
-
-export function Avatar({ src, size = 36 }: { src?: string | null; size?: number }) {
-  return (
-    <View style={[styles.avatarRing, { width: size, height: size, borderRadius: size / 2 }]}>
-      <View style={[styles.avatar, { borderRadius: size / 2 }]}>
-        {src ? (
-          <Image source={{ uri: src }} style={{ width: size - 2, height: size - 2 }} contentFit="cover" />
-        ) : (
-          <AppText style={{ fontFamily: fonts.serif, fontSize: size * 0.45, color: colors.violet200 }}>K</AppText>
-        )}
-      </View>
-    </View>
   );
 }
 
@@ -125,6 +110,4 @@ const styles = StyleSheet.create({
   tags: { flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginTop: space.md },
   tag: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: space.sm + 2, paddingVertical: 4, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth * 2, backgroundColor: "rgba(255,255,255,0.03)" },
   dot: { width: 6, height: 6, borderRadius: 3 },
-  avatarRing: { padding: 1, backgroundColor: "rgba(165,139,247,0.35)" },
-  avatar: { flex: 1, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: colors.violet950 },
 });
