@@ -53,8 +53,7 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "doctor": "expo-doctor",
-    "web:setup": "node -e \"require('fs').mkdirSync('public',{recursive:true});require('fs').copyFileSync(require.resolve('canvaskit-wasm/bin/full/canvaskit.wasm'),'public/canvaskit.wasm')\"",
-    "export:web": "npm run web:setup && node scripts/export-web.js"
+    "export:web": "node scripts/export-web.js"
   },
   "private": true
 }

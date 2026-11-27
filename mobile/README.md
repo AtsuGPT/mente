@@ -91,7 +91,6 @@ lateral a partir de 768 px e o conteúdo tem largura máxima de leitura (`src/th
 Para desenvolver no navegador do PC com recarga automática:
 
 ```bash
-npm run web:setup   # copia o CanvasKit do Skia para public/
 npm run web
 ```
 
