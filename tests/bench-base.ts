@@ -46,6 +46,11 @@ async function main() {
   const user = await db.user.findUnique({ where: { username: process.env.DEV_TEST_USER ?? "" }, select: { id: true } });
   if (!user) throw new Error("conta de teste (DEV_TEST_USER) não encontrada no banco de dev");
 
+  // --reindex: apaga só os documentos desta bateria na conta de teste (para medir uma mudança no corte em trechos).
+  if (args.includes("--reindex")) {
+    const removed = await db.kallyDocument.deleteMany({ where: { userId: user.id, scope: "pessoal", origin: { in: FILES } } });
+    console.info(`--reindex: ${removed.count} documentos da bateria removidos`);
+  }
   // Indexação (o mesmo conteúdo não é reindexado).
   const ids: string[] = [];
   for (const f of FILES) {
