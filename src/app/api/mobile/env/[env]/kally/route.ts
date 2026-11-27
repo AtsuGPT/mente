@@ -6,6 +6,7 @@ import { HARD, modelChoiceFrom, routeModel } from "@/server/kally/router";
 import { newTurn } from "@/server/kally/turn/state";
 import { generateAnswer } from "@/server/kally/turn/generate";
 import { lpfEnabled, recordOutcome, routeLpf } from "@/server/kally/lpf";
+import { applyFixes, verifyAnswer, verifyMode, worthVerifying, type VerifyReport } from "@/server/kally/verify";
 import { asksForCode, asksForMath, remoteThinks } from "@/server/kally/remote-style";
 import { autoWebEnabled, citedSources, filterRelevant, findAnswerSources, findPostSources, intimateStory, localSources, postSearchTerms, postSourcesEnabled } from "@/server/kally/post-sources";
 import { memoryBlock, recallMemories, rememberFrom } from "@/server/kally/memory";
@@ -535,6 +536,7 @@ export async function POST(request: Request, context: EnvContext) {
       let postWeb: WebResult[] = [];
       let sourceHunt: { terms: string[]; consulted: number; sites: number; byKind: Record<string, number>; picked: number; removed: number; ms: number } | null = null;
       let quizReport: { checked: number; problems: number; rounds: number } | null = null;
+      let verifyReport: VerifyReport | null = null;
       // Desempenho deste pedido (logs/kally-perf.jsonl).
       let generationStarted = 0;
       let generationEnded = 0;
@@ -668,6 +670,44 @@ export async function POST(request: Request, context: EnvContext) {
               t.answer = blocks.text;
               send({ replace: t.answer });
             }
+          }
+          // Verificador da própria resposta (verify.ts): confere se atende o pedido (partes, restrições, fontes, contas,
+          // "não sei") e troca só as frases que não passam. Roda depois de a resposta aparecer; a tela recebe a versão
+          // corrigida com um aviso curto. Com KALLY_VERIFY=registro, só anota.
+          const vMode = verifyMode();
+          const usedMaterial = [
+            ...posts.map((p, i) => `[P${i + 1}] ${p.title}: ${p.excerpt}`),
+            ...documents.map((d, i) => `[D${i + 1}] "${d.title}"${d.label && d.label !== "texto" ? ` (${d.label})` : ""}: ${d.text}`),
+            ...web.map((w, i) => `[W${i + 1}] ${w.title} (${w.url}): ${w.snippet}`),
+            ...(attachment ? [`[Anexo] ${attachment.text.slice(0, 6_000)}`] : []),
+          ].join("\n\n");
+          if (vMode !== "desligado" && remoteConfig().enabled && !cancel.signal.aborted && worthVerifying({ casual, kind: understanding.kind, post: competence === "post", answerChars: t.answer.length, materialChars: usedMaterial.length })) {
+            send({ status: "Conferindo se a resposta atende o que você pediu.", step: "conferindo" });
+            const lpfRemote = t.lpfApplied && t.lpf && t.lpf.tier !== "economica" ? t.lpf.model : null;
+            verifyReport = await verifyAnswer({
+              message,
+              facts: `tipo ${understanding.kind}; esforço ${plan.effort}${BRIEF.test(message) ? "; pediu resposta curta" : ""}${competence ? `; competência ${competence}` : ""}`,
+              material: usedMaterial,
+              answer: t.answer,
+              target: lpfRemote ? { target: "api", api: { model: lpfRemote.id, reasoning: lpfRemote.reasoning } } : { target: "remote" },
+              signal: cancel.signal,
+            });
+            if (vMode === "ligado" && !cancel.signal.aborted && verifyReport.problems.length) {
+              const fixed = applyFixes(t.answer, verifyReport.problems);
+              verifyReport.applied = fixed.applied;
+              if (fixed.applied) {
+                t.answer = fixed.text;
+                send({ replace: t.answer });
+              }
+            }
+            if (vMode === "ligado" && verifyReport.missing && !cancel.signal.aborted) {
+              const note = `
+
+*Conferi a resposta e faltou cobrir: ${verifyReport.missing.replace(/\.$/, "")}. Quer que eu complete?*`;
+              t.answer += note;
+              send({ text: note });
+            }
+            send({ status: verifyReport.applied ? `Conferi e corrigi ${verifyReport.applied === 1 ? "um trecho" : `${verifyReport.applied} trechos`}.` : "", step: "conferido" });
           }
           // Pedido de progresso: o cartão vem dos dados do banco, montado pelo servidor (o modelo não inventa números).
           if (progressCard && !cancel.signal.aborted) {
@@ -803,6 +843,10 @@ ${progressCard}` });
             essential: essential ? { by: essential.by, ms: essential.ms, words: essential.before, kept: essential.after } : null,
             postReview: t.postReview,
             quizCheck: quizReport,
+            // verificador: quantas frases conferiu, problemas por critério, trocas aplicadas, o que faltou (sem o texto)
+            verify: verifyReport
+              ? { ok: verifyReport.ok, checked: verifyReport.checked, applied: verifyReport.applied, missing: !!verifyReport.missing, ms: verifyReport.ms, error: verifyReport.error ?? null, problems: verifyReport.problems.map((p) => p.criterio) }
+              : null,
             executor: t.modelName
               ? {
                   // O modelo que gerou de fato (a Kally 1.5 pela API aparecia com o nome do Qwen de reserva).
