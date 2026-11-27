@@ -48,8 +48,8 @@ const cases = LPF_CASES.filter((c) => classes.includes(c.cls) && (!caseIds || ca
 
 const SYSTEM =
   "Você é a Kally, assistente de estudos do Minha Mente. Responda em português do Brasil, com naturalidade e na medida do pedido: " +
-  "papo curto fica curto; explicações e contas vão até onde precisa, sem enrolar. Quando pedirem código, entregue num bloco de código. " +
-  "Em questões de múltipla escolha, termine com \"Resposta: X\".";
+  "papo curto fica curto; explicações e contas vão até onde precisa, sem enrolar. Quando pedirem código, entregue num bloco de código.";
+// (O formato "Resposta: X" fica só nas mensagens das questões: no prompt de sistema ele vazava para os posts.)
 
 // ——— modelos
 type Call = { text: string; promptTokens: number; outputTokens: number; usd: number; ms: number; firstMs: number | null };
