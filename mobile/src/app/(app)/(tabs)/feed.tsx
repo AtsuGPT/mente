@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { ActivityIndicator, FlatList, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 import Animated from "react-native-reanimated";
@@ -12,12 +12,13 @@ import { enter } from "@/theme/motion";
 import { AppText, Chip, StateView, Touchable } from "@/components/ui/primitives";
 import { Icon } from "@/components/ui/icon";
 import { colors, radius, space } from "@/theme/tokens";
-import { RadialGlow } from "@/components/ui/surface";
+import { FeedLights } from "@/components/feed-lights";
 import { useLayout } from "@/theme/layout";
 
 export default function FeedScreen() {
   const insets = useSafeAreaInsets();
   const { gutter, width, sidebar, size } = useLayout();
+  const { height: windowHeight } = useWindowDimensions();
   // No computador o feed ocupa a tela inteira, em colunas (pedido de 27/11); no celular, uma coluna.
   const mainWidth = width - (!sidebar ? 0 : size === "expanded" ? 236 : 84);
   const columns = mainWidth >= 1240 ? 3 : mainWidth >= 820 ? 2 : 1;
@@ -55,9 +56,8 @@ export default function FeedScreen() {
 
   return (
     <View style={{ flex: 1, overflow: "hidden" }}>
-      {/* Luz ambiente bem baixa atrás dos cartões de vidro (sem ela, o vidro sobre o preto puro não aparece). */}
-      <RadialGlow size={Math.max(900, width * 0.7)} color={colors.violet600} opacity={0.11} style={styles.glowTop} />
-      <RadialGlow size={Math.max(700, width * 0.5)} color={colors.orchid} opacity={0.05} style={styles.glowBottom} />
+      {/* Luzes roxas em movimento atrás dos cartões de vidro (o vidro sobre o preto puro não aparece). */}
+      <FeedLights width={mainWidth} height={windowHeight} />
       <FlatList
         key={`colunas-${columns}`}
         numColumns={columns}
@@ -151,8 +151,6 @@ export default function FeedScreen() {
 }
 
 const styles = StyleSheet.create({
-  glowTop: { position: "absolute", top: "-35%", left: "-20%" },
-  glowBottom: { position: "absolute", bottom: "-30%", right: "-15%" },
   composer: { flexDirection: "row", alignItems: "center", gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, backgroundColor: "rgba(255,255,255,0.02)" },
   headingRow: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" },
   fab: {

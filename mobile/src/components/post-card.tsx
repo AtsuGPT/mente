@@ -109,8 +109,9 @@ export function PostCardSkeleton() {
 
 const styles = StyleSheet.create({
   card: { paddingVertical: space.lg + 2, paddingHorizontal: space.lg + 4, borderRadius: 20, overflow: "hidden" },
-  // Corpo do vidro: 1 px para dentro, deixando a borda de luz à mostra; escuro e neutro (material "thick").
-  body: { position: "absolute", top: 1, left: 1, right: 1, bottom: 1, borderRadius: 19, backgroundColor: "rgba(13,12,17,0.84)" },
+  // Corpo do vidro: 1 px para dentro, deixando a borda de luz à mostra; escuro e neutro, translúcido o bastante para
+  // as luzes do feed passarem desfocadas por trás (opacidade 0,84 → 0,5 em 27/11).
+  body: { position: "absolute", top: 1, left: 1, right: 1, bottom: 1, borderRadius: 19, backgroundColor: "rgba(13,12,17,0.5)" },
   sheen: { position: "absolute", top: 1, left: 1, right: 1, height: "55%", borderTopLeftRadius: 19, borderTopRightRadius: 19 },
   folder: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1 },
   meta: { flexDirection: "row", alignItems: "center", gap: space.sm },
