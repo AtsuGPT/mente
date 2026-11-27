@@ -6,6 +6,7 @@ import { scheduleOnUI } from "react-native-worklets";
 import { useAmbientActive } from "@/lib/use-ambient";
 import { spring } from "@/theme/motion";
 import type { KallyOrbitalState } from "./activity";
+import { HALO, IDLE_STEP, IDLE_STEP_LARGE, LINE_IN, PART_OUT, particleCount, RADIUS, SHAPE, STATE_LABEL, STILL_T } from "./orbit-config";
 import { burst, geometry, makeParticles, PARTICLE_HEX, smoothstep, SPHERE, stepParticles, STROKE_HEX, STYLE, SWEEP_HEX, type Particles, type Stroke } from "./orbit-geometry";
 
 /**
@@ -36,31 +37,6 @@ type Props = {
   /** Anuncia o estado aos leitores de tela. */
   announce?: boolean;
 };
-
-const SHAPE: Record<KallyOrbitalState, number> = { idle: 0, listening: 1, thinking: 2, responding: 3, speaking: 3, memory: 4, research: 5, docs: 6, post: 7, error: 8 };
-
-const STATE_LABEL: Record<KallyOrbitalState, string> = {
-  idle: "Kally pronta",
-  listening: "Kally escutando",
-  thinking: "Kally preparando a resposta",
-  memory: "Kally consultando suas memórias",
-  research: "Kally pesquisando",
-  docs: "Kally lendo o documento",
-  post: "Kally escrevendo o rascunho",
-  responding: "Kally respondendo",
-  speaking: "Kally falando",
-  error: "Kally: a resposta falhou",
-};
-
-/** Brilho do halo por desenho (idle, listening, thinking, responding, memory, research, docs, post, error). */
-const HALO = [0.45, 0.6, 0.85, 0.75, 0.6, 0.6, 0.6, 0.65, 0.25];
-/** Raio da órbita em fração do tamanho (sobra espaço para o halo e o voo das partículas). */
-const RADIUS = 0.36;
-/** Duração da troca: linhas acendem entre LINE_IN e as partículas somem até PART_OUT (s). */
-const LINE_IN = [0.8, 1.3] as const;
-const PART_OUT = [1.05, 1.6] as const;
-/** Instante desenhado quando a órbita está parada (reduzir movimento, fora de foco). */
-const STILL_T = 2.2;
 
 type Kit = {
   stroke: SkPaint;
@@ -272,13 +248,6 @@ function paint(orb: Orb, strokes: Stroke[], size: number, lineA: number, partA: 
 }
 
 /**
- * No repouso já assentado (sem partículas), a órbita gira devagar. A grande (tela da Kally, entrar) roda a 60 quadros
- * por segundo para o giro sair liso (retoque de 27/11); as pequenas, a 30, e poupam bateria.
- */
-const IDLE_STEP = 1 / 30;
-const IDLE_STEP_LARGE = 1 / 90;
-
-/**
  * Um quadro da órbita `id`. still: parada no desenho do estado (sem partículas nem tempo correndo). null: este quadro
  * pode ser pulado (repouso assentado, menos de IDLE_STEP desde o último desenho); o anterior continua na tela.
  */
@@ -327,8 +296,7 @@ export const KallyOrbitalSkia = memo(function KallyOrbitalSkia({ size = 48, stat
   const pulse = activity ?? zero;
   const amp = level ?? zero;
   const shape = useSharedValue(SHAPE[state]);
-  // Menos partículas nos tamanhos pequenos: a forma continua legível e o quadro fica mais leve.
-  const count = size >= 180 ? 460 : size >= 110 ? 320 : 200;
+  const count = particleCount(size);
   const empty = useMemo(() => createPicture(() => undefined, { width: size, height: size }), [size]);
   const picture = useSharedValue<SkPicture>(empty);
 

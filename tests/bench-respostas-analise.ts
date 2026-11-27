@@ -19,6 +19,16 @@ const perfs = (file: string): Perf[] =>
     .map((l) => JSON.parse(l.slice("Kally perf: ".length)) as Perf);
 const logs = { antes: perfs(logAntes), depois: perfs(logDepois) };
 
+/** Os campos do registro de desempenho que a análise lê. */
+type PerfFields = {
+  target?: string;
+  backend?: { target?: string };
+  executor?: { model?: string; promptTokens?: number; outputTokens?: number };
+  interpreter?: unknown;
+  understanding?: unknown;
+  plan?: unknown;
+};
+
 /** O registro do pedido: o primeiro "Kally perf" depois do início, com o mesmo tamanho de mensagem. */
 function perfOf(site: "antes" | "depois", a: Answer, msg: string) {
   const t0 = Date.parse(a.startedAt);
@@ -36,9 +46,9 @@ for (const r of rows) {
   for (const site of ["antes", "depois"] as const) {
     const a = r[site];
     const lint = lintStyle(a.text, r.msg);
-    const p = perfOf(site, a, r.msg) as Record<string, any> | null;
+    const p = perfOf(site, a, r.msg) as PerfFields | null;
     const target = p?.backend?.target ?? p?.target ?? "?";
-    const model = (p?.executor?.model as string | undefined)?.split("/").pop() ?? "?";
+    const model = p?.executor?.model?.split("/").pop() ?? "?";
     const interp = !!p?.interpreter;
     const s = sum[site];
     s.ms += a.ms;
