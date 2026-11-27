@@ -2,6 +2,8 @@ import "server-only";
 import { open, stat } from "node:fs/promises";
 import path from "node:path";
 import { spendSummary } from "@/server/ai/spend";
+import { lpfSummary } from "@/server/kally/lpf";
+import { lpfReport, type LpfEntry } from "@/server/kally/lpf-report";
 
 /**
  * Resumo do registro de desempenho da Kally (logs/kally-perf.jsonl, escrito por perf.ts) para o painel do administrador
@@ -26,7 +28,8 @@ type Entry = {
   totalMs?: number | null;
   error?: string | null;
   backend?: { target?: string | null; fallback?: string | null } | null;
-  executor?: { model?: string | null; tokensPerSecond?: number | null; outputTokens?: number | null } | null;
+  executor?: { model?: string | null; tokensPerSecond?: number | null; outputTokens?: number | null; promptTokens?: number | null } | null;
+  lpf?: LpfEntry["lpf"];
 };
 
 async function readTail(): Promise<Entry[]> {
@@ -104,6 +107,8 @@ export async function perfReport(now = Date.now()) {
     geradoEm: new Date(now).toISOString(),
     janelas: { "24 h": summarize(since(24)), "7 dias": summarize(since(24 * 7)) },
     gastoHoje: spendSummary(),
+    // Roteador LPF (modo sombra até KALLY_ROUTER=lpf): o que ele escolheria e o que aprendeu com os pedidos.
+    lpf: { ...lpfReport(since(24 * 7)), aprendizado: lpfSummary() },
     recentes: entries
       .slice(-40)
       .reverse()

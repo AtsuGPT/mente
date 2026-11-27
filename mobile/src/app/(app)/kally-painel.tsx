@@ -157,6 +157,55 @@ function Memory() {
 const sec = (v: number | null | undefined) => (typeof v === "number" ? `${v.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} s` : "—");
 const shortModel = (m: string | null) => (m ? m.replace(/^openai\//, "").replace(/-iq4xs$/, "") : "—");
 
+const usd = (n: number) => `US$ ${n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
+const ranked = (o: Record<string, number>) =>
+  Object.entries(o)
+    .sort((a, b) => b[1] - a[1])
+    .map(([m, n]) => `${shortModel(m.split("/").pop() ?? m)} ${n}`)
+    .join(", ");
+
+/**
+ * Roteador LPF (Tarefa 2): o que ele escolheria em cada classe de pedido, quantas vezes a camada externa entraria e o
+ * custo de cada caminho por dia de uso. Enquanto o servidor não liga o roteador, tudo aqui é sombra (nada muda nas respostas).
+ */
+function LpfPanel({ lpf }: { lpf: NonNullable<KallyPerf["lpf"]> }) {
+  const classes = Object.entries(lpf.porClasse).sort((a, b) => b[1].pedidos - a[1].pedidos);
+  const learned = Object.entries(lpf.aprendizado).flatMap(([model, byClass]) =>
+    Object.entries(byClass).map(([cls, s]) => ({ model, cls, ...s, rate: (s.ok + 9) / (s.ok + s.fail + 10) })),
+  );
+  return (
+    <View style={{ gap: space.sm }}>
+      <SectionLabel>{lpf.aplicados ? "Roteador LPF" : "Roteador LPF (modo sombra)"}</SectionLabel>
+      <View style={styles.card}>
+        <AppText variant="small" color={colors.faint}>{`${lpf.pedidos} pedidos com decisão em ${lpf.dias} dias · ${lpf.aplicados} aplicados`}</AppText>
+        <AppText color={colors.text}>{`Por dia: hoje ${usd(lpf.porDia.atual)} · com o LPF ${usd(lpf.porDia.lpf)} · com a externa ligada ${usd(lpf.porDia.comExterna)}`}</AppText>
+        <AppText variant="small" color={colors.muted}>{`Camada externa: ${lpf.externa.vezes} vez(es) (${lpf.porDia.externa}/dia)${lpf.externa.vezes ? ` — ${ranked(lpf.externa.modelos)}` : ""}`}</AppText>
+        <AppText variant="small" color={colors.faint}>{`Base: ${lpf.base.pedidosPorDia} pedidos/dia, ${usd(lpf.base.custoPorDia)}/dia, média de ${lpf.base.tokensEntrada} tokens de entrada e ${lpf.base.tokensSaida} de saída`}</AppText>
+      </View>
+      {classes.map(([cls, c]) => (
+        <View key={cls} style={styles.perfRow}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <AppText variant="small" color={colors.text}>{`${cls} · ${c.pedidos} pedidos${c.externa ? ` · externa ${c.externa}` : ""}`}</AppText>
+            <AppText variant="small" color={colors.faint}>{`Respondeu: ${ranked(c.usado)}`}</AppText>
+            <AppText variant="small" color={colors.faint}>{`LPF escolheria: ${ranked(c.lpf)}`}</AppText>
+            <AppText variant="small" color={colors.muted}>{`${usd(c.custoAtual)} → ${usd(c.custoLpf)}`}</AppText>
+          </View>
+        </View>
+      ))}
+      {learned.length ? (
+        <View style={styles.card}>
+          <AppText variant="small" color={colors.text}>O que o roteador aprendeu (acerto por modelo e classe)</AppText>
+          {learned.map((l) => (
+            <AppText key={`${l.model}-${l.cls}`} variant="small" color={l.rate < 0.8 ? colors.danger : colors.faint}>
+              {`${shortModel(l.model.split("/").pop() ?? l.model)} · ${l.cls}: ${Math.round(l.rate * 100)}% (${l.ok} certos, ${l.fail} falhas)`}
+            </AppText>
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 /**
  * Desempenho da Kally (logs/kally-perf.jsonl resumido no servidor): quanto demora a primeira palavra e a resposta,
  * erros, quedas para o modelo local, uso da internet, gasto da API no dia e os últimos pedidos. Só tempos e contagens:
@@ -200,6 +249,7 @@ function Performance() {
           ))}
         </View>
       </View>
+      {data.lpf ? <LpfPanel lpf={data.lpf} /> : null}
       <View style={{ gap: space.sm }}>
         <SectionLabel>Últimos pedidos</SectionLabel>
         {data.recentes.map((r, i) => (

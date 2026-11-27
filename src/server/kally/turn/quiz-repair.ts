@@ -1,5 +1,5 @@
 import "server-only";
-import { completeChat, type AiMessage } from "@/server/ai";
+import { completeChat, type AiMessage, type AiOptions } from "@/server/ai";
 import { cleanAnswer } from "@/server/kally/clean";
 import { checkQuizzes } from "@/server/kally/quiz-check";
 
@@ -8,7 +8,7 @@ import { checkQuizzes } from "@/server/kally/quiz-check";
  * (quiz-check.ts). Divergência: a Kally refaz as questões (com raciocínio) antes de a pessoa responder, até duas vezes,
  * e o texto na tela é trocado pelo corrigido (evento `replace`). Devolve a resposta final e o relatório da conferência.
  */
-export async function repairQuizzes(input: { answer: string; prompt: AiMessage[]; target: "coding" | "remote" | "local"; signal: AbortSignal; send: (event: Record<string, unknown>) => void }) {
+export async function repairQuizzes(input: { answer: string; prompt: AiMessage[]; target: "coding" | "remote" | "local" | "api"; api?: AiOptions["api"]; signal: AbortSignal; send: (event: Record<string, unknown>) => void }) {
   let { answer } = input;
   const { send, signal } = input;
   let check = checkQuizzes(answer);
@@ -20,7 +20,7 @@ export async function repairQuizzes(input: { answer: string; prompt: AiMessage[]
       { role: "assistant", content: answer },
       { role: "system", content: `As questões acima foram conferidas por um cálculo independente e têm problemas:\n- ${check.problems.map((p) => p.text).join("\n- ")}\nRefaça a resposta inteira com as questões corrigidas: recalcule cada resposta a partir do enunciado, marque com * a alternativa que tem exatamente esse valor, deixe as outras com valores diferentes e escreva, logo depois das alternativas de cada questão numérica, a linha "= conta" (a conta em JavaScript com os números do enunciado, ex.: = 1500*3*30/1000). Mesmo assunto e mesmo formato, com o bloco \`\`\`quiz.` },
     ];
-    const fixOptions = { target: input.target, temperature: 0.2, maxTokens: 6_000, timeoutMs: 120_000, signal };
+    const fixOptions = { target: input.target, api: input.api, temperature: 0.2, maxTokens: 6_000, timeoutMs: 120_000, signal };
     // Com raciocínio; se vier vazio (o modelo gastou os tokens pensando) ou sem o quiz, de novo sem ele.
     let fixed = await completeChat(fixMessages, { ...fixOptions, think: true }).catch(() => "");
     if (!/```quiz/.test(fixed)) fixed = await completeChat(fixMessages, { ...fixOptions, think: false }).catch(() => "");
