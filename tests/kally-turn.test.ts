@@ -35,7 +35,7 @@ test("autor citado pelo nome, sem acento nem maiúscula", () => {
 });
 
 test("sites das fontes e assunto do post", () => {
-  const web = ["https://www.g1.globo.com/a", "https://cdc.gov/b", "https://g1.globo.com/c", "https://uol.com.br/d"].map((url) => ({ url, title: "", snippet: "" }));
+  const web = ["https://www.g1.globo.com/a", "https://cdc.gov/b", "https://g1.globo.com/c", "https://uol.com.br/d"].map((url) => ({ url, title: "", snippet: "", source: "" }));
   assert.equal(siteNames(web), ", como g1.globo.com, cdc.gov e uol.com.br");
   assert.equal(siteNames([]), "");
   assert.equal(postTopic("faz um post completo, com fontes, sobre a história do café no Brasil"), "a história do café no Brasil");
