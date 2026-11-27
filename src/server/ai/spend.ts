@@ -1,6 +1,7 @@
 import "server-only";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
+import { CATALOG, MANUAL_ONLY } from "./catalog";
 
 /**
  * Gasto do dia com as APIs pagas por uso (Kally 32 e Kally 1.5 no OpenRouter), por modelo. Cada modelo tem um teto
@@ -15,12 +16,11 @@ import path from "node:path";
 
 const FILE = () => path.join(process.cwd(), "logs", "kally-gasto.json");
 
-/** US$ por milhão de tokens (entrada, saída), só para estimar quando a API não informa o custo. */
-const PRICES: Record<string, [number, number]> = {
-  "openai/gpt-oss-120b": [0.05, 0.25],
-  "openai/gpt-oss-20b": [0.03, 0.14],
-  "deepseek/deepseek-v4.1-flash-1017": [0.02, 0.11],
-};
+/**
+ * US$ por milhão de tokens (entrada, saída), só para estimar quando a API não informa o custo. Vem do catálogo do
+ * roteador LPF (catalog.ts, preços do OpenRouter de 27/11/2026; o DeepSeek estava aqui a 0,02/0,11, hoje 0,15/0,60).
+ */
+const PRICES: Record<string, [number, number]> = Object.fromEntries([...CATALOG, ...MANUAL_ONLY].map((m) => [m.id, m.price]));
 
 export const dailyLimitUsd = () => {
   const v = Number(process.env.KALLY_API_MAX_USD_PER_DAY);
@@ -100,6 +100,20 @@ export const codingLimitUsd = () => {
   const v = Number(process.env.KALLY_CODING_MAX_USD_PER_DAY);
   return Number.isFinite(v) && v > 0 ? v : 0.3;
 };
+
+/**
+ * Teto do dia de um modelo do catálogo LPF. Camada externa: KALLY_EXTERNAL_MAX_USD_PER_DAY, sem padrão (o dono do projeto
+ * decide o valor; sem ele, teto 0 = a externa nunca é chamada). O Kally Coding mantém o teto dele; o resto, o diário comum.
+ */
+export function apiLimitUsd(model: string): number {
+  const entry = [...CATALOG, ...MANUAL_ONLY].find((m) => m.id === model);
+  if (entry?.tier === "externa") {
+    const v = Number(process.env.KALLY_EXTERNAL_MAX_USD_PER_DAY);
+    return Number.isFinite(v) && v > 0 ? v : 0;
+  }
+  if (model === (process.env.KALLY_CODING_MODEL || "").trim()) return codingLimitUsd();
+  return dailyLimitUsd();
+}
 
 /** Resumo do dia (painel e registro). */
 export function spendSummary() {
