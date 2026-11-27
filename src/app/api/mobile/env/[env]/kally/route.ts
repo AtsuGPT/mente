@@ -9,7 +9,7 @@ import { lpfEnabled, recordOutcome, routeLpf } from "@/server/kally/lpf";
 import { applyFixes, verifyAnswer, verifyMode, worthVerifying, type VerifyReport } from "@/server/kally/verify";
 import { asksForCode, asksForMath, remoteThinks } from "@/server/kally/remote-style";
 import { autoWebEnabled, citedSources, filterRelevant, findAnswerSources, findPostSources, intimateStory, localSources, postSearchTerms, postSourcesEnabled } from "@/server/kally/post-sources";
-import { memoryBlock, recallMemories, rememberFrom } from "@/server/kally/memory";
+import { learnCorrection, memoryBlock, recallMemories, rememberFrom } from "@/server/kally/memory";
 import { essentialOf } from "@/server/kally/essential";
 import { effortFrom } from "@/server/kally/deep";
 import { markDone, markRunning } from "@/server/kally/running";
@@ -680,6 +680,8 @@ export async function POST(request: Request, context: EnvContext) {
             ...documents.map((d, i) => `[D${i + 1}] "${d.title}"${d.label && d.label !== "texto" ? ` (${d.label})` : ""}: ${d.text}`),
             ...web.map((w, i) => `[W${i + 1}] ${w.title} (${w.url}): ${w.snippet}`),
             ...(attachment ? [`[Anexo] ${attachment.text.slice(0, 6_000)}`] : []),
+            // Correções que a pessoa já fez: o verificador também confere contra elas.
+            ...memories.filter((m) => m.kind === "correcao").map((m, i) => `[Correção ${i + 1} da pessoa] ${m.text}`),
           ].join("\n\n");
           if (vMode !== "desligado" && remoteConfig().enabled && !cancel.signal.aborted && worthVerifying({ casual, kind: understanding.kind, post: competence === "post", answerChars: t.answer.length, materialChars: usedMaterial.length })) {
             send({ status: "Conferindo se a resposta atende o que você pediu.", step: "conferindo" });
@@ -771,7 +773,13 @@ ${progressCard}` });
         // Conversa salva: o que a mensagem traz de duradouro sobre a pessoa vai para a memória (aviso na tela).
         // A extração segue em segundo plano: se acabar em até 6 s, a tela avisa; senão guarda sem segurar o fim.
         if (conversationId && t.answer) {
-          const remembering = rememberFrom({ environmentId: access.environment.id, userId, message: raw, conversationId, localModel: pipeline?.executor, timeoutMs: 45_000 });
+          // Correção da pessoa à resposta anterior (Tarefa 4): vira memória dela do tipo "correcao" e entra nas próximas
+          // respostas sobre o assunto (memoryBlock).
+          const lastAnswer = history.filter((m) => m.role === "assistant").at(-1)?.content ?? null;
+          const remembering = Promise.all([
+            rememberFrom({ environmentId: access.environment.id, userId, message: raw, conversationId, localModel: pipeline?.executor, timeoutMs: 45_000 }),
+            learnCorrection({ environmentId: access.environment.id, userId, message: raw, lastAnswer, conversationId, localModel: pipeline?.executor, timeoutMs: 45_000 }).then((fixes) => fixes.map((f) => `Correção anotada — ${f}`)),
+          ]).then(([items, fixes]) => [...fixes, ...items]);
           const remembered = await Promise.race([remembering, new Promise<string[]>((resolve) => setTimeout(() => resolve([]), 6_000))]);
           if (remembered.length) send({ remembered });
         }

@@ -199,7 +199,7 @@ export type KallyLearningTopic = {
 };
 export type KallyFolderChoice = { kind: "existente"; categoryId: string } | { kind: "nova"; name: string } | { kind: "recusa" };
 /** Item da memória da Kally (o que a pessoa contou em conversas salvas). */
-export type KallyMemoryItem = { id: string; text: string; kind: "preferencia" | "fato" | "objetivo" | "contexto"; conversationId: string | null; uses: number; lastUsedAt: string | null; createdAt: string; updatedAt: string };
+export type KallyMemoryItem = { id: string; text: string; kind: "preferencia" | "fato" | "objetivo" | "contexto" | "correcao"; conversationId: string | null; uses: number; lastUsedAt: string | null; createdAt: string; updatedAt: string };
 export type KallyMessage = { id: string; role: "user" | "assistant"; content: string; sources: KallySource[]; createdAt: string };
 
 /* ------------------------------- Artefatos ------------------------------- */

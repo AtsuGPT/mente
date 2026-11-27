@@ -21,7 +21,8 @@ import { db } from "@/lib/db";
 
 export const memoryEnabled = () => process.env.KALLY_MEMORY !== "0";
 
-export type MemoryKind = "preferencia" | "fato" | "objetivo" | "contexto";
+/** "correcao": a pessoa corrigiu a Kally (Tarefa 4); só learnCorrection grava esse tipo. */
+export type MemoryKind = "preferencia" | "fato" | "objetivo" | "contexto" | "correcao";
 const KINDS: MemoryKind[] = ["preferencia", "fato", "objetivo", "contexto"];
 const MAX_PER_USER = 200;
 const MAX_TEXT = 220;
@@ -87,9 +88,22 @@ export async function recallMemories(environmentId: string, userId: string, quer
 /** Bloco do prompt com o que a Kally sabe da pessoa (só os itens relacionados à mensagem). */
 export function memoryBlock(items: { text: string; kind: string }[]) {
   if (!items.length) return "";
+  const fixes = items.filter((m) => m.kind === "correcao");
+  const rest = items.filter((m) => m.kind !== "correcao");
   return [
-    "O QUE VOCÊ JÁ SABE SOBRE QUEM CONVERSA COM VOCÊ (memória de conversas anteriores, contada pela própria pessoa). Use só quando ajudar esta resposta, com naturalidade, sem dizer \"segundo a memória\" e sem repetir tudo; se a mensagem atual contradisser algo daqui, vale a mensagem atual:",
-    ...items.map((m) => `- (${m.kind}) ${m.text}`),
+    ...(rest.length
+      ? [
+          "O QUE VOCÊ JÁ SABE SOBRE QUEM CONVERSA COM VOCÊ (memória de conversas anteriores, contada pela própria pessoa). Use só quando ajudar esta resposta, com naturalidade, sem dizer \"segundo a memória\" e sem repetir tudo; se a mensagem atual contradisser algo daqui, vale a mensagem atual:",
+          ...rest.map((m) => `- (${m.kind}) ${m.text}`),
+        ]
+      : []),
+    // Correções que a pessoa fez em respostas anteriores (Tarefa 4): não repetir o erro.
+    ...(fixes.length
+      ? [
+          "CORREÇÕES QUE ESTA PESSOA JÁ FEZ EM RESPOSTAS SUAS SOBRE ESTE ASSUNTO. Siga-as e não repita o erro; se a mensagem atual ou o material trouxer algo diferente, vale o mais recente, e diga a diferença:",
+          ...fixes.map((m) => `- ${m.text}`),
+        ]
+      : []),
   ].join("\n");
 }
 
@@ -131,6 +145,50 @@ export async function rememberFrom(input: { environmentId: string; userId: strin
     return await saveItems(input.environmentId, input.userId, input.conversationId, items);
   } catch (cause) {
     console.warn("Kally memória: não guardei:", cause instanceof Error ? cause.message : cause);
+    return [];
+  }
+}
+
+/**
+ * A pessoa está corrigindo a resposta anterior da Kally? Filtro barato antes de chamar o modelo (Tarefa 4: aprender com
+ * os erros). Só "não entendi" (esclarecimento) não conta: aí a resposta não estava errada.
+ */
+const CORRECTION =
+  /\b(na verdade|t[aá] errad[oa]|est[aá] errad[oa]|(voc[eê]|vc) (errou|se enganou|confundiu)|errou|n[aã]o [eé] (isso|assim|bem assim)|o certo [eé]|a resposta certa [eé]|corrigindo|corre[cç][aã]o:|isso n[aã]o (est[aá] certo|[eé] verdade)|n[aã]o [eé] [^,.?!]{1,40}, [eé]|mas (o|a) (livro|professor|professora|apostila|resumo|material) (diz|fala))/i;
+export const mightBeCorrection = (message: string) => CORRECTION.test(message);
+
+const CORRECTION_SYSTEM = [
+  "Você decide se a pessoa corrigiu um erro de FATO na resposta anterior da Kally (assistente de estudos) e, se sim, escreve a correção para a Kally não repetir o erro.",
+  "Conta como correção: a pessoa diz que um dado, conceito, data, fórmula, nome ou passo da resposta estava errado e diz o certo (ou de onde vem o certo: o livro, o professor, o material).",
+  "Não conta: pedir outra explicação, discordar de opinião, mudar o pedido, reclamar do tamanho ou do tom, ou dizer que está errado sem dizer o certo.",
+  "A correção: uma frase curta e autossuficiente, no formato \"Sobre <assunto>: <o certo>, não <o errado>.\" ou \"Sobre <assunto>: <o certo> (segundo <fonte que ela citou>).\", com as palavras dela para o que é certo, no máximo 30 palavras, sem acrescentar nada que ela não disse.",
+  'Responda só com o JSON compacto: {"correcao":"..."} (ou {"correcao":""} se não houver correção de fato).',
+].join("\n");
+
+/**
+ * Aprende com a correção: guarda na memória da pessoa (tipo "correcao", só dela, só em conversa salva) e devolve o texto
+ * guardado para a tela avisar. Nunca lança.
+ */
+export async function learnCorrection(input: { environmentId: string; userId: string; message: string; lastAnswer: string | null; conversationId: string | null; localModel?: string; timeoutMs?: number }): Promise<string[]> {
+  if (!memoryEnabled() || !input.conversationId || !input.lastAnswer || !mightBeCorrection(input.message)) return [];
+  try {
+    const remote = remoteConfig().enabled && (await remoteHealth()).state === "disponivel";
+    const raw = await completeChat(
+      [
+        { role: "system", content: CORRECTION_SYSTEM },
+        { role: "user", content: `Resposta anterior da Kally:\n"""${input.lastAnswer.slice(-4_000)}"""\n\nMensagem da pessoa:\n"""${input.message.slice(0, 2_000)}"""` },
+      ],
+      remote
+        ? { target: "remote", json: true, temperature: 0, maxTokens: 200, timeoutMs: input.timeoutMs ?? 12_000, think: false }
+        : { json: true, temperature: 0, maxTokens: 200, timeoutMs: input.timeoutMs ?? 20_000, ...(input.localModel ? { model: input.localModel } : {}) },
+    );
+    const parsed = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1)) as { correcao?: unknown };
+    const text = typeof parsed.correcao === "string" ? parsed.correcao.trim().replace(/\s+/g, " ").slice(0, MAX_TEXT) : "";
+    // Ancorada no que foi dito: o certo vem da mensagem dela; o assunto pode vir da resposta anterior.
+    if (text.length < 12 || !grounded(text, `${input.message} ${input.lastAnswer}`)) return [];
+    return await saveItems(input.environmentId, input.userId, input.conversationId, [{ text, kind: "correcao" }]);
+  } catch (cause) {
+    console.warn("Kally correção: não guardei:", cause instanceof Error ? cause.message : cause);
     return [];
   }
 }
