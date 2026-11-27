@@ -101,7 +101,9 @@ export async function generateAnswer(t: TurnState, g: GenerateInput): Promise<vo
     const promptTokens = estimateTokens(remotePrompt.map((m) => m.content).join("\n"));
     // Raciocínio escondido nas tarefas difíceis: mais tokens (o pensar conta no teto) e mais prazo para o 1º texto.
     const thinks = plan.think;
-    const wanted = (isPost ? Math.max(maxTokens, remoteMaxTokens(competence, brief, isPost)) : Math.max(maxTokens, plan.maxTokens)) + (thinks ? 3_000 : 0);
+    // Camada externa: os modelos de fronteira raciocinam muito antes de escrever (teste de 27/11: o Sonnet 5.5 gastou os
+    // 5.000 tokens pensando e não escreveu nada). A folga só pesa se for usada.
+    const wanted = (isPost ? Math.max(maxTokens, remoteMaxTokens(competence, brief, isPost)) : Math.max(maxTokens, plan.maxTokens)) + (thinks ? 3_000 : 0) + (lpfModel?.tier === "externa" ? 8_000 : 0);
     const remoteMax = windowLen ? Math.min(wanted, windowLen - promptTokens - 64) : wanted;
     if (remoteMax < 512) {
       t.remoteFallback = `contexto do remoto (${windowLen}) pequeno para ~${promptTokens} tokens de prompt`;
@@ -165,7 +167,7 @@ export async function generateAnswer(t: TurnState, g: GenerateInput): Promise<vo
         if (!/<rascunho>/i.test(draft) && !cancel.signal.aborted) {
           const again = await completeChat(
             [...remotePrompt, { role: "assistant", content: draft }, { role: "system", content: "A resposta acima saiu sem o formato de rascunho. Reescreva-a agora no formato pedido: a frase que começa com \"Entendi:\", depois <rascunho> com # título, o texto do post e </rascunho>, e as linhas de fora. Mesmo conteúdo, sem acrescentar fatos; figura pedida vai num bloco ```desenho lado=direita com o parágrafo que ela ilustra." }],
-            { target: "remote", temperature: 0.2, maxTokens: remoteMax, timeoutMs: 60_000, think: false, signal: cancel.signal },
+            { ...remoteTarget(codingTurn), temperature: 0.2, maxTokens: remoteMax, timeoutMs: 60_000, think: false, signal: cancel.signal },
           ).catch(() => "");
           if (/<rascunho>/i.test(again)) draft = cleanAnswer(again);
         }
