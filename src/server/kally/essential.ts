@@ -1,5 +1,5 @@
 import "server-only";
-import { completeChat, type AiMessage } from "@/server/ai";
+import { completeChat } from "@/server/ai";
 import { remoteConfig, remoteHealth } from "@/server/ai/remote";
 import { focusQuery, withoutFormat } from "./focus";
 

@@ -30,8 +30,6 @@ import {
   addMessage,
   buildCompetencePrompt,
   buildPrompt,
-  chatHead,
-  competenceHead,
   createConversation,
   dropLastAnswer,
   detectIntent,
@@ -668,7 +666,7 @@ export async function POST(request: Request, context: EnvContext) {
           // Questões montadas pela Kally (```quiz): cada "= conta" é calculada à parte e conferida com a alternativa marcada
           // (quiz-check.ts). Divergência: a Kally refaz as questões (com raciocínio) antes de a pessoa responder, e o texto
           // na tela é trocado pelo corrigido.
-          if (/```quiz/.test(t.answer) && !cancel.signal.aborted) {
+          if (/```(quiz|prova)/.test(t.answer) && !cancel.signal.aborted) {
             // Com o LPF valendo, o conserto usa o mesmo modelo que escreveu as questões.
             const lpfRemote = t.lpfApplied && t.lpf && t.lpf.tier !== "economica" && t.route.target === "remote" ? t.lpf.model : null;
             const repaired = await repairQuizzes({ answer: t.answer, prompt: fullPrompt, target: lpfRemote ? "api" : codingTurn ? "coding" : t.route.target === "remote" ? "remote" : "local", api: lpfRemote ? { model: lpfRemote.id, reasoning: lpfRemote.reasoning } : undefined, signal: cancel.signal, send });

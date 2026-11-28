@@ -63,9 +63,6 @@ function save() {
 /** Soma o custo de um pedido (usage do fim da resposta). */
 type Usage = { cost?: unknown; prompt_tokens?: number; completion_tokens?: number };
 
-/** Preço por milhão de tokens (entrada, saída) da tabela de estimativa, ou null se o modelo não está nela. */
-export const pricePerMillion = (model: string): [number, number] | null => PRICES[model] ?? null;
-
 /** Custo de um pedido: o informado pela API (usage.cost) ou a estimativa pelos tokens; 0 sem preço conhecido. */
 export function costOf(model: string, usage: Usage | null | undefined): number {
   if (!usage) return 0;

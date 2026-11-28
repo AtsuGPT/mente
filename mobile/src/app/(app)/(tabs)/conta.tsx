@@ -77,7 +77,7 @@ export default function EnvironmentTab() {
   const container = { width: "100%" as const, maxWidth: (twoColumns ? 1180 : 760) + gutter * 2, alignSelf: "center" as const, paddingHorizontal: gutter };
   const insets = useSafeAreaInsets();
   const { user, signOut } = useAuth();
-  const { api, environment, permissions, role, session } = useCurrentEnvironment();
+  const { api, environment, permissions, role } = useCurrentEnvironment();
   const canWrite = permissions.publish || permissions.manageContent;
   // A base de documentos aparece quando a Kally desta pessoa a consulta (o servidor decide).
   const [baseEnabled, setBaseEnabled] = useState(false);

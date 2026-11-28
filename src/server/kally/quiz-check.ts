@@ -71,12 +71,12 @@ function parseBlock(body: string): Parsed[] {
   return out;
 }
 
-/** Problemas de todas as questões ```quiz do texto (vazio = tudo conferido). */
+/** Problemas de todas as questões ```quiz e ```prova do texto (vazio = tudo conferido). */
 export function checkQuizzes(text: string): { problems: QuizProblem[]; checked: number } {
   const problems: QuizProblem[] = [];
   let checked = 0;
   let index = 0;
-  for (const m of text.matchAll(/```quiz[^\n]*\n([\s\S]*?)```/g)) {
+  for (const m of text.matchAll(/```(?:quiz|prova)[^\n]*\n([\s\S]*?)```/g)) {
     for (const q of parseBlock(m[1])) {
       index += 1;
       const right = q.options.filter((o) => o.right);
