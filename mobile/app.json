@@ -23,7 +23,7 @@
     "web": {
       "favicon": "./assets/favicon.png",
       "lang": "pt-BR",
-      "description": "Um espaço pessoal para pensamentos, reflexões, ideias e aprendizados, organizados por ambientes e categorias.",
+      "description": "Guarda o que você aprende, por matéria, e estuda com a Kally em cima disso.",
       "themeColor": "#07060B"
     },
     "plugins": [

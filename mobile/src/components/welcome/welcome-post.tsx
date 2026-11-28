@@ -15,66 +15,66 @@ export function WelcomePost({ large = false, actions }: { large?: boolean; actio
   return (
     <View style={[styles.post, large ? styles.postLarge : styles.postNarrow]}>
       <View style={[styles.lede, large && styles.ledeLarge]}>
-        <AppText variant="label" color={colors.violet300}>Por que a Mente existe</AppText>
+        <AppText variant="label" color={colors.violet300}>Por que eu fiz a Mente</AppText>
         <AppText accessibilityRole="header" style={[styles.h2, large && styles.h2Large]}>
           Estudar não deveria ser <AppText style={[styles.h2, large && styles.h2Large, styles.accent]}>procurar.</AppText>
         </AppText>
-        <AppText style={p}>Você assiste à aula, anota no caderno, salva um PDF, tira foto do quadro. Na semana da prova, metade disso está perdida entre pastas, conversas e abas abertas.</AppText>
-        <AppText style={p}>E quando você pergunta para uma IA, ela até responde bem, mas não sabe o que o seu professor deu nem o que você já domina. Responde para todo mundo do mesmo jeito.</AppText>
+        <AppText style={p}>Eu anotava no caderno, salvava PDF, tirava foto do quadro. Na semana da prova, metade disso tinha sumido entre pasta, conversa e aba aberta.</AppText>
+        <AppText style={p}>IA ajuda, mas não sabe o que o professor passou nem o que eu já sei. Responde igual pra todo mundo.</AppText>
         <AppText style={p}>
-          <AppText style={[p, { color: colors.text, fontFamily: fonts.serifMedium }]}>A Mente junta as duas coisas:</AppText> um lugar para guardar o que você aprende e uma tutora, a Kally, que estuda com você a partir disso.
+          <AppText style={[p, { color: colors.text, fontFamily: fonts.serifMedium }]}>Então juntei as duas coisas:</AppText> um lugar pra guardar o que você aprende e a Kally, uma tutora que estuda com você em cima disso.
         </AppText>
       </View>
 
-      <Feature large={large} art={<Art><FoldersArt /></Art>} num="01 · Guarde" title="Tudo o que você aprende, num lugar só.">
-        <AppText style={p}>Crie uma pasta para cada matéria e guarde nela suas notas, resumos e documentos: PDF, Word, texto. Uma ideia por nota, do jeito que você escreveria no caderno.</AppText>
-        <Example large={large}>o PDF da aula 4 de Biologia fica na pasta de Biologia. Quando você perguntar sobre divisão celular, é ali que a Kally procura primeiro.</Example>
+      <Feature large={large} art={<Art><FoldersArt /></Art>} num="01 · Guarde" title="Tudo num lugar só.">
+        <AppText style={p}>Uma pasta por matéria. Nota, resumo, PDF, Word. Escreve do jeito que escreveria no caderno.</AppText>
+        <Example large={large}>o PDF da aula 4 de Bio fica na pasta de Bio. Perguntou de divisão celular, é ali que a Kally procura primeiro.</Example>
       </Feature>
 
-      <Feature large={large} flip art={<Art><SourcesArt /></Art>} num="02 · Pergunte" title="Respostas com o seu material, e com a fonte.">
-        <AppText style={p}>Pergunte como perguntaria a um colega. A Kally procura nas suas notas e documentos, responde com eles e marca de onde tirou cada parte. Toque no número e veja o trecho original.</AppText>
-        <AppText style={p}>Quando o seu material não tem a resposta, ela diz isso em vez de inventar. E confere a própria resposta antes de te entregar.</AppText>
+      <Feature large={large} flip art={<Art><SourcesArt /></Art>} num="02 · Pergunte" title="Resposta com o seu material, e com fonte.">
+        <AppText style={p}>Pergunta como perguntaria pra um colega. A Kally responde com as suas notas e marca de onde tirou cada parte. Toca no número e vê o trecho.</AppText>
+        <AppText style={p}>Se não tiver no seu material, ela fala. Não inventa. E confere a resposta antes de te mandar.</AppText>
       </Feature>
 
       <Feature
         large={large}
         art={
           <View style={[styles.train, large && { gap: space.md + 2 }]}>
-            <Tile art={<QuizTile />} title="Quiz com contas conferidas" text="Cada conta é refeita por um cálculo à parte antes de você ver a questão." large={large} />
-            <Tile art={<CardsTile />} title="Flashcards" text="Vire, marque se sabia. Os que você errou voltam no fim." large={large} />
-            <Tile art={<GrillTile />} title="Sabatina" text="Com /grill, a Kally só pergunta e confere. Dá pista, nunca a resposta." large={large} />
-            <Tile art={<ExamTile />} title="Prova anti-cola" text="Versões embaralhadas, gabarito só no fim. Sair da tela recomeça." large={large} />
+            <Tile art={<QuizTile />} title="Quiz com conta conferida" text="Toda conta é refeita à parte antes de você ver a questão." large={large} />
+            <Tile art={<CardsTile />} title="Flashcards" text="Vira, marca se sabia. Os que errou voltam no fim." large={large} />
+            <Tile art={<GrillTile />} title="Sabatina" text="Com /grill ela só pergunta. Dá pista, nunca a resposta." large={large} />
+            <Tile art={<ExamTile />} title="Prova anti-cola" text="Versões embaralhadas, gabarito só no fim. Saiu da tela, recomeça." large={large} />
           </View>
         }
         num="03 · Treine"
-        title="Treino que se monta sozinho."
+        title="Treino sem montar nada."
       >
-        <AppText style={p}>Peça do seu jeito: "faz 10 questões de eletricidade para sexta", "me sabatina sobre a Revolução Francesa", "transforma esse resumo em cartões". A Kally monta tudo a partir do que você guardou.</AppText>
-        <Example large={large}>numa prova de física, cada alternativa certa é recalculada por um cálculo independente. Se a conta não bater, a questão é refeita antes de chegar a você.</Example>
+        <AppText style={p}>Pede do seu jeito: "faz 10 questões de eletricidade pra sexta", "me sabatina sobre a Revolução Francesa", "transforma esse resumo em cartão". Ela monta com o que você guardou.</AppText>
+        <Example large={large}>na prova de física, cada alternativa certa é recalculada. Se a conta não bate, a questão é refeita antes de chegar em você.</Example>
       </Feature>
 
-      <Feature large={large} flip art={<Art><MapArt /></Art>} num="04 · Avance" title="Veja o que você já sabe, e o que falta.">
-        <AppText style={p}>Cada assunto que você estuda entra no seu mapa de conhecimento, ligado à pasta da matéria. Você enxerga o que já domina, o que está estudando e onde está com dificuldade, antes de a prova chegar.</AppText>
-        <Example large={large}>foi mal no quiz de herança? O tópico fica marcado "com dificuldade" e a revisão dele volta já no dia seguinte. O que você domina volta só depois de uma semana.</Example>
+      <Feature large={large} flip art={<Art><MapArt /></Art>} num="04 · Avance" title="O que você já sabe, e o que falta.">
+        <AppText style={p}>Cada assunto entra no seu mapa, ligado à pasta da matéria. Dá pra ver o que já domina, o que tá estudando e onde tá travado, antes da prova.</AppText>
+        <Example large={large}>foi mal no quiz de herança? O tópico fica marcado e a revisão volta no dia seguinte. O que você já domina só volta depois de uma semana.</Example>
       </Feature>
 
-      <Feature large={large} art={<Art><ProfileArt /></Art>} num="05 · Personalize" title="Uma tutora que aprende com você.">
-        <AppText style={p}>Conte seu curso, sua rotina e como prefere estudar. A Kally ajusta o nível, os exemplos e o tamanho das respostas a você, e você pode ver tudo o que ela sabe sobre você.</AppText>
-        <Example large={large}>corrigiu a Kally uma vez ("a prova é dia 12, não 15")? Ela guarda a correção e não repete o erro nas próximas conversas.</Example>
+      <Feature large={large} art={<Art><ProfileArt /></Art>} num="05 · Personalize" title="Ela aprende com você.">
+        <AppText style={p}>Conta seu curso, sua rotina, como gosta de estudar. A Kally ajusta nível, exemplo e tamanho da resposta. E você vê tudo o que ela sabe de você.</AppText>
+        <Example large={large}>corrigiu a Kally uma vez ("a prova é dia 12, não 15")? Ela guarda e não erra de novo.</Example>
       </Feature>
 
       <Feature large={large} flip art={<Art><GroupArt /></Art>} num="06 · Juntos" title="Sozinho ou com a turma.">
-        <AppText style={p}>Um ambiente pode ser só seu ou da turma toda. Convide colegas com um link ou um código, dividam as pastas da matéria e cada um estuda com a Kally do seu jeito.</AppText>
+        <AppText style={p}>O ambiente pode ser só seu ou da turma. Chama os colegas por link ou código, divide as pastas e cada um estuda com a Kally do seu jeito.</AppText>
       </Feature>
 
       <View style={[styles.start, large && styles.startLarge]}>
         <LinearGradient pointerEvents="none" colors={["rgba(98,54,212,0.25)", "rgba(19,11,38,0.6)", "#0A090D"]} locations={[0, 0.55, 1]} style={StyleSheet.absoluteFill} />
-        <AppText accessibilityRole="header" style={[styles.h2, { fontSize: large ? 40 : 28, lineHeight: large ? 44 : 32 }, large && { textAlign: "center" }]}>Comece em três passos.</AppText>
+        <AppText accessibilityRole="header" style={[styles.h2, { fontSize: large ? 40 : 28, lineHeight: large ? 44 : 32 }, large && { textAlign: "center" }]}>Pra começar:</AppText>
         <View style={[styles.three, large && styles.threeLarge]}>
           {[
-            ["Crie sua conta", "Nome, usuário e senha. Mais nada."],
-            ["Crie a primeira pasta", "Guarde uma anotação da última aula."],
-            ["Pergunte à Kally", "\"Me faz 3 perguntas sobre o que eu anotei.\""],
+            ["Cria a conta", "Nome, usuário e senha. Só isso."],
+            ["Cria a primeira pasta", "Guarda uma anotação da última aula."],
+            ["Pergunta pra Kally", "\"Me faz 3 perguntas sobre o que eu anotei.\""],
           ].map(([title, text], i) => (
             <View key={title} style={[styles.stepItem, large && { flex: 1 }]}>
               <View style={styles.stepNum}>

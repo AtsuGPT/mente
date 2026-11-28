@@ -894,7 +894,7 @@ function Kally() {
   const phrase = useKallyPhrase(phraseKey);
   const greeting = useGreeting(signedUser?.displayName);
   const engineLabel = `${answerCfg.model === "local" ? " · Kally 1.5" : answerCfg.model === "remote" ? " · Kally 32" : ""}${answerCfg.effort === "aprofundado" ? " · aprofundado" : answerCfg.effort === "maximo" ? " · máximo" : ""}`;
-  const subtitle = readingOwner ? `Conversa de ${readingOwner.displayName}` : devOn ? `Modo desenvolvedor · ${DEV_ENGINE_LABEL[dev.engine]}${answerCfg.effort === "aprofundado" ? " · aprofundado" : answerCfg.effort === "maximo" ? " · máximo" : ""}` : engineLabel ? `Kally${engineLabel}` : started ? (conversationId ? "Conversa salva" : folderStart ? `Na pasta ${folderStart.name}` : "Conversa temporária") : folderStart ? `Nova conversa · ${folderStart.name}` : "Sua companhia neste ambiente";
+  const subtitle = readingOwner ? `Conversa de ${readingOwner.displayName}` : devOn ? `Modo desenvolvedor · ${DEV_ENGINE_LABEL[dev.engine]}${answerCfg.effort === "aprofundado" ? " · aprofundado" : answerCfg.effort === "maximo" ? " · máximo" : ""}` : engineLabel ? `Kally${engineLabel}` : started ? (conversationId ? "Conversa salva" : folderStart ? `Na pasta ${folderStart.name}` : "Conversa temporária") : folderStart ? `Nova conversa · ${folderStart.name}` : undefined;
   // A órbita fica no topo da conversa, com a frase de estado abaixo; vai para o meio (maior) quando a Kally escuta e
   // para o canto, acima da caixa de texto, quando o teclado do celular abre (orbit-dock.tsx).
   const presence = useKallyPresence({ keyboardInset, level: voiceLevel, listening, answering: loading, gutter, wide });

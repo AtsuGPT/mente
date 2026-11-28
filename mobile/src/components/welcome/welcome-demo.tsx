@@ -91,7 +91,7 @@ function Keep({ large }: { large: boolean }) {
   }, []);
   return (
     <>
-      <Caption title="Anote o que aprendeu numa pasta." detail="Uma ideia por vez, do jeito que você escreveria no caderno." large={large} />
+      <Caption title="Anota numa pasta." detail="Uma ideia por vez, do jeito que escreveria no caderno." large={large} />
       <View style={styles.folder}>
         <View style={styles.folderIcon} />
         <AppText variant="heading" style={{ fontSize: 14 }}>Biologia</AppText>
@@ -122,7 +122,7 @@ function Ask({ large }: { large: boolean }) {
   const answer = large ? { fontSize: 18, lineHeight: 26 } : null;
   return (
     <>
-      <Caption title="Pergunte. A Kally responde com o que é seu." detail="E mostra de qual anotação tirou a resposta." large={large} />
+      <Caption title="Pergunta. Ela responde com o que é seu." detail="E mostra de qual nota tirou." large={large} />
       <Animated.View entering={appear(300)} style={styles.me}>
         <AppText variant="ui" style={large && { fontSize: 16.5 }}>qual a diferença entre mitose e meiose?</AppText>
       </Animated.View>
@@ -183,7 +183,7 @@ function Practice({ large }: { large: boolean }) {
   const faceText = [styles.faceText, large && { fontSize: 21, lineHeight: 27 }];
   return (
     <>
-      <Caption title="Treine com o seu próprio conteúdo." detail="Cartões, quiz, prova e sabatina, montados das suas notas." large={large} />
+      <Caption title="Treina com o seu conteúdo." detail="Cartão, quiz, prova e sabatina, feitos das suas notas." large={large} />
       <View style={{ height: large ? 150 : 92 }}>
         <Animated.View style={[styles.face, front]}>
           <AppText variant="label" color={colors.faint}>Cartão</AppText>
@@ -230,7 +230,7 @@ function Grow({ large }: { large: boolean }) {
   const fill = useAnimatedStyle(() => ({ width: `${meter.value * 100}%` }));
   return (
     <>
-      <Caption title="Veja o que você já sabe." detail="O mapa cresce a cada nota e a cada acerto." large={large} />
+      <Caption title="Vê o que você já sabe." detail="O mapa cresce a cada nota e a cada acerto." large={large} />
       <Animated.View entering={appear(200)} style={{ flex: 1, minHeight: 140 }}>
         <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" style={StyleSheet.absoluteFill}>
           {NODES.slice(1).map((n) => (

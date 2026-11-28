@@ -71,7 +71,7 @@ export default function FeedScreen() {
         onEndReached={feed.loadMore}
         ListHeaderComponent={
           <View style={{ gap: space.lg, marginBottom: space.sm }}>
-            <EnvironmentHeader title="Feed" subtitle={environment.description || undefined} />
+            <EnvironmentHeader title="Feed" />
             {canWrite ? (
               <Touchable
                 accessibilityRole="button"

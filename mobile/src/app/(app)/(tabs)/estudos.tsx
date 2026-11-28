@@ -74,7 +74,7 @@ export default function StudiesScreen() {
       contentContainerStyle={[{ paddingTop: insets.top + space.md, paddingBottom: space.xxxl + 40, gap: space.xl }, container]}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} tintColor={colors.violet400} />}
     >
-      <EnvironmentHeader title="Estudos" subtitle="O que você está aprendendo, pasta por pasta." />
+      <EnvironmentHeader title="Estudos" />
 
       {recent.length ? (
         <View style={{ gap: space.sm }}>

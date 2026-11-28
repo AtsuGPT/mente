@@ -100,7 +100,7 @@ export default function ArtifactsScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load("refresh")} tintColor={colors.violet400} />}
         ListHeaderComponent={
           <View style={{ gap: space.lg, marginBottom: space.xs }}>
-            <EnvironmentHeader title="Artefatos" subtitle={`Simuladores, gráficos, diagramas e ferramentas de ${environment.name}, feitos por vocês e pela Kally.`} />
+            <EnvironmentHeader title="Artefatos" />
             <View style={styles.actions}>
               <Button label="Pedir à Kally" icon="kally" onPress={askKally} compact style={{ flex: 1 }} />
               {canCreate ? <Button label="Criar à mão" icon="code" variant="secondary" onPress={() => router.push("/artefato/novo")} compact style={{ flex: 1 }} /> : null}

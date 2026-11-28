@@ -57,10 +57,10 @@ export default function WelcomeScreen() {
         <AppText style={styles.brandName}>Mente</AppText>
       </View>
       <AppText accessibilityRole="header" style={[styles.title, wide && styles.titleWide]}>
-        Seu caderno e sua tutora, <AppText style={[styles.title, wide && styles.titleWide, styles.titleAccent]}>no mesmo lugar.</AppText>
+        Seu caderno, <AppText style={[styles.title, wide && styles.titleWide, styles.titleAccent]}>com uma tutora dentro.</AppText>
       </AppText>
       <AppText variant="body" color={colors.muted} style={wide && { fontSize: 20, lineHeight: 30 }}>
-        Guarde o que você aprende. A Kally usa isso para te ajudar a estudar.
+        Você anota. A Kally estuda com você em cima do que anotou.
       </AppText>
       {wide ? actions("start") : null}
     </Animated.View>
@@ -68,7 +68,7 @@ export default function WelcomeScreen() {
 
   const more = (
     <View style={styles.more} aria-hidden>
-      <AppText variant="small" color={colors.faint}>Role para conhecer</AppText>
+      <AppText variant="small" color={colors.faint}>Rola pra ver</AppText>
       <View style={styles.chevron} />
     </View>
   );

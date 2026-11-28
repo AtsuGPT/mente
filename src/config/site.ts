@@ -10,8 +10,8 @@ export const site = {
   name: "Mente",
   author: "kayk",
   authorHandle: "@kayk",
-  tagline: "Um arquivo de pensamentos, ideias e fragmentos de uma mente em construção.",
+  tagline: "Seu caderno, com uma tutora dentro.",
   description:
-    "Um espaço pessoal para pensamentos, reflexões, ideias e aprendizados, organizados por categorias.",
+    "Guarda o que você aprende, por matéria, e estuda com a Kally em cima disso. Ela usa as suas notas, mostra de onde tirou cada resposta e monta quiz, flashcard e prova.",
   locale: "pt_BR",
 } as const;
