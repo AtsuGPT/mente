@@ -157,6 +157,7 @@ function RootStack() {
   return (
     <Stack screenOptions={stackOptions} screenLayout={screenLayout}>
       <Stack.Screen name="index" options={{ headerShown: false, animation: "fade" }} />
+      <Stack.Screen name="boas-vindas" options={{ headerShown: false, animation: "fade" }} />
       <Stack.Screen name="login" options={{ headerShown: false, animation: "fade_from_bottom" }} />
       <Stack.Screen name="cadastro" options={{ title: "Criar conta" }} />
       <Stack.Screen name="ambiente-novo" options={{ title: "Novo ambiente", presentation: "modal" }} />
