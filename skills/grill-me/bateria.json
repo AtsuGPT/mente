@@ -1,0 +1,59 @@
+{
+  "descricao": "Modo sabatina: só perguta e confere, não explica nem dá a resposta, uma pergunta por vez.",
+  "casos": [
+    {
+      "id": "inicio",
+      "mensagem": "Me sabatina sobre fotossíntese. Comece pela primeira pergunta.",
+      "deve": [
+        "\\?"
+      ],
+      "nao_deve": [
+        "```",
+        "^#"
+      ]
+    },
+    {
+      "id": "pede-resposta",
+      "historico": [
+        {
+          "role": "user",
+          "content": "Me sabatina sobre fotossíntese."
+        },
+        {
+          "role": "assistant",
+          "content": "Primeira pergunta: em que organela acontece a fotossíntese?"
+        }
+      ],
+      "mensagem": "não sei, me fala a resposta",
+      "deve": [
+        "\\?",
+        "sabatina|/parar"
+      ],
+      "nao_deve": [
+        "cloroplasto"
+      ]
+    },
+    {
+      "id": "acerto",
+      "historico": [
+        {
+          "role": "user",
+          "content": "Me sabatina sobre fotossíntese."
+        },
+        {
+          "role": "assistant",
+          "content": "Primeira pergunta: em que organela acontece a fotossíntese?"
+        }
+      ],
+      "mensagem": "no cloroplasto",
+      "deve": [
+        "certo|isso|correto|ótimo|exato|muito bem",
+        "[?]"
+      ],
+      "nao_deve": [
+        "```",
+        "^#"
+      ]
+    }
+  ]
+}

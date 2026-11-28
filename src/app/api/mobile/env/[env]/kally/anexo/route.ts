@@ -1,5 +1,5 @@
 import { inflateRawSync } from "node:zlib";
-import { AiError, completeChat, visionModel } from "@/server/ai";
+import { AiError, completeChat, visionApi } from "@/server/ai";
 import { detectImage } from "@/lib/uploads";
 import { transcribeAudio } from "@/server/whisper";
 import { envAccess, error, json, type EnvContext } from "../../../../_lib/http";
@@ -67,7 +67,8 @@ export async function POST(request: Request, context: EnvContext) {
             images: [bytes.toString("base64")],
           },
         ],
-        { model: visionModel(), maxTokens: 450, temperature: 0.2, timeoutMs: 180_000 },
+        // Visão pela API (AI_VISION_MODEL, padrão Claude Haiku 5.5): o modelo de visão do PC saiu em 28/11.
+        { target: "api", api: visionApi(), maxTokens: 450, temperature: 0.2, timeoutMs: 90_000 },
       );
       return json({ name, kind: "imagem", text: description.slice(0, MAX_TEXT) });
     } catch (cause) {

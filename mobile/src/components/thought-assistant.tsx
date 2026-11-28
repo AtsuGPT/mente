@@ -47,7 +47,7 @@ export function ThoughtAssistant({ slug, revision }: { slug: string; revision: s
           setStatus("reading");
         }
       });
-      if (!generated.trim()) throw new Error("O Ollama não retornou uma leitura desta vez.");
+      if (!generated.trim()) throw new Error("A Kally não retornou uma leitura desta vez.");
       cache.current.set(key, generated);
       setStatus("done");
     } catch (cause) {
@@ -58,7 +58,7 @@ export function ThoughtAssistant({ slug, revision }: { slug: string; revision: s
 
   return (
     <View style={styles.box}>
-      <AppText variant="label" color={colors.violet300}>Leitura assistida · Ollama</AppText>
+      <AppText variant="label" color={colors.violet300}>Leitura assistida · Kally</AppText>
       <AppText variant="heading" style={{ marginTop: space.xs }}>Explore este pensamento</AppText>
       <View style={styles.actions}>
         {actions.map((action) => (

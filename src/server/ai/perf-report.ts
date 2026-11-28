@@ -129,4 +129,3 @@ export async function perfReport(now = Date.now()) {
   };
 }
 
-export type PerfReport = Awaited<ReturnType<typeof perfReport>>;

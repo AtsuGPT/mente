@@ -1,5 +1,5 @@
 import "server-only";
-import { completeChat, type AiMessage } from "@/server/ai";
+import { completeChat } from "@/server/ai";
 import { remoteConfig, remoteHealth } from "@/server/ai/remote";
 import { focusQuery, withoutFormat } from "./focus";
 
@@ -47,10 +47,6 @@ function parse(raw: string): string | null {
 export async function essentialOf(input: {
   message: string;
   history: { role: string; content: string }[];
-  /** começo fixo do prompt da resposta local (chatHead/competenceHead); sem ele, o local não é usado */
-  head: AiMessage[] | null;
-  /** modelo local que vai responder (o mesmo do começo guardado) */
-  localModel: string | null;
 }): Promise<Essential> {
   const started = Date.now();
   const previous = [...input.history].reverse().find((m) => m.role === "user")?.content ?? "";
@@ -81,23 +77,5 @@ export async function essentialOf(input: {
     }
   }
 
-  // Local: o mesmo começo da resposta, a tarefa e a mensagem. A resposta depois reaproveita o começo (regras + histórico).
-  if (input.head && input.localModel) {
-    try {
-      const raw = await completeChat([...input.head, { role: "system", content: TASK }, { role: "user", content: input.message.slice(0, 2_000) }], {
-        model: input.localModel,
-        // Mesmo contexto da resposta: com outro num_ctx o Ollama recarregaria o modelo (e perderia o começo guardado).
-        sameContext: true,
-        json: true,
-        temperature: 0,
-        maxTokens: 50,
-        timeoutMs: 20_000,
-      });
-      const ok = done(parse(raw), "local");
-      if (ok) return ok;
-    } catch (cause) {
-      console.warn("Kally essencial (local):", cause instanceof Error ? cause.message : cause);
-    }
-  }
   return fallback();
 }

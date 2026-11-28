@@ -18,13 +18,13 @@ export async function repairQuizzes(input: { answer: string; prompt: AiMessage[]
     const fixMessages: AiMessage[] = [
       ...input.prompt,
       { role: "assistant", content: answer },
-      { role: "system", content: `As questões acima foram conferidas por um cálculo independente e têm problemas:\n- ${check.problems.map((p) => p.text).join("\n- ")}\nRefaça a resposta inteira com as questões corrigidas: recalcule cada resposta a partir do enunciado, marque com * a alternativa que tem exatamente esse valor, deixe as outras com valores diferentes e escreva, logo depois das alternativas de cada questão numérica, a linha "= conta" (a conta em JavaScript com os números do enunciado, ex.: = 1500*3*30/1000). Mesmo assunto e mesmo formato, com o bloco \`\`\`quiz.` },
+      { role: "system", content: `As questões acima foram conferidas por um cálculo independente e têm problemas:\n- ${check.problems.map((p) => p.text).join("\n- ")}\nRefaça a resposta inteira com as questões corrigidas: recalcule cada resposta a partir do enunciado, marque com * a alternativa que tem exatamente esse valor, deixe as outras com valores diferentes e escreva, logo depois das alternativas de cada questão numérica, a linha "= conta" (a conta em JavaScript com os números do enunciado, ex.: = 1500*3*30/1000). Mesmo assunto e mesmo formato, com o mesmo bloco (\`\`\`quiz ou \`\`\`prova) da resposta acima.` },
     ];
     const fixOptions = { target: input.target, api: input.api, temperature: 0.2, maxTokens: 6_000, timeoutMs: 120_000, signal };
     // Com raciocínio; se vier vazio (o modelo gastou os tokens pensando) ou sem o quiz, de novo sem ele.
     let fixed = await completeChat(fixMessages, { ...fixOptions, think: true }).catch(() => "");
-    if (!/```quiz/.test(fixed)) fixed = await completeChat(fixMessages, { ...fixOptions, think: false }).catch(() => "");
-    if (!/```quiz/.test(fixed)) break;
+    if (!/```(quiz|prova)/.test(fixed)) fixed = await completeChat(fixMessages, { ...fixOptions, think: false }).catch(() => "");
+    if (!/```(quiz|prova)/.test(fixed)) break;
     answer = cleanAnswer(fixed);
     check = checkQuizzes(answer);
     report = { checked: check.checked, problems: check.problems.length, rounds: round + 1 };

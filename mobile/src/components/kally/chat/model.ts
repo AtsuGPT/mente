@@ -24,7 +24,7 @@ export type Message = {
   local?: boolean;
   /** resposta gerada no Modo Desenvolvedor */
   dev?: boolean;
-  /** modelo que respondeu e métricas do Ollama (só no Modo Desenvolvedor) */
+  /** modelo que respondeu e métricas da resposta (só no Modo Desenvolvedor) */
   model?: string;
   stats?: DevStats;
   /** etapa em andamento antes do primeiro texto (ex.: "Procurando fontes para o seu post…") */
@@ -84,16 +84,15 @@ export const ATTACH_LABEL: Record<KallyAttachment["kind"], string> = { pdf: "PDF
  * Modo Desenvolvedor (só o administrador; o servidor confere): escolhe o modelo que responde tudo, inclusive comandos e
  * esforços que normalmente trocariam de modelo. Não mexe no prompt. Guardado neste aparelho.
  */
-export type DevEngine = "qwen" | "20b" | "120b";
+export type DevEngine = "20b" | "120b";
 export type DevConfig = { active: boolean; engine: DevEngine };
 export const DEV_ENGINES: { id: DevEngine; label: string; hint: string }[] = [
   { id: "120b", label: "GPT-OSS 120B", hint: "Kally 32, pela API" },
   { id: "20b", label: "GPT-OSS 20B", hint: "Kally 1.5, pela API" },
-  { id: "qwen", label: "Qwen 8B", hint: "no PC (Ollama), o último recurso" },
 ];
 export const DEV_ENGINE_LABEL = Object.fromEntries(DEV_ENGINES.map((e) => [e.id, e.label])) as Record<DevEngine, string>;
 export const devEngineFrom = (text: string): DevEngine | null =>
-  /^(120b?|32b?|kally ?32|remot\w*)$/i.test(text) ? "120b" : /^(20b?|1\.?5|kally ?1\.?5|api)$/i.test(text) ? "20b" : /^(qwen|8b?|local|pc)$/i.test(text) ? "qwen" : null;
+  /^(120b?|32b?|kally ?32|remot\w*)$/i.test(text) ? "120b" : /^(20b?|1\.?5|kally ?1\.?5|api|local)$/i.test(text) ? "20b" : null;
 export const DEV_KEY = "minha-mente.kally-dev.v1";
 /** Como a Kally responde (para qualquer pessoa): o modelo e o esforço. Fica salvo no aparelho. */
 export type AnswerConfig = { model: "auto" | "local" | "remote"; effort: "normal" | "aprofundado" | "maximo" };

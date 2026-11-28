@@ -1,4 +1,4 @@
-import { AiError, defaultChatModel, lightServes, ollamaMemory, type AiMessage, type LeaseInfo } from "@/server/ai";
+import { AiError, lightServes, type AiMessage } from "@/server/ai";
 import { ensureGpuWatcher, gpuConfig, startGpu } from "@/server/ai/gpu";
 import { logPerf, memorySampler } from "@/server/ai/perf";
 import { codingConfig, codingServes, estimateTokens, lightConfig, remoteConfig, remoteHealth } from "@/server/ai/remote";
@@ -12,6 +12,7 @@ import { autoWebEnabled, citedSources, filterRelevant, findAnswerSources, findPo
 import { learnCorrection, memoryBlock, recallMemories, rememberFrom } from "@/server/kally/memory";
 import { getProfile, profileBlock } from "@/server/kally/profile";
 import { baseRules } from "@/server/kally/help";
+import { pickSkill, skillBlock, skillInstructions } from "@/server/kally/skills";
 import { essentialOf } from "@/server/kally/essential";
 import { effortFrom } from "@/server/kally/deep";
 import { markDone, markRunning } from "@/server/kally/running";
@@ -21,7 +22,7 @@ import { createAnswerCleaner } from "@/server/kally/clean";
 import { asksEnvironment, GENERAL_MIN, needsFreshFacts } from "@/server/kally/need";
 import { COMPETENCES, selectExamples, type ReferenceExample } from "@/server/kally/competences";
 import { searchDocuments } from "@/server/kally/documents";
-import { asksOpinionOnly, competenceFor, competenceMode, EVAL_CONFIGS, evalPipeline, interpret, interpretationGuide, pipelineFor, refersToOwnPosts, wantsDraft, type Interpretation } from "@/server/kally/pipeline";
+import { asksOpinionOnly, competenceFor, competenceMode, interpret, interpretationGuide, pipelineFor, refersToOwnPosts, wantsDraft, type Interpretation } from "@/server/kally/pipeline";
 import { competenceOfKind, fastRoute, needsInterpreter, referentGuide, settle } from "@/server/kally/understand";
 import { planResponse } from "@/server/kally/plan";
 import { findCategory, listCategories } from "@/server/categories";
@@ -29,8 +30,6 @@ import {
   addMessage,
   buildCompetencePrompt,
   buildPrompt,
-  chatHead,
-  competenceHead,
   createConversation,
   dropLastAnswer,
   detectIntent,
@@ -152,22 +151,21 @@ export async function POST(request: Request, context: EnvContext) {
   }
 
   const attachment = readAttachment(body.attachment);
+  // Modo sabatina (skill grill-me): ligado no app com /grill ou pelo menu; o app manda enquanto estiver ativo.
+  const grill = !!body.grill && typeof body.grill === "object" && (body.grill as { active?: unknown }).active === true;
 
-  // Pipeline (KALLY_PIPELINE): a competência vem das regras acima ou, quando elas não bastam,
-  // do interpretador; depois o executor responde. Um modelo carregado por vez (model-manager).
-  // Avaliação (Etapa 6): escolhe a configuração por pedido, só no servidor de testes e só para o administrador.
-  const evalConfig = process.env.KALLY_EVAL === "1" && platformAdmin && EVAL_CONFIGS.includes(body.evalConfig as never) ? (body.evalConfig as (typeof EVAL_CONFIGS)[number]) : null;
-  const pipeline = evalConfig ? evalPipeline(evalConfig) : pipelineFor(platformAdmin);
+  // Pipeline (KALLY_PIPELINE): a competência vem das regras acima ou, quando elas não bastam, do interpretador (pela API).
+  const pipeline = pipelineFor(platformAdmin);
   const sampler = memorySampler();
   // Entendimento (understand.ts): o roteador rápido decide o que é inequívoco; o interpretador (com o histórico recente)
   // só entra quando ele não tem certeza. Modos escolhidos pela pessoa, comandos e permissões vêm antes e não mudam.
   const fast = fastRoute({ message, history, requested, postCommand, hasReviewPayload, hasAttachment: !!attachment, canPublish: access.permissions.publish });
   let interpretation: Interpretation | null = null;
-  let interpreterReport: (Partial<LeaseInfo> & { model: string; ms: number; ok: boolean; competencia: string | null }) | null = null;
+  let interpreterReport: { model: string; ms: number; ok: boolean; competencia: string | null } | null = null;
   if (needsInterpreter(fast) && pipeline?.interpreter && (requested === "auto" || requested === "chat" || requested === "aprender") && !postCommand && !hasReviewPayload) {
-    const r = await interpret(pipeline.interpreter, { message, history, attachment });
+    const r = await interpret({ message, history, attachment });
     interpretation = r.result && r.result.competencia === "post" && asksOpinionOnly(message) ? { ...r.result, competencia: "conversa", tipo: r.result.tipo === "publicacao" ? "pergunta" : r.result.tipo } : r.result;
-    interpreterReport = { ...r.lease, model: pipeline.interpreter, ms: r.ms, ok: !!r.result, competencia: r.result?.competencia ?? null };
+    interpreterReport = { model: remoteConfig().model, ms: r.ms, ok: !!r.result, competencia: r.result?.competencia ?? null };
   }
   const understanding = settle(fast, interpretation, { publish: access.permissions.publish });
   // O modo: o escolhido pela pessoa vale (Conversar continua conversa, exceto questão de prova, como antes); no Automático,
@@ -230,8 +228,6 @@ export async function POST(request: Request, context: EnvContext) {
       : await essentialOf({
           message,
           history,
-          head: competence ? competenceHead({ competence: COMPETENCES[competence], environmentName: access.environment.name, history }) : chatHead({ environmentName: access.environment.name, history }),
-          localModel: pipeline ? pipeline.executor : defaultChatModel(),
         });
   const lastUser = [...history].reverse().find((m) => m.role === "user")?.content ?? "";
   const focus = essential?.text || message;
@@ -392,8 +388,9 @@ export async function POST(request: Request, context: EnvContext) {
     }
   }
   if (dev) t.route = { target: dev.engine === "120b" ? "remote" : "local", reason: `modo dev: ${DEV_ENGINE_LABEL[dev.engine]}` };
-  // Pedido local no modo dev: o 20B só pela API; o Qwen só no PC.
-  const devLight = dev ? (dev.engine === "20b" ? ("only" as const) : dev.engine === "qwen" ? ("never" as const) : undefined) : undefined;
+  else if (grill) t.route = { target: "local", reason: "modo sabatina" };
+  // Modo dev com o 20B: só a Kally 1.5, sem cair para a 32.
+  const devLight = dev?.engine === "20b" ? ("only" as const) : undefined;
   {
     // Com o LPF valendo, a disponibilidade de cada modelo (teto do dia, falha recente) já entrou na escolha.
     if (t.route.target === "remote" && !t.lpfApplied) {
@@ -543,6 +540,7 @@ export async function POST(request: Request, context: EnvContext) {
       let sourceHunt: { terms: string[]; consulted: number; sites: number; byKind: Record<string, number>; picked: number; removed: number; ms: number } | null = null;
       let quizReport: { checked: number; problems: number; rounds: number } | null = null;
       let verifyReport: VerifyReport | null = null;
+      let skillName: string | null = null;
       // Desempenho deste pedido (logs/kally-perf.jsonl).
       let generationStarted = 0;
       let generationEnded = 0;
@@ -605,7 +603,9 @@ export async function POST(request: Request, context: EnvContext) {
           // e o modelo os reaproveita sem reler.
           // Regras gerais (skill kally-base: papel/tom/formato pedidos, sem bajulação, personalização), o perfil da pessoa
           // ("Como a Kally te conhece") e a memória dela entram juntos, logo antes da pergunta.
-          const personal = [baseRules(), profile ? profileBlock(profile) : "", memories.length ? memoryBlock(memories) : ""].filter(Boolean).join("\n\n");
+          // Skill do pedido (skills.ts: uma por vez, escolhida pelo pedido), depois das regras gerais.
+          skillName = pickSkill({ message, kind: understanding.kind, competence, grill });
+          const personal = [baseRules(), skillName ? skillBlock(skillName) : "", profile ? profileBlock(profile) : "", memories.length ? memoryBlock(memories) : ""].filter(Boolean).join("\n\n");
           const withMemory = (p: AiMessage[]): AiMessage[] => {
             if (!personal) return p;
             const at = p.map((m) => m.role).lastIndexOf("user");
@@ -616,26 +616,30 @@ export async function POST(request: Request, context: EnvContext) {
             withMemory(competenceArgs
               ? buildCompetencePrompt({ ...competenceArgs, web: w })
               : buildPrompt({ mode, environmentName: access.environment.name, categories, history, message, posts, web: w, attachment, reviewText: review?.text ?? null, guide, toneExamples: !pipeline || casual, documents, userName: me?.displayName, general }));
-          // Local (8B): versão reduzida das fontes, para o prompt não pesar na placa (localSources). Remota: todas.
+          // Kally 1.5: versão reduzida das fontes (localSources), para o prompt ficar leve. Remota: todas.
           const reducedWeb = localSources(web);
-          const prompt = promptWith(reducedWeb);
-          const fullPrompt = reducedWeb.length === web.length && reducedWeb.every((w, i) => w.snippet === web[i].snippet) ? prompt : promptWith(web);
-          // No pipeline o executor responde tudo. Fora dele, a revisão intelectual usa KALLY_REVIEW_MODEL, se configurado.
-          const model = pipeline ? pipeline.executor : mode === "revisar" && review ? process.env.KALLY_REVIEW_MODEL || undefined : undefined;
-          t.modelName = model || defaultChatModel();
+          const grillPrompt: AiMessage[] | null = grill
+            ? [
+                { role: "system", content: ["Você é a Kally, assistente de estudos do Minha Mente. Responda em português do Brasil, com naturalidade.", skillInstructions("grill-me") ?? ""].join("\n") },
+                ...history.slice(-12).map((m) => ({ role: (m.role === "assistant" ? "assistant" : "user") as "assistant" | "user", content: m.content })),
+                { role: "user", content: message },
+              ]
+            : null;
+          const prompt = grillPrompt ?? promptWith(reducedWeb);
+          const fullPrompt = grillPrompt ?? (reducedWeb.length === web.length && reducedWeb.every((w, i) => w.snippet === web[i].snippet) ? prompt : promptWith(web));
+          t.modelName = lightConfig().model || remoteConfig().model;
           // Modo dev e pipeline do administrador: diz qual modelo responde e mostra as medições.
-          // Servidor de testes (KALLY_EVAL=1): as métricas vão para qualquer conta, para a simulação separar falha de
-          // busca de falha de interpretação. Fora dele, nada muda.
+          // Servidor de testes (KALLY_EVAL=1): as métricas vão para qualquer conta.
           // Em produção, KALLY_EVAL_AMBIENTES (slugs separados por vírgula) liga as métricas só nos ambientes da simulação.
           const evalEnvironment = process.env.KALLY_EVAL === "1" || (process.env.KALLY_EVAL_AMBIENTES ?? "").split(",").map((x) => x.trim()).includes(access.environment.slug);
-          const showStats = !!dev || (!!pipeline && platformAdmin) || !!evalConfig || evalEnvironment;
-          // Nome do modelo que vai responder: a Kally 1.5 pela API aparece como ela (e não como o Qwen do PC, que é só reserva).
-          const localName = devLight === "never" ? t.modelName : devLight === "only" || lightServes(model) ? lightConfig().model : t.modelName;
+          const showStats = !!dev || (!!pipeline && platformAdmin) || evalEnvironment;
+          // Nome do modelo que vai responder no caminho "local": a Kally 1.5, ou a 32 quando a 1.5 está fora.
+          const localName = devLight === "only" || lightServes() ? lightConfig().model : remoteConfig().model;
           // Programação e contas: o remoto é o Kally Coding (DeepSeek), se estiver disponível; o resto fica no principal.
           // Medido em 15/11 (20 contas difíceis, 3 vezes cada): DeepSeek 60/60 em 5 s; o principal 52/60 (8 sem resposta) em 19 s.
           const codingTurn = !t.lpfApplied && t.route.target === "remote" && (asksForCode(message) || asksForMath(message)) && codingServes();
           // O modelo que deveria responder (para o LPF aprender com quedas e acertos).
-          t.intended = t.route.target === "remote" ? (t.lpfApplied && t.lpf ? t.lpf.model.id : codingTurn ? codingConfig().model : remoteConfig().model) : lightServes(model) ? lightConfig().model : null;
+          t.intended = t.route.target === "remote" ? (t.lpfApplied && t.lpf ? t.lpf.model.id : codingTurn ? codingConfig().model : remoteConfig().model) : lightServes() ? lightConfig().model : null;
           if (showStats) send({ model: t.route.target === "remote" ? (codingTurn ? codingConfig().model : remoteConfig().model) : localName, backend: codingTurn ? "coding" : t.route.target });
           generationStarted = Date.now();
           // Com 800, o código pedido pelo Rafael e a conta da Sônia saíram cortados no meio (simulação, rodada 1). O modelo
@@ -648,12 +652,8 @@ export async function POST(request: Request, context: EnvContext) {
           // Conversa comum a 0,2 (era 0,45): na simulação, perguntas sobre o ambiente ganhavam interpretações que não
           // estão no material e variavam de uma execução para outra. Ideia e competências mantêm a temperatura delas.
           const temperature = spec ? spec.temperatura : mode === "ideia" ? 0.6 : 0.2;
-          // Mesmo contexto (num_ctx) para qualquer modelo no dev e no pipeline: comparações justas e sem recargas.
-          // KALLY_TIMEOUT_MS: teto do pipeline (padrão 180 s). Na simulação local, na CPU (~7 tokens/s), 4 de 19 respostas
-          // longas da rodada 2 passaram de 180 s e foram cortadas; na GPU do servidor (~34 tokens/s) o teto de 2.048 tokens
-          // cabe em ~60 s. A instância de teste usa um teto maior; a produção continua com o padrão.
-          const pipelineTimeout = Number(process.env.KALLY_TIMEOUT_MS) || 180_000;
-          const extra = { ...(pipeline ? { sameContext: true, timeoutMs: pipelineTimeout } : {}), ...(devLight ? { light: devLight } : {}) };
+          // KALLY_TIMEOUT_MS: prazo até o 1º texto no caminho da Kally 1.5 (padrão 180 s).
+          const extra = { timeoutMs: Number(process.env.KALLY_TIMEOUT_MS) || 180_000, ...(devLight ? { light: devLight } : {}) };
           // Rótulos internos ([P1], "material fornecido") saem da resposta antes de chegar à pessoa (clean.ts).
           // Marcadores de fonte (Tarefa 4): o rótulo citado ([D1]) vira o número da fonte na lista (⟦n⟧), que o app desenha.
           const cleaner = createAnswerCleaner(citationsEnabled() ? citationMap(posts, web, documents) : undefined);
@@ -662,11 +662,11 @@ export async function POST(request: Request, context: EnvContext) {
             t.answer += text;
             send({ text });
           };
-          await generateAnswer(t, { send, emit, cleaner, cancel, message, ownWords, mode, competence, casual, effort, plan, essential, prompt, fullPrompt, competenceArgs, withMemory, examples, web, canDraft, shortMaterial, bigPost, model, temperature, maxTokens, extra, codingTurn, dev: !!dev, devLight });
+          await generateAnswer(t, { send, emit, cleaner, cancel, message, ownWords, mode, competence, casual, effort, plan, essential, prompt, fullPrompt, competenceArgs, withMemory, examples, web, canDraft, shortMaterial, bigPost, temperature, maxTokens, extra, codingTurn, dev: !!dev, devLight, grill });
           // Questões montadas pela Kally (```quiz): cada "= conta" é calculada à parte e conferida com a alternativa marcada
           // (quiz-check.ts). Divergência: a Kally refaz as questões (com raciocínio) antes de a pessoa responder, e o texto
           // na tela é trocado pelo corrigido.
-          if (/```quiz/.test(t.answer) && !cancel.signal.aborted) {
+          if (/```(quiz|prova)/.test(t.answer) && !cancel.signal.aborted) {
             // Com o LPF valendo, o conserto usa o mesmo modelo que escreveu as questões.
             const lpfRemote = t.lpfApplied && t.lpf && t.lpf.tier !== "economica" && t.route.target === "remote" ? t.lpf.model : null;
             const repaired = await repairQuizzes({ answer: t.answer, prompt: fullPrompt, target: lpfRemote ? "api" : codingTurn ? "coding" : t.route.target === "remote" ? "remote" : "local", api: lpfRemote ? { model: lpfRemote.id, reasoning: lpfRemote.reasoning } : undefined, signal: cancel.signal, send });
@@ -693,7 +693,7 @@ export async function POST(request: Request, context: EnvContext) {
             // Correções que a pessoa já fez: o verificador também confere contra elas.
             ...memories.filter((m) => m.kind === "correcao").map((m, i) => `[Correção ${i + 1} da pessoa] ${m.text}`),
           ].join("\n\n");
-          if (vMode !== "desligado" && remoteConfig().enabled && !cancel.signal.aborted && worthVerifying({ casual, kind: understanding.kind, post: competence === "post", answerChars: t.answer.length, materialChars: usedMaterial.length })) {
+          if (vMode !== "desligado" && !grill && remoteConfig().enabled && !cancel.signal.aborted && worthVerifying({ casual, kind: understanding.kind, post: competence === "post", answerChars: t.answer.length, materialChars: usedMaterial.length })) {
             send({ status: "Conferindo se a resposta atende o que você pediu.", step: "conferindo" });
             const lpfRemote = t.lpfApplied && t.lpf && t.lpf.tier !== "economica" ? t.lpf.model : null;
             verifyReport = await verifyAnswer({
@@ -757,16 +757,12 @@ ${progressCard}` });
               ...(evalEnvironment
                 ? { retrieval: { mode, competence, casual, scope: general ? "geral" : "ambiente", skippedMemory: skipMemory, posts: posts.length, documents: documents.length, top: found.slice(0, 4).map((p) => `${p.title.slice(0, 32)} ${p.score.toFixed(2)}`), seconds: seconds(retrievalMs) } }
                 : {}),
-              memory: await ollamaMemory(t.modelName),
               ...(pipeline
                 ? {
                     pipeline: {
                       interpreted: !!interpreterReport,
                       competence,
                       interpreterSeconds: interpreterReport ? seconds(interpreterReport.ms) : 0,
-                      // trocas de modelo: a do interpretador (se houve) e a de volta ao executor
-                      swapSeconds: seconds((interpreterReport?.unloadMs ?? 0) + (interpreterReport?.loadMs ?? 0) + (t.lease?.unloadMs ?? 0) + (t.lease?.loadMs ?? 0)),
-                      queueSeconds: seconds((interpreterReport?.queueMs ?? 0) + (t.lease?.queueMs ?? 0)),
                       firstTextTotalSeconds: t.firstText ? seconds(t.firstText - startedAt) : null,
                       totalSeconds: seconds(generationEnded - startedAt),
                     },
@@ -794,8 +790,8 @@ ${progressCard}` });
           // respostas sobre o assunto (memoryBlock).
           const lastAnswer = history.filter((m) => m.role === "assistant").at(-1)?.content ?? null;
           const remembering = Promise.all([
-            rememberFrom({ environmentId: access.environment.id, userId, message: raw, conversationId, localModel: pipeline?.executor, timeoutMs: 45_000 }),
-            learnCorrection({ environmentId: access.environment.id, userId, message: raw, lastAnswer, conversationId, localModel: pipeline?.executor, timeoutMs: 45_000 }).then((fixes) => fixes.map((f) => `Correção anotada — ${f}`)),
+            rememberFrom({ environmentId: access.environment.id, userId, message: raw, conversationId, timeoutMs: 45_000 }),
+            learnCorrection({ environmentId: access.environment.id, userId, message: raw, lastAnswer, conversationId, timeoutMs: 45_000 }).then((fixes) => fixes.map((f) => `Correção anotada — ${f}`)),
           ]).then(([items, fixes]) => [...fixes, ...items]);
           const remembered = await Promise.race([remembering, new Promise<string[]>((resolve) => setTimeout(() => resolve([]), 6_000))]);
           if (remembered.length) send({ remembered });
@@ -828,7 +824,9 @@ ${progressCard}` });
         void (async () =>
           logPerf({
             route: "app",
-            evalConfig,
+            // skill do pedido (Tarefa 3) e o modo sabatina
+            skill: skillName,
+            grill,
             pipeline: !!pipeline,
             dev: !!dev,
             mode,
@@ -874,18 +872,13 @@ ${progressCard}` });
               : null,
             executor: t.modelName
               ? {
-                  // O modelo que gerou de fato (a Kally 1.5 pela API aparecia com o nome do Qwen de reserva).
+                  // O modelo que gerou de fato.
                   model: t.stats?.model || t.modelName,
-                  queueMs: t.lease?.queueMs ?? null,
-                  unloaded: t.lease?.unloaded ?? [],
-                  unloadMs: t.lease?.unloadMs ?? null,
-                  loadMs: t.lease?.loadMs ?? null,
                   promptTokens: t.stats?.promptTokens ?? null,
                   promptSeconds: t.stats?.promptSeconds ?? null,
                   outputTokens: t.stats?.outputTokens ?? null,
                   tokensPerSecond: t.stats?.tokensPerSecond ?? null,
                   generationMs: generationEnded ? generationEnded - generationStarted : null,
-                  memory: await ollamaMemory(t.modelName),
                 }
               : null,
             // tempo percebido: do pedido chegar ao primeiro texto e ao fim da resposta

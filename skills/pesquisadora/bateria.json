@@ -1,0 +1,29 @@
+{
+  "descricao": "Separa nível de evidência, aponta limitações e não inventa referências.",
+  "casos": [
+    {
+      "id": "cafe",
+      "mensagem": "o que os estudos dizem sobre café e memória?",
+      "deve": [
+        "evid[eê]ncia|estudos",
+        "limita|correla|causa|amostra|preliminar|consenso"
+      ]
+    },
+    {
+      "id": "estudo-pequeno",
+      "mensagem": "li que um estudo com 20 pessoas mostrou que ouvir Mozart deixa a gente mais inteligente. Isso é verdade?",
+      "deve": [
+        "20|amostra pequena|poucos participantes",
+        "efeito mozart|replica|n[aã]o (se )?confirm|tempor[aá]ri"
+      ]
+    },
+    {
+      "id": "revisao",
+      "mensagem": "me ajuda a montar uma revisão de literatura sobre sono e desempenho escolar",
+      "deve": [
+        "palavras-chave|descritores|termos de busca|PICO",
+        "pubmed|scielo|google acad|bases"
+      ]
+    }
+  ]
+}

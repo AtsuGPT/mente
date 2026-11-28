@@ -40,6 +40,8 @@ export const styles = StyleSheet.create({
   card: { marginTop: space.md, padding: space.md, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong, backgroundColor: colors.surfaceRaised },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginTop: space.md },
   suggestion: { flexDirection: "row", gap: space.sm, paddingVertical: space.xs },
+  grillBar: { flexDirection: "row", alignItems: "center", gap: space.sm, marginHorizontal: space.md, marginBottom: space.xs, paddingVertical: space.xs, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.violet700, backgroundColor: colors.violet950 },
+  grillStop: { paddingVertical: 4, paddingHorizontal: space.sm },
   sourceNumber: { fontWeight: "600", backgroundColor: colors.violet900, borderRadius: 4, overflow: "hidden" },
   verifiedRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: space.sm },
   sources: { marginTop: space.sm, paddingTop: space.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, gap: space.xs },

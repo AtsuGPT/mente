@@ -1,0 +1,40 @@
+{
+  "descricao": "Formato do bloco ```prova (titulo, questões com uma certa), sem gabarito fora do bloco e sem 'todas as anteriores'.",
+  "casos": [
+    {
+      "id": "turma-bio",
+      "mensagem": "monta uma prova de 5 questões de biologia celular pra aplicar na minha turma, 20 minutos",
+      "deve": [
+        "```prova",
+        "^titulo:",
+        "^tempo:\\s*20"
+      ],
+      "nao_deve": [
+        "todas as (anteriores|alternativas)",
+        "nenhuma das anteriores",
+        "^\\s*gabarito\\s*:"
+      ]
+    },
+    {
+      "id": "simulado-valendo",
+      "mensagem": "quero fazer um simulado valendo de 6 questões de porcentagem, com anti-cola",
+      "deve": [
+        "```prova",
+        "^= "
+      ],
+      "nao_deve": [
+        "```quiz"
+      ]
+    },
+    {
+      "id": "imprimir",
+      "mensagem": "prova de 4 questões sobre a Segunda Guerra para imprimir em versões diferentes",
+      "deve": [
+        "```prova"
+      ],
+      "nao_deve": [
+        "todas as (anteriores|alternativas)"
+      ]
+    }
+  ]
+}

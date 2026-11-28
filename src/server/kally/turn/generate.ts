@@ -1,6 +1,6 @@
-import { AiError, completeChat, defaultChatModel, lightServes, openChatStream, streamChat, type AiMessage, type AiOptions, type FinishReason } from "@/server/ai";
+import { AiError, completeChat, openChatStream, streamChat, type AiMessage, type AiOptions, type FinishReason } from "@/server/ai";
 import { noteRemoteUse } from "@/server/ai/gpu";
-import { codingConfig, estimateTokens, remoteConfig, remoteHealth } from "@/server/ai/remote";
+import { codingConfig, estimateTokens, lightConfig, remoteConfig, remoteHealth } from "@/server/ai/remote";
 import { buildCompetencePrompt } from "@/server/kally";
 import { cleanAnswer, type createAnswerCleaner } from "@/server/kally/clean";
 import type { CompetenceId } from "@/server/kally/competences/types";
@@ -19,7 +19,7 @@ import type { TurnState } from "./state";
 
 /**
  * Geração da resposta da Kally (saiu da rota src/app/api/mobile/env/[env]/kally/route.ts, que tinha ~670 linhas de
- * stream): o modelo local, o remoto (com queda para o local antes do 1º texto) e a resposta em partes (esforço
+ * stream): a Kally 1.5 ("local", pela API), o remoto (com queda para a 1.5 antes do 1º texto) e a resposta em partes (esforço
  * aprofundado ou máximo). O estado que muda (texto, modelo, métricas, queda) fica no objeto do turno; o resto entra
  * pronto em GenerateInput, montado pela rota.
  */
@@ -38,7 +38,7 @@ export type GenerateInput = {
   effort: ReturnType<typeof effortFrom>;
   plan: ResponsePlan;
   essential: Pick<NonNullable<Awaited<ReturnType<typeof essentialOf>>>, "text"> | null;
-  /** prompt do local (fontes reduzidas) e o completo (remoto) */
+  /** prompt da Kally 1.5 (fontes reduzidas) e o completo (remoto) */
   prompt: AiMessage[];
   fullPrompt: AiMessage[];
   competenceArgs: Parameters<typeof buildCompetencePrompt>[0] | null;
@@ -48,20 +48,20 @@ export type GenerateInput = {
   canDraft: boolean;
   shortMaterial: boolean;
   bigPost: boolean;
-  /** modelo local do pipeline (undefined = o de conversa) */
-  model: string | undefined;
   temperature: number;
   maxTokens: number;
-  extra: Pick<AiOptions, "sameContext" | "timeoutMs" | "light">;
+  extra: Pick<AiOptions, "timeoutMs" | "light">;
   /** a remota responde pelo Kally Coding (código e contas) */
   codingTurn: boolean;
+  /** modo sabatina (skill grill-me): sem resposta em partes */
+  grill?: boolean;
   /** modo dev: não troca de modelo quando o remoto falha */
   dev: boolean;
   devLight: AiOptions["light"];
 };
 
 export async function generateAnswer(t: TurnState, g: GenerateInput): Promise<void> {
-  const { send, emit, cleaner, cancel, message, ownWords, mode, competence, casual, effort, plan, essential, prompt, fullPrompt, competenceArgs, withMemory, examples, web, canDraft, shortMaterial, bigPost, model, temperature, maxTokens, extra, codingTurn, dev, devLight } = g;
+  const { send, emit, cleaner, cancel, message, ownWords, mode, competence, casual, effort, plan, essential, prompt, fullPrompt, competenceArgs, withMemory, examples, web, canDraft, shortMaterial, bigPost, temperature, maxTokens, extra, codingTurn, dev, devLight } = g;
   // Remoto: o modelo escolhido pelo LPF (KALLY_ROUTER=lpf), o Kally Coding ou a Kally 32.
   const lpfModel = t.lpfApplied && t.lpf && t.lpf.tier !== "economica" ? t.lpf.model : null;
   const remoteTarget = (coding: boolean): Pick<AiOptions, "target" | "api"> =>
@@ -71,7 +71,7 @@ export async function generateAnswer(t: TurnState, g: GenerateInput): Promise<vo
     let messages = prompt;
     for (let round = 0; round <= MAX_CONTINUATIONS; round++) {
       let reason = "other" as FinishReason;
-      for await (const chunk of streamChat(messages, { temperature, maxTokens, model, onStats: (s) => (t.stats = s), onLease: (info) => (t.lease = info), signal: cancel.signal, onFinish: (r) => (reason = r), ...extra })) {
+      for await (const chunk of streamChat(messages, { temperature, maxTokens, onStats: (s) => (t.stats = s), signal: cancel.signal, onFinish: (r) => (reason = r), ...extra })) {
         if (!t.firstText) t.firstText = Date.now();
         emit(cleaner.push(chunk));
       }
@@ -194,7 +194,7 @@ export async function generateAnswer(t: TurnState, g: GenerateInput): Promise<vo
   };
   // Resposta em partes (esforço aprofundado ou máximo, deep.ts): planeja e escreve parte por parte, cada uma
   // com o plano e o que já foi escrito. Fora do post (que tem revisão própria), da ideia e do papo casual.
-  const deep = effort !== "normal" && !casual && competence !== "post" && mode !== "ideia" ? EFFORTS[effort] : null;
+  const deep = effort !== "normal" && !casual && !g.grill && competence !== "post" && mode !== "ideia" ? EFFORTS[effort] : null;
   const runDeep = async (remote: boolean): Promise<boolean> => {
     if (!deep || effort === "normal") return false;
     const style = remote ? remoteStyle({ competence, brief: false, post: false }) : "";
@@ -207,7 +207,7 @@ export async function generateAnswer(t: TurnState, g: GenerateInput): Promise<vo
     const deadline = deep.budgetMs ? Date.now() + deep.budgetMs : null;
     const left = () => (deadline ? deadline - Date.now() : Number.POSITIVE_INFINITY);
     send({ status: say("planejar", { partes: deep.parts }), step: "planejar" });
-    const plan = await planAnswer(base, effort, { remote, model, signal: cancel.signal, light: devLight });
+    const plan = await planAnswer(base, effort, { remote, signal: cancel.signal, light: devLight });
     if (!plan || cancel.signal.aborted) {
       send({ status: say("planoFalhou"), step: "plano-falhou" });
       return false;
@@ -216,8 +216,8 @@ export async function generateAnswer(t: TurnState, g: GenerateInput): Promise<vo
     const deepStarted = Date.now();
     send({ status: `Planejei ${plan.partes.length} partes: ${plan.partes.map((p) => `«${p.titulo}»`).join(" · ")}.`, step: "plano" });
     // Velocidade medida da geração (tokens/s), para caber a parte no tempo que resta; antes da 1ª parte, uma estimativa.
-    // A Kally 1.5 pela API escreve tão rápido quanto a 32; só o Qwen do PC fica em ~8 tokens/s.
-    let rate = remote || lightServes(model) ? 35 : 8;
+    // A Kally 1.5 e a 32 escrevem na mesma faixa de velocidade pela API.
+    let rate = 35;
     const partMs: number[] = [];
     /**
      * Escreve uma parte inteira (sem mostrar): ela só aparece depois de conferida (onTopic). Com teto de tempo, a
@@ -239,7 +239,7 @@ export async function generateAnswer(t: TurnState, g: GenerateInput): Promise<vo
             t.modelName = remoteModelId(false);
             for await (const chunk of chunks) text += cleaner.push(chunk);
           } else {
-            for await (const chunk of streamChat(current, { temperature, maxTokens, model, onStats: (st) => (t.stats = st), onLease: (info) => (t.lease = info), signal, onFinish: (r) => (reason = r), ...extra })) text += cleaner.push(chunk);
+            for await (const chunk of streamChat(current, { temperature, maxTokens, onStats: (st) => (t.stats = st), signal, onFinish: (r) => (reason = r), ...extra })) text += cleaner.push(chunk);
           }
           text += cleaner.flush();
           if (reason !== "length" || signal.aborted) break;
@@ -334,8 +334,8 @@ export async function generateAnswer(t: TurnState, g: GenerateInput): Promise<vo
         // Modo dev com o 120B: sem trocar de modelo; o erro diz por que ele não respondeu.
         if (dev) throw new AiError(`A Kally 32 (GPT-OSS 120B) não conseguiu responder: ${t.remoteFallback ?? "falha sem detalhe"}.`, 502);
         t.route = { target: "local", reason: `${t.route.reason}; ${t.remoteFallback}` };
-        t.modelName = model || defaultChatModel();
-        // A remota falhou: a local responde direto (em partes, no 8B, levaria muitos minutos).
+        t.modelName = lightConfig().model || remoteConfig().model;
+        // A remota falhou: a Kally 1.5 responde direto, numa parte só.
         await runLocal();
       }
     } else if (!(deep && (await runDeep(false)))) {
