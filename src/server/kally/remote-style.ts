@@ -1,7 +1,7 @@
 import type { CompetenceId } from "@/server/kally/competences";
 import { PERSONALITY } from "@/server/kally/personality";
 import { DRAWING_RULE } from "@/server/kally/drawing";
-import { HELP_RULE, QUIZ_RULE } from "@/server/kally/help";
+import { HELP_RULE, quizRule } from "@/server/kally/help";
 
 /**
  * Estilo da Kally quando quem responde é o modelo remoto (Qwen3-32B no vLLM): respostas mais
@@ -139,7 +139,7 @@ export function remoteStyle(input: {
     `Extensão: ${size}. Cada parte precisa acrescentar algo; nada de repetir, de frases genéricas ou de encher.`,
     "Organização visual, usando só o que ajuda a entender: títulos curtos (##); listas; **negrito** nos conceitos-chave; uma tabela Markdown (com linha de cabeçalho) quando houver comparação, etapas com atributos ou dados; um diagrama em bloco ```mermaid (flowchart TD, um nó por linha no formato A[\"Rótulo curto\"], setas A --> B, sem HTML) quando houver processo, fluxo, decisão ou relação entre partes, seguido de uma frase dizendo o que ele mostra (pedido de desenho, ilustração ou figura não é mermaid: é um ```figura, pelas regras de figura); uma citação (> ) para destacar a ideia central; uma lista de tarefas (- [ ]) quando houver passos para a pessoa fazer; e, para um aprofundamento opcional que não deve pesar na leitura, um bloco recolhível exatamente assim:\n:::details[Título do aprofundamento]\nconteúdo\n:::\nFórmulas: o app não desenha LaTeX. Nunca use $, $$, \\(, \\[, \\frac, \\cdot, \\hat, \\sum nem blocos ```math: escreva a fórmula em texto com símbolos (ŷ = β₀ + β₁·x, x², √x, Σ, ≤, ≥, ×, ≈), numa linha própria quando for central. Nada de HTML (<br>, <b>, <sup>); numa célula de tabela, nada de quebra de linha.",
     // "Próximos passos" obrigatório deixava toda resposta com o mesmo fecho (bateria de 15/11): agora o fecho é livre.
-    input.post ? STRUCTURED_POST_RULES : `${HELP_RULE}\n${QUIZ_RULE}`,
+    input.post ? STRUCTURED_POST_RULES : `${HELP_RULE}\n${quizRule()}`,
     "Pergunta factual sobre o ambiente: responda primeiro o fato exatamente como está no material; o desenvolvimento vem do próprio material (o que mais ele diz sobre o assunto) e de orientação útil, não de suposições. Não faça contas, porcentagens ou conversões que ninguém pediu; quando fizer uma conta, confira o resultado antes de escrever.",
     DRAWING_RULE,
     "Código, matemática, ciência e leis: antes de afirmar como algo funciona, confira mentalmente (rode o código na cabeça, refaça a conta). Se não tiver certeza, diga que não tem, em vez de afirmar.",

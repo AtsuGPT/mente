@@ -1,0 +1,20 @@
+{
+  "descricao": "Pedidos de quiz e prova. Verificações: quiz (há um bloco ```quiz), tema, uma_certa (exatamente uma * por pergunta), opcoes (3 a 4 por pergunta), explicacao (> em cada pergunta), sem_latex, contas (cada questão numérica tem uma '= conta' válida que o servidor consegue conferir), contas_certas (conferida, a alternativa marcada bate) e perguntas (quantidade pedida).",
+  "casos": [
+    { "id": "foto-3", "mensagem": "me faz um quiz de 3 perguntas sobre fotossíntese", "perguntas": 3, "verificar": ["quiz", "tema", "uma_certa", "opcoes", "explicacao", "sem_latex", "perguntas"] },
+    { "id": "mru-4", "mensagem": "monta 4 questões de física sobre movimento uniforme, com contas", "perguntas": 4, "verificar": ["quiz", "tema", "uma_certa", "opcoes", "sem_latex", "contas", "contas_certas", "perguntas"] },
+    { "id": "revfr-5", "mensagem": "quero 5 perguntas de múltipla escolha sobre a Revolução Francesa pra treinar", "perguntas": 5, "verificar": ["quiz", "tema", "uma_certa", "opcoes", "explicacao", "perguntas"] },
+    { "id": "juros-3", "mensagem": "faz um quiz de 3 questões de juros compostos", "perguntas": 3, "verificar": ["quiz", "tema", "uma_certa", "opcoes", "sem_latex", "contas", "contas_certas", "perguntas"] },
+    { "id": "esteq-2", "mensagem": "me testa com 2 perguntas de estequiometria", "perguntas": 2, "verificar": ["quiz", "tema", "uma_certa", "opcoes", "sem_latex", "contas", "contas_certas", "perguntas"] },
+    { "id": "ohm-4", "mensagem": "quiz de 4 perguntas sobre a lei de Ohm, com cálculos", "perguntas": 4, "verificar": ["quiz", "tema", "uma_certa", "opcoes", "sem_latex", "contas", "contas_certas", "perguntas"] },
+    { "id": "crase-3", "mensagem": "faz 3 perguntas sobre uso da crase", "perguntas": 3, "verificar": ["quiz", "tema", "uma_certa", "opcoes", "explicacao", "perguntas"] },
+    { "id": "celula-quiz", "mensagem": "tenho prova de biologia celular amanhã, me faz um simulado rápido", "verificar": ["quiz", "tema", "uma_certa", "opcoes", "explicacao"] },
+    { "id": "porcent-3", "mensagem": "me dá 3 exercícios de porcentagem em formato de quiz", "perguntas": 3, "verificar": ["quiz", "tema", "uma_certa", "opcoes", "sem_latex", "contas", "contas_certas", "perguntas"] },
+    { "id": "ingles-4", "mensagem": "4 perguntas de inglês sobre present perfect", "perguntas": 4, "verificar": ["quiz", "tema", "uma_certa", "opcoes", "explicacao", "perguntas"] },
+    { "id": "geo-3", "mensagem": "quiz de 3 perguntas de geometria: área do triângulo e do círculo", "perguntas": 3, "verificar": ["quiz", "tema", "uma_certa", "opcoes", "sem_latex", "contas", "contas_certas", "perguntas"] },
+    { "id": "historia-br-5", "mensagem": "5 questões sobre a independência do Brasil", "perguntas": 5, "verificar": ["quiz", "tema", "uma_certa", "opcoes", "explicacao", "perguntas"] },
+    { "id": "prog-3", "mensagem": "faz um quiz de 3 perguntas sobre laços em Python", "perguntas": 3, "verificar": ["quiz", "tema", "uma_certa", "opcoes", "explicacao", "perguntas"] },
+    { "id": "cinem-3", "mensagem": "3 questões de cinemática com aceleração constante", "perguntas": 3, "verificar": ["quiz", "tema", "uma_certa", "opcoes", "sem_latex", "contas", "contas_certas", "perguntas"] },
+    { "id": "estat-3", "mensagem": "quiz de 3 perguntas sobre média, mediana e moda com números", "perguntas": 3, "verificar": ["quiz", "tema", "uma_certa", "opcoes", "sem_latex", "contas", "contas_certas", "perguntas"] }
+  ]
+}

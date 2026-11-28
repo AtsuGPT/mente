@@ -25,6 +25,9 @@ import { colors, panels, radius, space } from "@/theme/tokens";
 export type QuizQuestion = { prompt: string; options: { text: string; right: boolean }[]; why: string };
 
 /** Lê o bloco. Pergunta sem opção certa (ou com mais de uma) fica de fora: melhor não mostrar do que mostrar errado. */
+/** "= 150/3" no fim de uma linha: só números, operadores, parênteses e sqrt/pow (nunca "= 60 km/h"). */
+const TRAILING_EXPR = /\s=\s*((?:[\d.,\s()+\-*/^]|\*\*|sqrt|pow|Math\.)*[+\-*/^][\d.,\s()+\-*/^a-z]*)\s*$/;
+
 export function parseQuiz(source: string): QuizQuestion[] {
   const questions: QuizQuestion[] = [];
   let current: QuizQuestion | null = null;
@@ -47,7 +50,10 @@ export function parseQuiz(source: string): QuizQuestion[] {
       continue;
     }
     const why = line.match(/^>\s*(.+)$/);
-    if (why) current.why = current.why ? `${current.why} ${why[1].trim()}` : why[1].trim();
+    // A conta que o modelo às vezes escreve no fim da explicação ("… = 50 km/h. = 150/3") é para o servidor conferir,
+    // não para a pessoa ler (o mesmo padrão de src/server/kally/quiz-check.ts).
+    const text = why?.[1].replace(TRAILING_EXPR, "").trim();
+    if (text) current.why = current.why ? `${current.why} ${text}` : text;
   }
   return questions.filter((x) => x.options.length >= 2 && x.options.filter((o) => o.right).length === 1);
 }

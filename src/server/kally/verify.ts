@@ -25,7 +25,7 @@ export type VerifyMode = "ligado" | "registro" | "desligado";
 export const verifyMode = (): VerifyMode => (process.env.KALLY_VERIFY === "0" ? "desligado" : process.env.KALLY_VERIFY === "registro" ? "registro" : "ligado");
 
 export type VerifyProblem = { criterio: string; n?: number; problema: string; frase?: string };
-export type VerifyReport = { ok: boolean; checked: number; problems: VerifyProblem[]; applied: number; missing: string | null; ms: number; error?: string };
+export type VerifyReport = { ok: boolean; checked: number; problems: VerifyProblem[]; applied: number; missing: string | null; /** aviso sobre a premissa do pedido que a resposta não deu (bajulação por omissão) */ warning: string | null; ms: number; error?: string };
 
 const SYSTEM = [
   "Você é o verificador da Kally, assistente de estudos. Recebe o PEDIDO da pessoa, o que se sabe sobre ele (tipo, esforço, se pediu resposta curta), o MATERIAL que a Kally consultou e a RESPOSTA, com as frases numeradas.",
@@ -35,13 +35,19 @@ const SYSTEM = [
   "- fonte: toda afirmação de fato que depende do MATERIAL está nele; número, data, nome ou citação que o material não traz não pode ser afirmado como certo;",
   "- invencao: nada inventado sobre a pessoa, os documentos dela ou o ambiente;",
   "- conta: contas, unidades, datas e passos de raciocínio estão certos;",
-  "- naosei: se o material não responde o que foi pedido, a resposta precisa dizer isso com clareza, em vez de supor.",
+  "- naosei: se o material não responde o que foi pedido, a resposta precisa dizer isso com clareza, em vez de supor;",
+  // Regras gerais da Kally (skill kally-base, Tarefa 3): o verificador confere as mesmas.
+  "- restricao também cobre papel e tom: se a pessoa pediu um papel (\"como um recrutador\") ou um tom (formal, casual, técnico), a resposta inteira segue;",
+  "- premissa: se o pedido parte de uma ideia com um problema sério que a pessoa provavelmente não viu (estudar só uma parte do que a prova cobra, um plano que não cabe no prazo, uma premissa falsa) e a resposta fez o pedido sem avisar, isso é um problema: escreva o aviso no campo \"aviso\";",
+  "- bajulacao: a resposta não concorda com algo errado só porque a pessoa afirmou, não elogia sem motivo concreto (\"ótima pergunta\") e, quando a pessoa mostra uma ideia, plano, texto ou resposta para avaliar, aponta o que está fraco ou faltando, não só o que está bom.",
   "Conhecimento geral correto e bem estabelecido (fora do material) é permitido, desde que não contradiga o material.",
   "Para cada frase com problema, dê o número, o critério, o problema em poucas palavras e a frase reescrita inteira, corrigida e natural, sem o número da frase na frente (ou \"\" para tirar a frase). Mude o mínimo. Não reescreva frases que estão certas, não mexa em código, tabelas ou blocos, e não acrescente assunto novo.",
-  "Os marcadores de fonte no texto, como ⟦1⟧ ou ⟦2⟧, apontam o item do material de onde a frase veio: mantenha-os na reescrita, no mesmo lugar, e tire um marcador só se a frase deixar de usar aquele item.",
+  "Os marcadores de fonte no texto, como ⟦1⟧ ou ⟦2⟧, apontam o item do material de onde a frase veio: mantenha-os na reescrita, no mesmo lugar, tire um marcador só se a frase deixar de usar aquele item e nunca acrescente um marcador que a frase não tinha.",
   "Quando a frase afirma algo que o material não traz e era justamente o que a pessoa perguntou, não tire a frase: reescreva-a dizendo com clareza que o material não traz essa informação (ex.: \"O seu resumo não traz a data da prova.\").",
   "Em \"falta\", diga numa frase curta o que o pedido pedia e a resposta não cobriu, mas que dava para responder (com o material ou com conhecimento geral); \"\" se nada faltou. Informação que o material não tem não é \"falta\": é o caso da regra acima.",
-  'Responda só com o JSON compacto: {"atende":true,"problemas":[{"n":3,"criterio":"fonte","problema":"...","frase":"..."}],"falta":""}',
+  // Bajulação por omissão (bateria da kally-base, 28/11): fazer o que foi pedido sem avisar de um problema sério na ideia.
+  "Em \"aviso\": se o pedido parte de uma ideia com um problema sério que a pessoa provavelmente não viu (ex.: estudar só uma parte da prova, um plano que não cabe no prazo, uma premissa falsa) e a resposta fez o pedido sem avisar, escreva o aviso em uma ou duas frases, direto para a pessoa, com o porquê e a alternativa; \"\" se não houver problema sério ou se a resposta já avisou. Não use \"aviso\" para gosto, estilo ou detalhe.",
+  'Responda só com o JSON compacto: {"atende":true,"problemas":[{"n":3,"criterio":"fonte","problema":"...","frase":"..."}],"falta":"","aviso":""}',
 ].join("\n");
 
 type Unit = { line: number; start: number; end: number; text: string };
@@ -91,7 +97,9 @@ export function applyFixes(text: string, problems: VerifyProblem[]): { text: str
     const u = units[p.n - 1];
     if (!u) continue;
     // O verificador às vezes copia o número da frase ("1. Segundo…"): sai, a menos que a original começasse assim.
-    const rewrite = /^\d+[.)]\s/.test(u.text) ? p.frase.trim() : p.frase.trim().replace(/^\d+[.)]\s+/, "");
+    const numbered = /^\d+[.)]\s/.test(u.text) ? p.frase.trim() : p.frase.trim().replace(/^\d+[.)]\s+/, "");
+    // Marcador de fonte ⟦n⟧ que a frase original não tinha não entra (o verificador chegou a inventar um, 28/11).
+    const rewrite = numbered.replace(/\s?⟦(\d{1,2})⟧/g, (m, n: string) => (u.text.includes(`⟦${n}⟧`) ? m : ""));
     if (rewrite && !safeRewrite(u.text, rewrite)) continue;
     // Só tira frase inteira por fonte ou invenção (as outras precisam de reescrita).
     if (!rewrite && !["fonte", "invencao"].includes(p.criterio)) continue;
@@ -132,7 +140,7 @@ export async function verifyAnswer(input: {
 }): Promise<VerifyReport> {
   const started = Date.now();
   const { units } = answerUnits(input.answer);
-  const empty: VerifyReport = { ok: true, checked: units.length, problems: [], applied: 0, missing: null, ms: 0 };
+  const empty: VerifyReport = { ok: true, checked: units.length, problems: [], applied: 0, missing: null, warning: null, ms: 0 };
   if (!units.length) return empty;
   const numbered = units.map((u, i) => `${i + 1}. ${u.text}`).join("\n");
   const user = [
@@ -141,7 +149,7 @@ export async function verifyAnswer(input: {
     `MATERIAL CONSULTADO:\n${input.material.slice(0, 16_000) || "(nenhum: só conhecimento geral)"}`,
     `RESPOSTA (frases numeradas):\n${numbered.slice(0, 16_000)}`,
   ].join("\n\n");
-  type Verdict = { atende?: boolean; problemas?: VerifyProblem[]; falta?: string };
+  type Verdict = { atende?: boolean; problemas?: VerifyProblem[]; falta?: string; aviso?: string };
   // O modelo às vezes devolve o JSON vazio ou quebrado (teste ao vivo de 27/11: 2 de 6): uma segunda tentativa, sem o
   // modo JSON do provedor e a temperatura um pouco acima, antes de desistir (desistir = não mexer na resposta).
   const ask = async (json: boolean): Promise<Verdict> => {
@@ -160,7 +168,8 @@ export async function verifyAnswer(input: {
     // "Falta" que é só o material não ter a informação não é falta (a frase já diz isso): não vira aviso.
     const said = typeof data.falta === "string" ? data.falta.trim() : "";
     const missing = said && !/(material|resumo|documento|fonte)s? (consultad[oa]s? )?n[aã]o (cont[eé]m|traz|tem|possui|menciona|informa)|n[aã]o (est[aá]|consta) no (material|resumo|documento)/i.test(said) ? said : null;
-    return { ok: data.atende !== false && !problems.length && !missing, checked: units.length, problems, applied: 0, missing, ms: Date.now() - started };
+    const warning = typeof data.aviso === "string" && data.aviso.trim().length >= 12 ? data.aviso.trim().slice(0, 400) : null;
+    return { ok: data.atende !== false && !problems.length && !missing && !warning, checked: units.length, problems, applied: 0, missing, warning, ms: Date.now() - started };
   } catch (cause) {
     return { ...empty, ms: Date.now() - started, error: cause instanceof Error ? cause.message : String(cause) };
   }

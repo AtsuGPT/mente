@@ -2,6 +2,7 @@ import { folderTone } from "@shared/color";
 import { API_URL, REQUEST_TIMEOUT_MS } from "./config";
 import type {
   AdminPost,
+  KallyProfile,
   ArtifactCard,
   ArtifactFull,
   ArtifactInput,
@@ -146,6 +147,10 @@ export const api = {
   register: (input: { username: string; displayName: string; password: string }) =>
     request<TokenResponse>("/api/mobile/auth/register", { method: "POST", json: input }),
   me: () => request<{ user: User }>("/api/mobile/me"),
+
+  /** "Como a Kally te conhece": o perfil da própria pessoa. */
+  kallyProfile: () => request<{ profile: KallyProfile }>("/api/mobile/me/kally-perfil"),
+  saveKallyProfile: (profile: KallyProfile) => request<{ profile: KallyProfile }>("/api/mobile/me/kally-perfil", { method: "PUT", json: profile }),
 
   /** Desempenho da Kally (só o administrador da plataforma; para os outros, 404). */
   kallyPerformance: () => request<KallyPerf>("/api/mobile/kally/desempenho"),

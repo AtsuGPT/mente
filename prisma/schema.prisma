@@ -48,9 +48,28 @@ model User {
   kallyDocuments     KallyDocument[]
   kallyMemories      KallyMemory[]
   kallyLearning      KallyLearningTopic[]
+  kallyProfile       KallyProfile?
   artifacts          Artifact[]
   artifactVersions   ArtifactVersion[]
   artifactFavorites  ArtifactFavorite[]
+}
+
+/// "Como a Kally te conhece" (Tarefa 3, 27/11/2026): o que a pessoa conta de si na tela Conta para a Kally calibrar
+/// nível, exemplos e tom. Tudo opcional; só ela vê e edita; vale em todos os ambientes.
+model KallyProfile {
+  id         String   @id @default(cuid())
+  userId     String   @unique
+  /// curso, área de estudo ou profissão
+  occupation String   @default("")
+  /// rotina de estudo e de vida que ajuda a Kally a sugerir o próximo passo
+  routine    String   @default("")
+  /// o que a pessoa quer alcançar
+  goals      String   @default("")
+  /// tom preferido das respostas ("direto", "formal", "descontraído"…)
+  tone       String   @default("")
+  updatedAt  DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model Environment {

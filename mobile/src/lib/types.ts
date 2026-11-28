@@ -177,6 +177,8 @@ export type KallyDocument = {
   category?: { name: string } | null;
   _count: { chunks: number };
 };
+/** "Como a Kally te conhece" (perfil da própria pessoa, tela Conta). */
+export type KallyProfile = { occupation: string; routine: string; goals: string; tone: string };
 export type KallySuggestion = { tipo: string; trecho: string; sugestao: string; motivo: string };
 export type KallyReview = { resumo: string; sugestoes: KallySuggestion[]; truncated: boolean; postId: string | null; slug: string | null };
 export type KallyAttachment = { name: string; kind: "pdf" | "imagem" | "texto" | "docx" | "csv" | "audio"; text: string; pages?: number; truncated?: boolean };
