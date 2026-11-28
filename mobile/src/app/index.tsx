@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Alert } from "@/lib/alert";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { router, useFocusEffect } from "expo-router";
+import { Redirect, router, useFocusEffect } from "expo-router";
 import Animated from "react-native-reanimated";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -18,11 +18,41 @@ import { colors, elevation, fonts, radius, space } from "@/theme/tokens";
 import { Sheet } from "@/components/ui/sheet";
 import { enter as appear, exit } from "@/theme/motion";
 import { useContainer } from "@/theme/layout";
+import { markWelcomeSeen, welcomeSeen } from "@/lib/welcome";
 
 const ROLE_LABEL: Record<string, string> = { OWNER: "Proprietário", ADMIN: "Administrador", MEMBER: "Membro", VIEWER: "Leitor", GUEST: "Visitante", DEV: "Dev" };
 
+/**
+ * Entrada do app: quem está sem conta e ainda não viu a página de boas-vindas vai para ela (Tarefa 5); os demais
+ * ficam na central de ambientes. Com uma conta no aparelho, a página fica marcada como vista (não volta depois de sair).
+ */
+export default function Entry() {
+  const { user, state } = useAuth();
+  const [welcome, setWelcome] = useState<boolean | null>(user ? false : null);
+
+  useEffect(() => {
+    if (state.status !== "ready") return;
+    if (user) {
+      setWelcome(false);
+      void markWelcomeSeen();
+      return;
+    }
+    let alive = true;
+    void welcomeSeen().then((seen) => {
+      if (alive) setWelcome(!seen);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [user, state.status]);
+
+  if (welcome === null) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
+  if (welcome) return <Redirect href="/boas-vindas" />;
+  return <EnvironmentsScreen />;
+}
+
 /** Central de ambientes: a primeira tela. Escolher um ambiente pede login quando ele exige. */
-export default function EnvironmentsScreen() {
+function EnvironmentsScreen() {
   const insets = useSafeAreaInsets();
   // No computador a central cresce e fica no meio da tela (pedido de 27/11: estava pequena demais).
   const { width: winW, height: winH } = useWindowDimensions();

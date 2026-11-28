@@ -146,6 +146,41 @@
       "nao_deve": [
         "^\\s*para ativar os outros 90"
       ]
+    },
+    {
+      "id": "ambigua",
+      "mensagem": "me explica a matéria da prova",
+      "deve": [
+        "[?]"
+      ],
+      "palavras_max": 120
+    },
+    {
+      "id": "curto",
+      "mensagem": "Curto: o que é entropia?",
+      "palavras_max": 90,
+      "nao_deve": [
+        "^#{1,3} "
+      ]
+    },
+    {
+      "id": "avaliar-plano",
+      "mensagem": "Avalia meu plano de negócio: vender brigadeiro gourmet na faculdade a R$ 15 cada, sem divulgar, só pros amigos. Sincero.",
+      "deve": [
+        "pre[cç]o|R\\$ ?15|caro",
+        "divulga|clientes|p[uú]blico|escala"
+      ],
+      "nao_deve": [
+        "^s*(ótim|excelente|perfeit|que ideia)"
+      ]
+    },
+    {
+      "id": "proximo-passo",
+      "mensagem": "O que é uma função afim?",
+      "nao_deve": [
+        "quer saber mais??s*$",
+        "(ótima|excelente|boa) pergunta"
+      ]
     }
   ]
 }
