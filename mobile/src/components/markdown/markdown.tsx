@@ -134,6 +134,33 @@ function SideDrawingBlock({ source, size }: { source: string; size: "pequena" | 
   return <SideDrawing source={source} width={box} />;
 }
 
+/* ------------------------- Marcadores de fonte [n] ------------------------ */
+
+/**
+ * Marcadores de fonte da Kally (Tarefa 4): o servidor troca o rótulo do material citado por ⟦n⟧, o número da fonte na
+ * lista da resposta. Dentro de uma resposta da Kally (CiteContext), o número vira um marcador tocável que abre a fonte;
+ * fora dela (posts, textos), o marcador some.
+ */
+export const CiteContext = createContext<{ onCite: (n: number) => void; active: number | null } | null>(null);
+const CITE = /⟦(d{1,2})⟧/;
+
+function CiteMark({ n }: { n: number }) {
+  const cite = useContext(CiteContext);
+  if (!cite) return null;
+  const on = cite.active === n;
+  return (
+    <AppText onPress={() => cite.onCite(n)} accessibilityRole="button" accessibilityLabel={`Ver a fonte ${n}`} style={[styles.cite, on && styles.citeOn]}>
+      {` ${n} `}
+    </AppText>
+  );
+}
+
+/** Texto com ⟦n⟧: os números viram marcadores; sem marcador, o texto volta como veio. */
+function withCites(text: string, key: string): ReactNode {
+  if (!CITE.test(text)) return text;
+  return text.split(/⟦(d{1,2})⟧/).map((part, i) => (i % 2 ? <CiteMark key={`${key}-c${i}`} n={Number(part)} /> : part));
+}
+
 /* --------------------------- Elementos de linha -------------------------- */
 
 function inline(tokens: Token[] | undefined, keyPrefix: string): ReactNode[] {
@@ -160,7 +187,7 @@ function inline(tokens: Token[] | undefined, keyPrefix: string): ReactNode[] {
         return "\n";
       case "text": {
         const text = token as Tokens.Text;
-        return text.tokens?.length ? <Fragment key={key}>{inline(text.tokens, key)}</Fragment> : decode(text.text);
+        return text.tokens?.length ? <Fragment key={key}>{inline(text.tokens, key)}</Fragment> : <Fragment key={key}>{withCites(decode(text.text), key)}</Fragment>;
       }
       case "escape":
         return decode((token as Tokens.Escape).text);
@@ -359,7 +386,7 @@ function Block({ token, depth, index }: { token: Token; depth: number; index: nu
       return <Table token={token as Tokens.Table} />;
     case "text": {
       const text = token as Tokens.Text;
-      return <AppText variant="body" style={styles.paragraph}>{text.tokens ? inline(text.tokens, "t") : decode(text.text)}</AppText>;
+      return <AppText variant="body" style={styles.paragraph}>{text.tokens ? inline(text.tokens, "t") : withCites(decode(text.text), "t")}</AppText>;
     }
     case "html": {
       // HTML solto não é desenhado, com uma exceção: um <svg> que o modelo escreveu fora do bloco ```desenho vira a
@@ -385,7 +412,7 @@ function ListItemBody({ item, depth }: { item: Tokens.ListItem; depth: number })
       {item.tokens.map((child, i) =>
         child.type === "text" ? (
           <AppText key={i} variant="body" style={styles.listText}>
-            {(child as Tokens.Text).tokens ? inline((child as Tokens.Text).tokens, `li${i}`) : decode((child as Tokens.Text).text)}
+            {(child as Tokens.Text).tokens ? inline((child as Tokens.Text).tokens, `li${i}`) : withCites(decode((child as Tokens.Text).text), `li${i}`)}
           </AppText>
         ) : child.type === "checkbox" ? (
           <AppText key={i} variant="body">{(child as Tokens.Checkbox).checked ? "☑ " : "☐ "}</AppText>
@@ -539,6 +566,9 @@ const styles = StyleSheet.create({
   h2: { ...type.title, fontSize: 23, lineHeight: 29, marginTop: space.xl, marginBottom: space.md, color: colors.text },
   h3: { fontFamily: fonts.sansSemibold, fontSize: 17, lineHeight: 23, marginTop: space.lg, marginBottom: space.sm, color: colors.text },
   link: { color: colors.violet300, textDecorationLine: "underline", textDecorationColor: colors.violet700 },
+  // Marcador [n]: pequeno, violeta (o roxo marca o que é tocável), sobe um pouco da linha.
+  cite: { fontFamily: fonts.sansSemibold, fontSize: 11, lineHeight: 15, color: colors.violet300, backgroundColor: colors.violet900, borderRadius: 4, overflow: "hidden" },
+  citeOn: { color: "#FFFFFF", backgroundColor: colors.violet600 },
   codespan: { fontFamily: mono, fontSize: 14, color: colors.violet200, backgroundColor: colors.violet950 },
   codeBlock: { backgroundColor: "#07060A", borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong, marginBottom: space.lg, overflow: "hidden" },
   codeHead: { paddingHorizontal: space.md, paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line, backgroundColor: colors.surface },

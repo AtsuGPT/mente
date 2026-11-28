@@ -33,11 +33,24 @@ function linkLabel(url: string) {
 /** Rótulo usado como texto do link ("[E2](https://…)"): o texto vira o nome do site. */
 const LINKED_LABEL = new RegExp(String.raw`${LABEL}\((https?:\/\/[^\s()]+)\)`, "g");
 
-export function cleanAnswer(text: string): string {
+/**
+ * Marcadores de fonte (Tarefa 4): com `cite`, o rótulo de um item que existe ("[D1]") vira o número dele na lista de
+ * fontes da resposta, no formato ⟦n⟧, que o app desenha como um marcador tocável. Sem `cite` (ou rótulo que não existe),
+ * o rótulo sai, como antes.
+ */
+export type Cite = (label: string) => number | null;
+const CITE_TOKEN = /(⟦\d{1,2}⟧)(?:\1)+/g;
+
+export function cleanAnswer(text: string, cite?: Cite): string {
   return text
     .replace(LINKED_LABEL, (_all, url: string) => `[${linkLabel(url)}](${url})`)
     .replace(QUOTED_MARKER, "$1")
-    .replace(MARKER, "")
+    .replace(MARKER, (match) => {
+      const label = match.match(/[PDCIE]\d{1,2}/)?.[0];
+      const n = label && cite ? cite(label) : null;
+      return n ? `⟦${n}⟧` : "";
+    })
+    .replace(CITE_TOKEN, "$1")
     .replace(BARE_LINK, (_all, before: string, url: string) => `${before}${before && !/\s/.test(before) ? " " : ""}[${linkLabel(url)}](${url})`)
     .replace(PROVIDED, (_all, prep: string | undefined, article: string) => `${prep ?? ""}${prep ? "o" : article} ambiente`)
     .replace(BARE, "ambiente")
@@ -76,7 +89,7 @@ const HOLD = 32;
  * que já não pode mudar: tudo menos os últimos HOLD caracteres, e nunca cortando um rótulo ao meio. Como nenhum rótulo
  * passa de HOLD caracteres, um que comece antes do corte já chegou inteiro.
  */
-export function createAnswerCleaner() {
+export function createAnswerCleaner(cite?: Cite) {
   let pending = "";
   return {
     push(chunk: string): string {
@@ -94,12 +107,12 @@ export function createAnswerCleaner() {
       const code = pending.charCodeAt(cut - 1);
       if (code >= 0xd800 && code <= 0xdbff) cut -= 1;
       if (cut <= 0) return "";
-      const out = cleanAnswer(pending.slice(0, cut));
+      const out = cleanAnswer(pending.slice(0, cut), cite);
       pending = pending.slice(cut);
       return out;
     },
     flush(): string {
-      const out = cleanAnswer(pending);
+      const out = cleanAnswer(pending, cite);
       pending = "";
       return out;
     },

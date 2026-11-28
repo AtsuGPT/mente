@@ -158,7 +158,7 @@ export type FieldErrors = Record<string, string[] | undefined>;
 
 export type KallyMode = "auto" | "chat" | "ideia" | "revisar" | "aprender";
 /** kind: post/projeto/rascunho/conversa (do ambiente) ou web (externa, com url). */
-export type KallySource = { title: string; slug: string; kind?: "post" | "projeto" | "rascunho" | "conversa" | "web" | "documento" | "referencia"; url?: string };
+export type KallySource = { title: string; slug: string; kind?: "post" | "projeto" | "rascunho" | "conversa" | "web" | "documento" | "referencia"; url?: string; /** trecho usado (a folha do marcador [n]) */ excerpt?: string };
 /** Documento das bases da Kally: pessoal (só da pessoa) ou institucional (de referência, para todos). */
 export type KallyDocument = {
   id: string;
@@ -199,7 +199,7 @@ export type KallyLearningTopic = {
 };
 export type KallyFolderChoice = { kind: "existente"; categoryId: string } | { kind: "nova"; name: string } | { kind: "recusa" };
 /** Item da memória da Kally (o que a pessoa contou em conversas salvas). */
-export type KallyMemoryItem = { id: string; text: string; kind: "preferencia" | "fato" | "objetivo" | "contexto"; conversationId: string | null; uses: number; lastUsedAt: string | null; createdAt: string; updatedAt: string };
+export type KallyMemoryItem = { id: string; text: string; kind: "preferencia" | "fato" | "objetivo" | "contexto" | "correcao"; conversationId: string | null; uses: number; lastUsedAt: string | null; createdAt: string; updatedAt: string };
 export type KallyMessage = { id: string; role: "user" | "assistant"; content: string; sources: KallySource[]; createdAt: string };
 
 /* ------------------------------- Artefatos ------------------------------- */

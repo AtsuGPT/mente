@@ -39,11 +39,26 @@ export function splitIntoChunks(sections: { label: string; text: string }[], siz
   for (const section of sections) {
     const paragraphs = section.text.split(/\n{2,}/).map((part) => part.trim()).filter(Boolean);
     let current = "";
+    // Título da seção em texto com títulos (Markdown): entra no rótulo e no começo de cada trecho dela. Sem isso, um dado
+    // que só aparece no título ("Testes executados (…, porta 3002)") ficava num trecho sozinho e a busca não achava
+    // (bateria da Tarefa 4, 27/11). PDFs e planilhas mantêm o rótulo de página e de linhas.
+    let heading = "";
+    const label = () => (heading && section.label === "texto" ? `seção «${heading.slice(0, 80)}»` : section.label);
     const flush = () => {
-      if (current.trim()) chunks.push({ index: chunks.length, label: section.label, text: current.trim() });
+      const text = current.trim();
+      if (text) chunks.push({ index: chunks.length, label: label(), text: heading && !text.startsWith(heading) ? `${heading}\n${text}` : text });
       current = "";
     };
-    for (const paragraph of paragraphs) {
+    for (const raw of paragraphs) {
+      // Título no começo do parágrafo: fecha o trecho anterior e vale para os próximos.
+      const title = raw.match(/^#{1,6}\s+(.+)$/m);
+      let paragraph = raw;
+      if (title && raw.startsWith("#")) {
+        flush();
+        heading = title[1].replace(/[*_`]/g, "").trim();
+        paragraph = raw.slice(raw.indexOf("\n") + 1 || raw.length).trim();
+        if (!paragraph || paragraph === raw) continue;
+      }
       if (paragraph.length > size) {
         flush();
         const words = paragraph.split(/\s+/);

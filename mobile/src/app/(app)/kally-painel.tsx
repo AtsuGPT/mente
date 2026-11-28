@@ -15,7 +15,7 @@ import KnowledgeBaseScreen from "./base";
 
 type Section = "conversas" | "memoria" | "base" | "desempenho";
 
-const KIND_LABEL: Record<KallyMemoryItem["kind"], string> = { preferencia: "Preferência", fato: "Sobre você", objetivo: "Objetivo", contexto: "Contexto" };
+const KIND_LABEL: Record<KallyMemoryItem["kind"], string> = { preferencia: "Preferência", fato: "Sobre você", objetivo: "Objetivo", contexto: "Contexto", correcao: "Correção que você fez" };
 
 /**
  * Painel da Kally: as conversas salvas deste ambiente, a memória (o que a Kally guardou do que a pessoa contou

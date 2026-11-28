@@ -18,7 +18,8 @@ import { formatDateShort, formatHandle } from "@/lib/format";
 import { pickImage, uploadablePart } from "@/lib/upload";
 import { getItem, setItem } from "@/lib/secure-storage";
 import type { KallyConversation, KallyFolderChoice, KallyFolderPrompt, KallyMode, KallyReview, KallySource } from "@/lib/types";
-import { Markdown } from "@/components/markdown/markdown";
+import { CiteContext, Markdown } from "@/components/markdown/markdown";
+import { SourceSheet } from "@/components/kally/chat/source-sheet";
 import { EnvironmentHeader, goToEnvironments, ROLE_LABEL } from "@/components/environment-header";
 import { VoiceButton } from "@/components/voice-button";
 import { AppText, Button, Chip, IconButton, StateView, Touchable } from "@/components/ui/primitives";
@@ -745,6 +746,7 @@ function Kally() {
         }
         if (event.mode) update((m) => ({ ...m, mode: event.mode, dev: event.dev === true }));
         if (event.sources) update((m) => ({ ...m, sources: event.sources as KallySource[] }));
+        if (event.verified) update((m) => ({ ...m, verified: event.verified as Message["verified"] }));
         if (event.review) update((m) => ({ ...m, review: event.review as KallyReview }));
         if (event.status !== undefined) {
           const key = (event as { step?: string }).step;
@@ -1235,6 +1237,13 @@ const Bubble = memo(function Bubble({ item, pending, technical, onSaveAnswer, on
   const internal = item.sources?.filter((s) => s.kind !== "web" && !isDocument(s)) ?? [];
   const documents = item.sources?.filter(isDocument) ?? [];
   const external = item.sources?.filter((s) => s.kind === "web") ?? [];
+  // Marcadores de fonte [n] (Tarefa 4): só em respostas que os trazem; respostas antigas ficam como eram.
+  const [cite, setCite] = useState<number | null>(null);
+  const citeContext = useMemo(() => ({ onCite: setCite, active: cite }), [cite]);
+  const cited = !isUser && /⟦\d{1,2}⟧/.test(item.content);
+  const numberOf = (source: KallySource) => (item.sources?.indexOf(source) ?? -1) + 1;
+  const numberMark = (source: KallySource) =>
+    cited ? <AppText variant="small" color={colors.violet300} style={styles.sourceNumber}>{`\u2009${numberOf(source)}\u2009`}</AppText> : null;
   return (
     <Animated.View entering={animate ? enter.rise : undefined} style={[isUser ? styles.user : styles.assistant, item.failed && styles.failed]}>
       {isUser ? (
@@ -1278,9 +1287,11 @@ const Bubble = memo(function Bubble({ item, pending, technical, onSaveAnswer, on
         </>
       ) : (
         <Animated.View entering={animate ? enter.fade : undefined}>
-          {before ? <Markdown>{before}</Markdown> : null}
-          {draft ? <DraftCard draft={draft} pending={pending} /> : null}
-          {after ? <Markdown>{after}</Markdown> : null}
+          <CiteContext.Provider value={citeContext}>
+            {before ? <Markdown>{before}</Markdown> : null}
+            {draft ? <DraftCard draft={draft} pending={pending} /> : null}
+            {after ? <Markdown>{after}</Markdown> : null}
+          </CiteContext.Provider>
           {item.steps?.length && pending && item.steps.some((st) => st.key.startsWith("parte") || st.key === "plano") ? (
             <View style={{ marginTop: space.sm }}><StepList steps={item.steps} startedAt={item.startedAt} finishedAt={item.finishedAt} live /></View>
           ) : item.steps?.length && !isUser ? (
@@ -1347,6 +1358,7 @@ const Bubble = memo(function Bubble({ item, pending, technical, onSaveAnswer, on
           {internal.map((source) => (
             <Touchable key={`${source.kind}-${source.slug}`} disabled={source.kind === "conversa" || source.kind === "rascunho"} onPress={() => router.push({ pathname: "/post/[slug]", params: { slug: source.slug } })}>
               <AppText variant="small" color={source.kind === "conversa" || source.kind === "rascunho" ? colors.muted : colors.violet300}>
+                {numberMark(source)}
                 {source.title}
                 {source.kind === "projeto" ? " · projeto" : source.kind === "rascunho" ? " · rascunho" : source.kind === "conversa" ? " · conversa anterior" : ""}
               </AppText>
@@ -1358,7 +1370,8 @@ const Bubble = memo(function Bubble({ item, pending, technical, onSaveAnswer, on
         <View style={styles.sources}>
           <AppText variant="label" color={colors.faint}>Das suas bases</AppText>
           {documents.map((source) => (
-            <AppText key={`${source.kind}-${source.slug}`} variant="small" color={colors.muted}>
+            <AppText key={`${source.kind}-${source.slug}`} variant="small" color={colors.muted} onPress={cited ? () => setCite(numberOf(source)) : undefined}>
+              {numberMark(source)}
               {source.title}
               {source.kind === "referencia" ? " · referência" : " · seu documento"}
             </AppText>
@@ -1370,12 +1383,21 @@ const Bubble = memo(function Bubble({ item, pending, technical, onSaveAnswer, on
           <AppText variant="label" color={colors.faint}>Fontes externas</AppText>
           {external.map((source) => (
             <Touchable key={source.slug} onPress={() => source.url && void Linking.openURL(source.url)} style={styles.link}>
-              <Icon name="globe" size={12} color={colors.violet300} />
+              {cited ? numberMark(source) : <Icon name="globe" size={12} color={colors.violet300} />}
               <AppText variant="small" color={colors.violet300} style={{ flex: 1 }}>{source.title}</AppText>
             </Touchable>
           ))}
         </View>
       ) : null}
+      {item.verified && !pending ? (
+        <View style={styles.verifiedRow}>
+          <Icon name="check" size={12} color={colors.success} />
+          <AppText variant="small" color={colors.success}>
+            {item.verified.applied ? `Conferi a resposta${item.verified.sources ? " com as fontes" : ""} e corrigi ${item.verified.applied === 1 ? "um trecho" : `${item.verified.applied} trechos`}` : `Conferi a resposta${item.verified.sources ? " com as fontes" : ""}`}
+          </AppText>
+        </View>
+      ) : null}
+      {cited ? <SourceSheet n={cite} source={cite ? item.sources?.[cite - 1] ?? null : null} content={item.content} onClose={() => setCite(null)} /> : null}
     </Animated.View>
   );
 });

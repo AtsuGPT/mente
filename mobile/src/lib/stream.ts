@@ -8,7 +8,7 @@ import type { KallyFolderPrompt } from "./types";
  * que respondem em Server-Sent Events: "data: {...}\n\n". Não altera a IA: só consome.
  */
 
-export type StreamEvent = { text?: string; error?: string; done?: boolean; status?: string; conversationId?: string | null; mode?: string; temporary?: boolean; searched?: boolean; review?: unknown; dev?: boolean; model?: string; stats?: unknown; sources?: { title: string; slug: string; href?: string; kind?: string; url?: string }[]; remembered?: string[]; offerSave?: boolean; folderPrompt?: KallyFolderPrompt; file?: { id: string; name: string; format: "pdf" | "md" | "html"; bytes: number; pages: number | null } };
+export type StreamEvent = { text?: string; error?: string; done?: boolean; status?: string; conversationId?: string | null; mode?: string; temporary?: boolean; searched?: boolean; review?: unknown; dev?: boolean; model?: string; stats?: unknown; sources?: { title: string; slug: string; href?: string; kind?: string; url?: string; excerpt?: string }[]; verified?: { applied: number; sources: boolean }; remembered?: string[]; offerSave?: boolean; folderPrompt?: KallyFolderPrompt; file?: { id: string; name: string; format: "pdf" | "md" | "html"; bytes: number; pages: number | null } };
 
 export async function streamEvents(path: string, body: unknown, onEvent: (event: StreamEvent) => void, signal?: AbortSignal) {
   let response;
