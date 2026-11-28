@@ -32,7 +32,7 @@ for (const [name, cases] of [["conjunto de ajuste", INTENT_CASES], ["conjunto se
     let interpretation = null;
     if (needsInterpreter(fast)) {
       calls++;
-      const r = await interpret(pipeline.interpreter, { message: c.msg, history });
+      const r = await interpret({ message: c.msg, history });
       ms += r.ms;
       interpretation = r.result;
     }

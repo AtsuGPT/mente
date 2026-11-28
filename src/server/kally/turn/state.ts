@@ -1,4 +1,4 @@
-import type { GenerationStats, LeaseInfo } from "@/server/ai";
+import type { GenerationStats } from "@/server/ai";
 import type { RouteDecision } from "@/server/kally/router";
 import type { LpfDecision } from "@/server/kally/lpf";
 
@@ -28,11 +28,10 @@ export type TurnState = {
   /** o modelo que gerou de fato */
   modelName: string | null;
   stats: GenerationStats | null;
-  lease: LeaseInfo | null;
   /** quando o 1º texto chegou à pessoa (ms desde 1970; 0 = ainda não) */
   firstText: number;
 };
 
 export function newTurn(): TurnState {
-  return { route: { target: "local", reason: "fora do pipeline" }, remoteFallback: null, lpf: null, lpfApplied: false, intended: null, answer: "", continuations: 0, deepReport: null, postReview: null, modelName: null, stats: null, lease: null, firstText: 0 };
+  return { route: { target: "local", reason: "fora do pipeline" }, remoteFallback: null, lpf: null, lpfApplied: false, intended: null, answer: "", continuations: 0, deepReport: null, postReview: null, modelName: null, stats: null, firstText: 0 };
 }

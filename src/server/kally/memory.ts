@@ -126,7 +126,7 @@ const SYSTEM = [
  * Decide e guarda o que a mensagem traz de duradouro sobre a pessoa. Devolve os itens novos ou atualizados
  * (para a Kally avisar "guardei na memória"). Nunca lança: falha = nada guardado.
  */
-export async function rememberFrom(input: { environmentId: string; userId: string; message: string; conversationId: string | null; localModel?: string; timeoutMs?: number }): Promise<string[]> {
+export async function rememberFrom(input: { environmentId: string; userId: string; message: string; conversationId: string | null; timeoutMs?: number }): Promise<string[]> {
   if (!memoryEnabled() || !input.conversationId || !mightRemember(input.message)) return [];
   try {
     const remote = remoteConfig().enabled && (await remoteHealth()).state === "disponivel";
@@ -134,7 +134,7 @@ export async function rememberFrom(input: { environmentId: string; userId: strin
       [{ role: "system", content: SYSTEM }, { role: "user", content: `Mensagem da pessoa:\n"""${input.message.slice(0, 3_000)}"""` }],
       remote
         ? { target: "remote", json: true, temperature: 0, maxTokens: 220, timeoutMs: input.timeoutMs ?? 10_000, think: false }
-        : { json: true, temperature: 0, maxTokens: 220, timeoutMs: input.timeoutMs ?? 20_000, ...(input.localModel ? { model: input.localModel } : {}) },
+        : { json: true, temperature: 0, maxTokens: 220, timeoutMs: input.timeoutMs ?? 20_000, think: false },
     );
     const parsed = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1)) as { memorias?: { texto?: unknown; tipo?: unknown }[] };
     const items = (parsed.memorias ?? [])
@@ -169,7 +169,7 @@ const CORRECTION_SYSTEM = [
  * Aprende com a correção: guarda na memória da pessoa (tipo "correcao", só dela, só em conversa salva) e devolve o texto
  * guardado para a tela avisar. Nunca lança.
  */
-export async function learnCorrection(input: { environmentId: string; userId: string; message: string; lastAnswer: string | null; conversationId: string | null; localModel?: string; timeoutMs?: number }): Promise<string[]> {
+export async function learnCorrection(input: { environmentId: string; userId: string; message: string; lastAnswer: string | null; conversationId: string | null; timeoutMs?: number }): Promise<string[]> {
   if (!memoryEnabled() || !input.conversationId || !input.lastAnswer || !mightBeCorrection(input.message)) return [];
   try {
     const remote = remoteConfig().enabled && (await remoteHealth()).state === "disponivel";
@@ -180,7 +180,7 @@ export async function learnCorrection(input: { environmentId: string; userId: st
       ],
       remote
         ? { target: "remote", json: true, temperature: 0, maxTokens: 200, timeoutMs: input.timeoutMs ?? 12_000, think: false }
-        : { json: true, temperature: 0, maxTokens: 200, timeoutMs: input.timeoutMs ?? 20_000, ...(input.localModel ? { model: input.localModel } : {}) },
+        : { json: true, temperature: 0, maxTokens: 200, timeoutMs: input.timeoutMs ?? 20_000, think: false },
     );
     const parsed = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1)) as { correcao?: unknown };
     const text = typeof parsed.correcao === "string" ? parsed.correcao.trim().replace(/\s+/g, " ").slice(0, MAX_TEXT) : "";

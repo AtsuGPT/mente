@@ -3,10 +3,9 @@
  * caso e modelo, se deu conta, em quantas tentativas, latência, tokens e custo. O número que o roteador usa é o
  * custo por acerto = custo de todas as tentativas ÷ casos resolvidos (preço × tentativas).
  *
- *   npx tsx --tsconfig tests/tsconfig.json --import ./tests/setup-env.ts tests/bench-lpf.ts --models ollama:qwen3-8b-iq4xs
+ *   npx tsx --env-file=.env --tsconfig tests/tsconfig.json tests/bench-lpf.ts --models light,remote,coding --allow-paid
  *
  * Modelos (--models, separados por vírgula):
- *   ollama:<nome>   o Ollama do PC (--ollama-url, padrão http://127.0.0.1:11434); custo 0 (energia não entra)
  *   light           a Kally 1.5 pela API (lightConfig: KALLY_LIGHT_MODEL)              pago
  *   remote          a Kally 32 (remoteConfig: KALLY_REMOTE_MODEL)                      pago se KALLY_REMOTE_HOSTED=1
  *   coding          o Kally Coding (codingConfig: KALLY_CODING_MODEL)                  pago
@@ -25,7 +24,6 @@ import { mkdirSync, writeFileSync, appendFileSync } from "node:fs";
 import path from "node:path";
 import { codingConfig, lightConfig, remoteConfig, remoteHeaders } from "@/server/ai/remote";
 import { codingLimitUsd, costOf, overBudget, recordSpend } from "@/server/ai/spend";
-import { runtimeOptions } from "@/server/ai/model-manager";
 import { lintStyle } from "@/server/kally/style-lint";
 import { LPF_CASES, LPF_CLASSES, promptOf, stripThink, type LpfCase, type TaskClass } from "./lpf/cases";
 
@@ -38,7 +36,7 @@ const opt = (name: string) => {
 const flag = (name: string) => args.includes(`--${name}`);
 const list = (name: string) => opt(name)?.split(",").map((s) => s.trim()).filter(Boolean);
 
-const modelSpecs = list("models") ?? ["ollama:" + (process.env.KALLY_EXECUTOR_MODEL || "qwen3-8b-iq4xs")];
+const modelSpecs = list("models") ?? ["light"];
 const attemptsMax = Math.max(1, Number(opt("attempts") ?? 3));
 const maxUsd = Number(opt("max-usd") ?? 0.05);
 const allowPaid = flag("allow-paid");
@@ -54,42 +52,6 @@ const SYSTEM =
 // ——— modelos
 type Call = { text: string; promptTokens: number; outputTokens: number; usd: number; ms: number; firstMs: number | null };
 type Model = { spec: string; id: string; paid: boolean; limitUsd?: number; call: (c: LpfCase) => Promise<Call> };
-
-function ollamaModel(name: string): Model {
-  // O .env de dev aponta OLLAMA_BASE_URL para uma porta morta de propósito (o site de dev não usa o Ollama): a bancada
-  // fala direto com o do PC, a não ser que --ollama-url diga outro.
-  const base = (opt("ollama-url") || "http://127.0.0.1:11434").replace(/\/+$/, "");
-  return {
-    spec: `ollama:${name}`,
-    id: name,
-    paid: false,
-    async call(c) {
-      const t0 = Date.now();
-      const r = await fetch(`${base}/api/chat`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: AbortSignal.timeout(300_000),
-        body: JSON.stringify({
-          model: name,
-          stream: false,
-          // Como na produção: os Qwen3 híbridos sem raciocínio escondido (a 1ª palavra vai de ~0,5 s para 30–50 s com ele).
-          ...(/qwen3/i.test(name) ? { think: false } : {}),
-          options: { num_ctx: 8192, ...runtimeOptions(name) },
-          messages: [
-            { role: "system", content: SYSTEM },
-            { role: "user", content: promptOf(c) },
-          ],
-        }),
-      });
-      if (!r.ok) throw new Error(`Ollama HTTP ${r.status}: ${(await r.text()).slice(0, 120)}`);
-      const d = (await r.json()) as { message?: { content?: string }; prompt_eval_count?: number; eval_count?: number; load_duration?: number; prompt_eval_duration?: number };
-      const ms = Date.now() - t0;
-      // Sem stream, o 1º texto ≈ carga + leitura do prompt.
-      const firstMs = d.load_duration != null && d.prompt_eval_duration != null ? Math.round((d.load_duration + d.prompt_eval_duration) / 1e6) : null;
-      return { text: d.message?.content ?? "", promptTokens: d.prompt_eval_count ?? 0, outputTokens: d.eval_count ?? 0, usd: 0, ms, firstMs };
-    },
-  };
-}
 
 type ApiCfg = { baseUrl: string; apiKey: string; model: string; reasoning: "qwen" | "effort" | "toggle"; effortLow: string; noThink: boolean };
 
@@ -136,7 +98,6 @@ function apiModel(spec: string, cfg: ApiCfg, paid: boolean, limitUsd?: number): 
 }
 
 function resolveModel(spec: string): Model | string {
-  if (spec.startsWith("ollama:")) return ollamaModel(spec.slice("ollama:".length));
   const main = remoteConfig();
   if (spec === "light") {
     const cfg = lightConfig();

@@ -14,7 +14,7 @@ import { codingLimitUsd, dailyLimitUsd, overBudget } from "./spend";
  *   KALLY_REMOTE_MAX_CONCURRENCY  respostas remotas ao mesmo tempo (padrão 2); acima disso, local.
  *   KALLY_REMOTE_NO_THINK         "1": desliga o raciocínio de modelos Qwen3 híbridos (enable_thinking: false).
  *
- * O modelo local continua sendo o do pipeline (KALLY_EXECUTOR_MODEL); não há outra variável para ele.
+ * Não há mais modelo de resposta no PC (28/11/2026): o dia a dia é a Kally 1.5 (lightConfig, abaixo), com a 32 de reserva.
  */
 
 export type RemoteState = "desligado" | "disponivel" | "inicializando" | "indisponivel" | "erro";

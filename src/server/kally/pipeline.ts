@@ -1,33 +1,18 @@
 import "server-only";
 import { completeChat } from "@/server/ai";
-import { ollamaJson } from "@/server/ai/ollama";
 import { remoteConfig, remoteHealth } from "@/server/ai/remote";
-import type { LeaseInfo } from "@/server/ai/model-manager";
 import type { CompetenceId } from "./competences/types";
 import { competenceOfKind, INTENT_KINDS, type IntentKind } from "./intent-kinds";
 import { cleanTerms, TERMS_RULE } from "./post-sources";
 
 /**
- * Pipeline da Kally em duas etapas, com UM modelo carregado por vez (server/ai/model-manager.ts):
+ * Pipeline da Kally: um interpretador, pela API, só quando as regras não bastam (understand.ts decide: mensagens
+ * ambíguas ou que dependem do contexto da conversa). Ele identifica a competência, a intenção, os pontos da pessoa e uma
+ * estrutura de resposta; quem escreve é o modelo que o roteador escolher. Desde 28/11/2026 não há modelo no PC
+ * ("remover a Kally local por completo"): sem a API no ar, o pedido segue sem interpretação.
  *
- *   interpretador → só quando as regras não bastam: identifica a competência, a intenção, os
- *                   pontos da pessoa e uma estrutura de resposta;
- *   executor      → escreve a resposta, guiado pela interpretação.
- *
- * Os dois são o qwen3 4B por padrão. Na avaliação (eval/kally/RELATORIO.md), interpretar com o
- * llama3.2 3B empatou em qualidade (3,00 × 2,89 em 9 casos longos), mas cada pedido pagava ~11 s
- * de troca de modelo e o primeiro texto saía ~10 s mais tarde. Com o mesmo modelo, nada é
- * descarregado. O llama3.2 continua possível em KALLY_INTERPRETER_MODEL.
- *
- * Quando o interpretador entra decide o roteador rápido (understand.ts): só nas mensagens em que ele
- * não tem certeza (ambíguas ou que dependem do contexto da conversa). Até 17/11/2026 o critério era
- * o tamanho (280+ caracteres) e as mensagens curtas que retomam a conversa nunca eram interpretadas.
- *
- *   KALLY_PIPELINE           = "admin" (só o administrador da plataforma) | "on" (todos) | desligado
- *   KALLY_EXECUTOR_MODEL     = padrão qwen3:4b-instruct-2507-q4_K_M
- *   KALLY_INTERPRETER_MODEL  = padrão: o mesmo do executor
+ *   KALLY_PIPELINE = "admin" (só o administrador da plataforma) | "on" (todos) | desligado
  */
-
 export type Competence = "estudo" | "post" | "analise" | "orientacao" | "conversa";
 export type Interpretation = {
   competencia: Competence;
@@ -54,58 +39,13 @@ const EFFORTS = ["rapido", "normal", "profundo"] as const;
 const COMPETENCES: Competence[] = ["estudo", "post", "analise", "orientacao", "conversa"];
 const DEPTHS: Interpretation["profundidade"][] = ["breve", "media", "aprofundada"];
 
-export type Pipeline = { executor: string; interpreter: string | null };
-
-const EXECUTOR = () => process.env.KALLY_EXECUTOR_MODEL || "qwen3:4b-instruct-2507-q4_K_M";
-const INTERPRETER = () => process.env.KALLY_INTERPRETER_MODEL || EXECUTOR();
-// As configurações da avaliação com o Llama usam sempre o llama3.2, seja qual for o padrão.
-const LLAMA = "llama3.2:latest";
+export type Pipeline = { interpreter: true };
 
 export function pipelineFor(platformAdmin: boolean): Pipeline | null {
   const setting = process.env.KALLY_PIPELINE;
   if (setting !== "on" && !(setting === "admin" && platformAdmin)) return null;
-  return { executor: EXECUTOR(), interpreter: INTERPRETER() };
+  return { interpreter: true };
 }
-
-/**
- * Configurações comparadas na avaliação (Etapa 6). Só valem com KALLY_EVAL=1 (servidor de
- * testes) e para o administrador: "producao" é a Kally de antes (llama3.2, prompts antigos,
- * sem competências nem bases); as outras usam competências e bases, mudando os modelos.
- */
-export const EVAL_CONFIGS = ["producao", "llama", "qwen", "llama-qwen", "qwen-qwen"] as const;
-export function evalPipeline(config: (typeof EVAL_CONFIGS)[number]): Pipeline | null {
-  switch (config) {
-    case "producao":
-      return null;
-    case "llama":
-      return { executor: LLAMA, interpreter: null };
-    case "qwen":
-      return { executor: EXECUTOR(), interpreter: null };
-    case "llama-qwen":
-      return { executor: EXECUTOR(), interpreter: LLAMA };
-    case "qwen-qwen":
-      return { executor: EXECUTOR(), interpreter: EXECUTOR() };
-  }
-}
-
-
-const SCHEMA = {
-  type: "object",
-  properties: {
-    competencia: { type: "string", enum: COMPETENCES },
-    intencao: { type: "string" },
-    pontos: { type: "array", items: { type: "string" } },
-    estrutura: { type: "array", items: { type: "string" } },
-    lacunas: { type: "array", items: { type: "string" } },
-    profundidade: { type: "string", enum: DEPTHS },
-    tipo: { type: "string", enum: INTENT_KINDS },
-    referencia: { type: "string" },
-    tema: { type: "string" },
-    esforco: { type: "string", enum: EFFORTS },
-  },
-  required: ["competencia", "intencao", "pontos", "estrutura", "lacunas", "profundidade", "tipo", "referencia", "tema", "esforco"],
-};
-
 const SYSTEM = [
   "Você é o interpretador de pedidos da Kally, assistente de escrita e estudo da Mente. Outro modelo vai responder; sua tarefa é só entender e estruturar o pedido.",
   "Não responda ao pedido, não opine e não acrescente conteúdo seu.",
@@ -121,7 +61,7 @@ const SYSTEM = [
   "Escreva os campos em português. Responda só com o JSON.",
 ].join("\n");
 
-/** O intérprete no modelo remoto (JSON). null se ele não estiver disponível ou falhar: aí o local interpreta. */
+/** O interpretador na Kally 32 (JSON). null se ela não estiver disponível ou falhar: o pedido segue sem interpretação. */
 async function interpretRemote(messages: { role: "system" | "user"; content: string }[]): Promise<Record<string, unknown> | null> {
   if (!remoteConfig().enabled || (await remoteHealth()).state !== "disponivel") return null;
   try {
@@ -129,7 +69,7 @@ async function interpretRemote(messages: { role: "system" | "user"; content: str
     const parsed = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)) as Record<string, unknown>;
     return parsed && typeof parsed === "object" ? parsed : null;
   } catch (cause) {
-    console.warn("Kally interpretador remoto → local:", cause instanceof Error ? cause.message : cause);
+    console.warn("Kally interpretador:", cause instanceof Error ? cause.message : cause);
     return null;
   }
 }
@@ -139,11 +79,9 @@ const list = (value: unknown, items: number) => (Array.isArray(value) ? value.ma
 
 /** Chama o interpretador. Devolve null se ele falhar ou fugir do formato (o pedido segue sem ele). */
 export async function interpret(
-  model: string,
   input: { message: string; lastAssistant?: string; history?: { role: string; content: string }[]; attachment?: { name: string; text: string } | null },
-): Promise<{ result: Interpretation | null; ms: number; lease: LeaseInfo | null }> {
+): Promise<{ result: Interpretation | null; ms: number }> {
   const started = Date.now();
-  let lease: LeaseInfo | null = null;
   // Histórico recente (as mensagens curtas que retomam a conversa só se entendem com ele): as 3 últimas trocas, cada
   // mensagem cortada; a da Kally guarda o começo e o fim, onde costumam estar a explicação e a pergunta final.
   const recent = (input.history ?? []).slice(-6).map((t) => {
@@ -161,15 +99,8 @@ export async function interpret(
     input.attachment ? `Anexo "${input.attachment.name}" (início):\n"""${input.attachment.text.slice(0, 1_200)}"""` : "",
   ].filter(Boolean).join("\n\n");
   try {
-    // Com o modelo remoto no ar, ele interpreta (mais rápido e mais preciso que o local); senão, o local.
-    // No remoto: itens curtos (o JSON longo levava ~9 s) e, para post, os termos de pesquisa das fontes na mesma chamada.
-    const raw =
-      (await interpretRemote([{ role: "system", content: `${SYSTEM}\nSeja conciso: cada item de pontos, estrutura e lacunas com no máximo 15 palavras. JSON compacto, numa linha só.\n${TERMS_RULE}\nChaves do JSON: competencia, intencao, pontos, estrutura, lacunas, profundidade, tipo, referencia, tema, esforco, termos, termos_en.` }, { role: "user", content }])) ??
-      (await ollamaJson<Record<string, unknown>>(
-        [{ role: "system", content: SYSTEM }, { role: "user", content }],
-        SCHEMA,
-        { model, temperature: 0.1, numPredict: 800, timeoutMs: 90_000, onLease: (info) => (lease = info) },
-      ));
+    // Itens curtos (o JSON longo levava ~9 s) e, para post, os termos de pesquisa das fontes na mesma chamada.
+    const raw = await interpretRemote([{ role: "system", content: `${SYSTEM}\nSeja conciso: cada item de pontos, estrutura e lacunas com no máximo 15 palavras. JSON compacto, numa linha só.\n${TERMS_RULE}\nChaves do JSON: competencia, intencao, pontos, estrutura, lacunas, profundidade, tipo, referencia, tema, esforco, termos, termos_en.` }, { role: "user", content }]);
     const competencia = COMPETENCES.includes(raw?.competencia as Competence) ? (raw!.competencia as Competence) : null;
     const result: Interpretation | null = raw && competencia
       ? {
@@ -186,10 +117,10 @@ export async function interpret(
           ...(Array.isArray(raw.termos) ? { termos: cleanTerms(raw.termos), termosEn: Array.isArray(raw.termos_en) ? cleanTerms(raw.termos_en) : [] } : {}),
         }
       : null;
-    return { result, ms: Date.now() - started, lease };
+    return { result, ms: Date.now() - started };
   } catch (cause) {
     console.warn("Kally interpretador:", cause instanceof Error ? cause.message : cause);
-    return { result: null, ms: Date.now() - started, lease };
+    return { result: null, ms: Date.now() - started };
   }
 }
 

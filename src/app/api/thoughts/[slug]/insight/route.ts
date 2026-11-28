@@ -132,7 +132,7 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
         send({ done: true });
         controller.close();
       } catch (error) {
-        console.error("Ollama thought stream failed:", error instanceof Error ? error.message : "Unknown error");
+        console.error("Kally thought stream failed:", error instanceof Error ? error.message : "Unknown error");
         send({ error: "A leitura foi interrompida. Tente novamente." });
         controller.close();
       }
