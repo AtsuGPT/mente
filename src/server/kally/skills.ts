@@ -44,13 +44,23 @@ export function parseSkill(text: string, expectedName: string, source: string): 
   const head: Record<string, string> = {};
   const meta: Record<string, string> = {};
   let inMeta = false;
+  // Valor em várias linhas (YAML "description: >" ou "|"), comum nas skills de outros criadores.
+  let folding: string | null = null;
   for (const line of lines.slice(1, end)) {
+    if (folding && /^\s+\S/.test(line) && !(inMeta && /^\s+[\w-]+:\s/.test(line))) {
+      head[folding] = `${head[folding] ? `${head[folding]} ` : ""}${line.trim()}`;
+      continue;
+    }
+    folding = null;
     const m = line.match(/^(\s*)([\w-]+):\s*(.*)$/);
     if (!m) continue;
     const value = m[3].trim().replace(/^["']|["']$/g, "");
     if (!m[1]) {
       inMeta = m[2] === "metadata" && !value;
-      if (!inMeta) head[m[2]] = value;
+      if (/^[>|][+-]?$/.test(value)) {
+        folding = m[2];
+        head[m[2]] = "";
+      } else if (!inMeta) head[m[2]] = value;
     } else if (inMeta) meta[m[2]] = value;
   }
   if (head.name !== expectedName || !NAME.test(expectedName) || !head.description) return null;

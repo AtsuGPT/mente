@@ -59,6 +59,9 @@ test("skills: o leitor segue o padrão aberto (name, description, metadata) e os
   assert.equal(parseSkill(ok.replace("description: Faz X quando pedem X.\n", ""), "teste", "local"), null);
   assert.equal(parseSkill(ok.replace("Faça X.", "x".repeat(13_000)), "teste", "local"), null);
   assert.equal(parseSkill("sem cabeçalho", "teste", "local"), null);
+  // Descrição em várias linhas (YAML ">"), comum nas skills de outros criadores.
+  const folded = ["---", "name: teste", "description: >", "  Faz X quando", "  pedem X.", "---", "", "Corpo."].join("\n");
+  assert.equal(parseSkill(folded, "teste", "local")?.description, "Faz X quando pedem X.");
 });
 
 test("skills: a bateria da skill provas é um JSON válido com casos verificáveis", () => {
