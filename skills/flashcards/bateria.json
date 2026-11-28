@@ -1,0 +1,35 @@
+{
+  "descricao": "Formato do bloco ```flashcards (F:/V:), quantidade pedida e cartões curtos.",
+  "casos": [
+    {
+      "id": "anatomia-8",
+      "mensagem": "faz 8 flashcards de anatomia do coração",
+      "deve": [
+        "```flashcards",
+        "^tema:"
+      ],
+      "nao_deve": [
+        "^\\?\\s",
+        "```quiz"
+      ]
+    },
+    {
+      "id": "historia",
+      "mensagem": "cria flashcards pra eu revisar a Revolução Industrial",
+      "deve": [
+        "```flashcards",
+        "^F:",
+        "^V:"
+      ]
+    },
+    {
+      "id": "do-material",
+      "mensagem": "transforma esse resumo em flashcards: A mitose gera duas células iguais. A meiose gera quatro células haploides. O crossing-over ocorre na prófase I.",
+      "deve": [
+        "```flashcards",
+        "quatro|4",
+        "pr[oó]fase I"
+      ]
+    }
+  ]
+}

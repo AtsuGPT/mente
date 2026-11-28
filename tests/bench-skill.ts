@@ -12,6 +12,7 @@ import path from "node:path";
 import { completeChat } from "@/server/ai";
 import { costOf } from "@/server/ai/spend";
 import { baseRules, HELP_RULE, QUIZ_RULE_BUILTIN, quizRule } from "@/server/kally/help";
+import { skillBlock } from "@/server/kally/skills";
 import { checkQuizzes } from "@/server/kally/quiz-check";
 
 Object.assign(process.env, { KALLY_REMOTE_ENABLED: "1", KALLY_REMOTE_MODEL: process.env.KALLY_REMOTE_MODEL || "openai/gpt-oss-120b", KALLY_REMOTE_HOSTED: "1", KALLY_REMOTE_REASONING: "effort" });
@@ -31,7 +32,9 @@ const RULE: Record<string, Record<string, () => string>> = {
   provas: { codigo: () => QUIZ_RULE_BUILTIN, skill: () => quizRule() },
   "kally-base": { sem: () => "", skill: () => baseRules() },
 };
-const variants = (opt("variantes") ?? Object.keys(RULE[name] ?? { codigo: 0, skill: 0 }).join(",")).split(",");
+// Qualquer outra skill: sem ela × com ela (entra logo antes da pergunta, como na rota).
+RULE[name] ??= { sem: () => "", skill: () => skillBlock(name) };
+const variants = (opt("variantes") ?? Object.keys(RULE[name]).join(",")).split(",");
 
 /** Verificações de cada caso: as nomeadas em verificar e as que vêm de deve, nao_deve e formato. */
 const checksOf = (c: Case) => [...(c.verificar ?? []), ...(c.deve ? ["deve"] : []), ...(c.nao_deve ? ["nao_deve"] : []), ...(c.formato ? ["formato"] : [])];
@@ -81,7 +84,6 @@ const CHECKS: Record<string, (text: string, c: Case) => boolean> = {
 };
 
 async function main() {
-  if (!RULE[name]) throw new Error(`a skill ${name} ainda não tem par no código para comparar`);
   let spent = 0;
   const tally: Record<string, Record<string, [number, number]>> = {};
   const answers: string[] = [`# Bateria da skill ${name}\n`];
@@ -93,9 +95,11 @@ async function main() {
         break;
       }
       // As regras gerais entram logo antes da pergunta, como na rota da Kally (withMemory); as outras skills, no sistema.
-      const late = name === "kally-base";
+      // A sabatina tem prompt próprio na rota (só identidade + a skill, sem as regras de ajuda): a bancada faz igual.
+      const grillMode = name === "grill-me" && variant !== "sem";
+      const late = name !== "provas" && !grillMode;
       const rule = RULE[name][variant]();
-      const system = ["Você é a Kally, assistente de estudos do Minha Mente. Responda em português do Brasil.", HELP_RULE, late ? "" : rule].filter(Boolean).join("\n");
+      const system = ["Você é a Kally, assistente de estudos do Minha Mente. Responda em português do Brasil.", grillMode ? "" : HELP_RULE, late ? "" : rule].filter(Boolean).join("\n");
       let usd = 0;
       const text = await completeChat(
         [

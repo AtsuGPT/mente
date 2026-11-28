@@ -119,6 +119,14 @@ function Kally() {
   // Conversa de outra pessoa aberta pelo dev da plataforma: só leitura (o servidor não deixa continuar).
   const [readingOwner, setReadingOwner] = useState<NonNullable<KallyConversation["owner"]> | null>(null);
   const [dev, setDevState] = useState<DevConfig>(DEV_OFF);
+  // Modo sabatina (skill grill-me, Tarefa 3): ligado com /grill <assunto> ou pelo menu; sai com /parar ou pela faixa.
+  // Fica salvo por conversa neste aparelho; numa conversa nova, começa desligado.
+  const [grill, setGrillState] = useState<{ tema: string } | null>(null);
+  const grillKey = (id: string) => `minha-mente.kally-grill.${id}`;
+  const setGrill = (next: { tema: string } | null, id = conversationId) => {
+    setGrillState(next);
+    if (id) void setItem(grillKey(id), next ? JSON.stringify(next) : "").catch(() => undefined);
+  };
   // Modo Desenvolvedor: só para o administrador da plataforma (o servidor também confere).
   const signedUser = useAuth().user;
   const isAdmin = signedUser?.legacyKind === "ADMIN";
@@ -277,7 +285,7 @@ function Kally() {
   };
   const notice = (content: string) => setMessages((current) => [...current, { id: newId(), role: "assistant", content, local: true }]);
 
-  /** /dev, /dev on, /dev off (ou "padrão"), /dev 120b | 20b | qwen. Tratado aqui; nada vai ao modelo. */
+  /** /dev, /dev on, /dev off (ou "padrão"), /dev 120b | 20b. Tratado aqui; nada vai ao modelo. */
   function devCommand(content: string) {
     if (!isAdmin) return notice("O modo desenvolvedor está disponível só para o administrador.");
     const arg = content.replace(/^\/dev\s*/i, "").trim();
@@ -293,9 +301,9 @@ function Kally() {
     if (!arg || /^(on|ligar)$/i.test(arg)) {
       const next = { ...dev, active: arg ? true : !dev.active };
       setDev(next);
-      return notice(next.active ? `Modo desenvolvedor **ligado**: todas as respostas com **${DEV_ENGINE_LABEL[next.engine]}**. Troque com \`/dev 120b\`, \`/dev 20b\` ou \`/dev qwen\`.` : "Modo desenvolvedor **desligado**. A Kally volta a escolher o modelo.");
+      return notice(next.active ? `Modo desenvolvedor **ligado**: todas as respostas com **${DEV_ENGINE_LABEL[next.engine]}**. Troque com \`/dev 120b\` ou \`/dev 20b\`.` : "Modo desenvolvedor **desligado**. A Kally volta a escolher o modelo.");
     }
-    notice("Use `/dev 120b`, `/dev 20b`, `/dev qwen` ou `/dev off`.");
+    notice("Use `/dev 120b`, `/dev 20b` ou `/dev off`.");
   }
   const started = messages.length > 0;
 
@@ -317,6 +325,7 @@ function Kally() {
     if (loading) return;
     void setItem(lastKey, "").catch(() => undefined);
     setConversationId(null);
+    setGrillState(null);
     setReadingOwner(null);
     setFolderStart(null);
     setMessages([]);
@@ -355,6 +364,7 @@ function Kally() {
     try {
       const full = await api.kallyConversation(conversation.id);
       setConversationId(full.id);
+      void getItem(grillKey(full.id)).then((saved) => setGrillState(saved ? (JSON.parse(saved) as { tema: string }) : null)).catch(() => setGrillState(null));
       setReadingOwner(full.owner ?? null);
       setSave(true);
       const list: Message[] = full.messages.map((m) => ({ id: m.id, role: m.role, content: m.content, sources: m.sources }));
@@ -600,6 +610,22 @@ function Kally() {
       setDraft("");
       return devCommand(content);
     }
+    // /grill <assunto>: liga a sabatina e pede a primeira pergunta. /parar: a Kally fecha com o placar e o modo desliga.
+    let grillNow = grill;
+    let outgoing = raw;
+    if (/^\/grill(?:\s|$)/i.test(content)) {
+      const tema = content.replace(/^\/grill\s*/i, "").trim();
+      if (!tema) {
+        setDraft("/grill ");
+        return notice("Diga o assunto da sabatina: `/grill fotossíntese`. Enquanto ela estiver ligada, a Kally só pergunta e confere; para sair, `/parar`.");
+      }
+      grillNow = { tema };
+      setGrill(grillNow);
+      outgoing = `Me sabatina sobre ${tema}. Comece pela primeira pergunta.`;
+    } else if (grill && /^\/parar\b/i.test(content)) {
+      outgoing = "/parar — encerre a sabatina com o placar e o que eu mais errei.";
+      setGrill(null);
+    }
     const reviewing = mode === "revisar" && (reviewTarget || content.length > 400);
     if (!content && !(mode === "revisar" && reviewTarget)) return;
     if (attachment?.status === "processing") {
@@ -608,7 +634,7 @@ function Kally() {
       return;
     }
     const ready = attachment?.status === "ready" ? attachment : null;
-    const message = content || `Revise "${reviewTarget?.title}"`;
+    const message = outgoing.trim() || `Revise "${reviewTarget?.title}"`;
 
     const user: Message = { id: options.userId ?? newId(), role: "user", content: message, attachmentName: ready?.name, imageUri: ready?.localUri, reviewSource: reviewing && !reviewTarget ? content : undefined };
     const assistant: Message = { id: newId(), role: "assistant", content: "", reviewSource: user.reviewSource, startedAt: Date.now() };
@@ -662,6 +688,8 @@ function Kally() {
       attachment: ready?.result ? { name: ready.result.name, kind: ready.result.kind, text: ready.result.text } : undefined,
       review: reviewing ? { kind: reviewKind, ...(reviewTarget ? { postId: reviewTarget.id } : { text: content }) } : undefined,
       dev: devOn ? { active: true, engine: dev.engine } : undefined,
+      // Modo sabatina: a skill grill-me vale enquanto estiver ligado (e na mensagem que o encerra, para o placar).
+      grill: grillNow ? { active: true, tema: grillNow.tema } : undefined,
       retry: options.retry || undefined,
       // Modo aprofundado: o modelo e o esforço que a pessoa escolheu (no menu de modo).
       model: answerCfg.model !== "auto" ? answerCfg.model : undefined,
@@ -1014,6 +1042,16 @@ function Kally() {
         </Animated.View>
       ) : null}
 
+      {grill ? (
+        <Animated.View entering={enter.fade} exiting={exit.fade} layout={layoutTransition} style={styles.grillBar}>
+          <Icon name="target" size={14} color={colors.violet300} />
+          <AppText variant="small" color={colors.text} style={{ flex: 1 }} numberOfLines={1}>{`Modo sabatina: ${grill.tema}`}</AppText>
+          <Touchable onPress={() => void send("/parar")} accessibilityRole="button" accessibilityLabel="Parar a sabatina" style={styles.grillStop}>
+            <AppText variant="small" color={colors.violet200}>Parar</AppText>
+          </Touchable>
+        </Animated.View>
+      ) : null}
+
       {attachment ? (
         <Animated.View entering={enter.rise} exiting={exit.fade} layout={layoutTransition} style={[styles.attachment, attachment.status === "error" && { borderColor: colors.danger }]}>
           {attachment.localUri ? <Image source={{ uri: attachment.localUri }} style={styles.attachThumb} /> : <View style={styles.attachIcon}><Icon name="doc" size={18} color={colors.violet300} /></View>}
@@ -1144,6 +1182,13 @@ function Kally() {
               <View style={{ flex: 1 }}>
                 <AppText variant="uiMedium">Modo aprofundado</AppText>
                 <AppText variant="small" color={colors.faint}>{MODEL_LABEL[answerCfg.model]} · {EFFORT_LABEL[answerCfg.effort]}</AppText>
+              </View>
+            </Touchable>
+            <Touchable onPress={() => afterMenu(() => (grill ? void send("/parar") : setDraft("/grill ")))} style={[styles.modeRow, grill && styles.modeRowOn]}>
+              <Icon name="target" size={18} color={colors.violet300} />
+              <View style={{ flex: 1 }}>
+                <AppText variant="uiMedium">{grill ? "Parar a sabatina" : "Sabatina (grill me)"}</AppText>
+                <AppText variant="small" color={colors.faint}>{grill ? `Sobre ${grill.tema}` : "A Kally só pergunta e confere, com poucas dicas (/grill assunto)"}</AppText>
               </View>
             </Touchable>
             {isAdmin ? (

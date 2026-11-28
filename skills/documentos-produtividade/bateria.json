@@ -1,0 +1,32 @@
+{
+  "descricao": "Documento pronto para usar; cronograma em tabela e checando o tempo disponível.",
+  "casos": [
+    {
+      "id": "email",
+      "mensagem": "escreve um e-mail pro meu professor pedindo mais 3 dias de prazo no trabalho de química",
+      "deve": [
+        "assunto",
+        "prazo"
+      ],
+      "nao_deve": [
+        "^\\s*(claro|aqui está|segue)"
+      ]
+    },
+    {
+      "id": "semana",
+      "mensagem": "organiza minha semana: tenho 2 horas por dia, prova de física sexta e trabalho de história pra quarta",
+      "formato": "tabela",
+      "deve": [
+        "quarta",
+        "sexta"
+      ]
+    },
+    {
+      "id": "checklist",
+      "mensagem": "faz um checklist pra eu me mudar de apartamento",
+      "deve": [
+        "^\\s*[-*]\\s*\\[?\\s?\\]?\\s*[A-ZÁÉÍÓÚ][a-záéíóúãõç]+(ar|er|ir)\\b"
+      ]
+    }
+  ]
+}

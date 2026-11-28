@@ -12,6 +12,7 @@ import { autoWebEnabled, citedSources, filterRelevant, findAnswerSources, findPo
 import { learnCorrection, memoryBlock, recallMemories, rememberFrom } from "@/server/kally/memory";
 import { getProfile, profileBlock } from "@/server/kally/profile";
 import { baseRules } from "@/server/kally/help";
+import { pickSkill, skillBlock, skillInstructions } from "@/server/kally/skills";
 import { essentialOf } from "@/server/kally/essential";
 import { effortFrom } from "@/server/kally/deep";
 import { markDone, markRunning } from "@/server/kally/running";
@@ -152,6 +153,8 @@ export async function POST(request: Request, context: EnvContext) {
   }
 
   const attachment = readAttachment(body.attachment);
+  // Modo sabatina (skill grill-me): ligado no app com /grill ou pelo menu; o app manda enquanto estiver ativo.
+  const grill = !!body.grill && typeof body.grill === "object" && (body.grill as { active?: unknown }).active === true;
 
   // Pipeline (KALLY_PIPELINE): a competência vem das regras acima ou, quando elas não bastam, do interpretador (pela API).
   const pipeline = pipelineFor(platformAdmin);
@@ -387,6 +390,7 @@ export async function POST(request: Request, context: EnvContext) {
     }
   }
   if (dev) t.route = { target: dev.engine === "120b" ? "remote" : "local", reason: `modo dev: ${DEV_ENGINE_LABEL[dev.engine]}` };
+  else if (grill) t.route = { target: "local", reason: "modo sabatina" };
   // Modo dev com o 20B: só a Kally 1.5, sem cair para a 32.
   const devLight = dev?.engine === "20b" ? ("only" as const) : undefined;
   {
@@ -538,6 +542,7 @@ export async function POST(request: Request, context: EnvContext) {
       let sourceHunt: { terms: string[]; consulted: number; sites: number; byKind: Record<string, number>; picked: number; removed: number; ms: number } | null = null;
       let quizReport: { checked: number; problems: number; rounds: number } | null = null;
       let verifyReport: VerifyReport | null = null;
+      let skillName: string | null = null;
       // Desempenho deste pedido (logs/kally-perf.jsonl).
       let generationStarted = 0;
       let generationEnded = 0;
@@ -600,7 +605,9 @@ export async function POST(request: Request, context: EnvContext) {
           // e o modelo os reaproveita sem reler.
           // Regras gerais (skill kally-base: papel/tom/formato pedidos, sem bajulação, personalização), o perfil da pessoa
           // ("Como a Kally te conhece") e a memória dela entram juntos, logo antes da pergunta.
-          const personal = [baseRules(), profile ? profileBlock(profile) : "", memories.length ? memoryBlock(memories) : ""].filter(Boolean).join("\n\n");
+          // Skill do pedido (skills.ts: uma por vez, escolhida pelo pedido), depois das regras gerais.
+          skillName = pickSkill({ message, kind: understanding.kind, competence, grill });
+          const personal = [baseRules(), skillName ? skillBlock(skillName) : "", profile ? profileBlock(profile) : "", memories.length ? memoryBlock(memories) : ""].filter(Boolean).join("\n\n");
           const withMemory = (p: AiMessage[]): AiMessage[] => {
             if (!personal) return p;
             const at = p.map((m) => m.role).lastIndexOf("user");
@@ -613,8 +620,15 @@ export async function POST(request: Request, context: EnvContext) {
               : buildPrompt({ mode, environmentName: access.environment.name, categories, history, message, posts, web: w, attachment, reviewText: review?.text ?? null, guide, toneExamples: !pipeline || casual, documents, userName: me?.displayName, general }));
           // Kally 1.5: versão reduzida das fontes (localSources), para o prompt ficar leve. Remota: todas.
           const reducedWeb = localSources(web);
-          const prompt = promptWith(reducedWeb);
-          const fullPrompt = reducedWeb.length === web.length && reducedWeb.every((w, i) => w.snippet === web[i].snippet) ? prompt : promptWith(web);
+          const grillPrompt: AiMessage[] | null = grill
+            ? [
+                { role: "system", content: ["Você é a Kally, assistente de estudos do Minha Mente. Responda em português do Brasil, com naturalidade.", skillInstructions("grill-me") ?? ""].join("\n") },
+                ...history.slice(-12).map((m) => ({ role: (m.role === "assistant" ? "assistant" : "user") as "assistant" | "user", content: m.content })),
+                { role: "user", content: message },
+              ]
+            : null;
+          const prompt = grillPrompt ?? promptWith(reducedWeb);
+          const fullPrompt = grillPrompt ?? (reducedWeb.length === web.length && reducedWeb.every((w, i) => w.snippet === web[i].snippet) ? prompt : promptWith(web));
           t.modelName = lightConfig().model || remoteConfig().model;
           // Modo dev e pipeline do administrador: diz qual modelo responde e mostra as medições.
           // Servidor de testes (KALLY_EVAL=1): as métricas vão para qualquer conta.
@@ -650,7 +664,7 @@ export async function POST(request: Request, context: EnvContext) {
             t.answer += text;
             send({ text });
           };
-          await generateAnswer(t, { send, emit, cleaner, cancel, message, ownWords, mode, competence, casual, effort, plan, essential, prompt, fullPrompt, competenceArgs, withMemory, examples, web, canDraft, shortMaterial, bigPost, temperature, maxTokens, extra, codingTurn, dev: !!dev, devLight });
+          await generateAnswer(t, { send, emit, cleaner, cancel, message, ownWords, mode, competence, casual, effort, plan, essential, prompt, fullPrompt, competenceArgs, withMemory, examples, web, canDraft, shortMaterial, bigPost, temperature, maxTokens, extra, codingTurn, dev: !!dev, devLight, grill });
           // Questões montadas pela Kally (```quiz): cada "= conta" é calculada à parte e conferida com a alternativa marcada
           // (quiz-check.ts). Divergência: a Kally refaz as questões (com raciocínio) antes de a pessoa responder, e o texto
           // na tela é trocado pelo corrigido.
@@ -681,7 +695,7 @@ export async function POST(request: Request, context: EnvContext) {
             // Correções que a pessoa já fez: o verificador também confere contra elas.
             ...memories.filter((m) => m.kind === "correcao").map((m, i) => `[Correção ${i + 1} da pessoa] ${m.text}`),
           ].join("\n\n");
-          if (vMode !== "desligado" && remoteConfig().enabled && !cancel.signal.aborted && worthVerifying({ casual, kind: understanding.kind, post: competence === "post", answerChars: t.answer.length, materialChars: usedMaterial.length })) {
+          if (vMode !== "desligado" && !grill && remoteConfig().enabled && !cancel.signal.aborted && worthVerifying({ casual, kind: understanding.kind, post: competence === "post", answerChars: t.answer.length, materialChars: usedMaterial.length })) {
             send({ status: "Conferindo se a resposta atende o que você pediu.", step: "conferindo" });
             const lpfRemote = t.lpfApplied && t.lpf && t.lpf.tier !== "economica" ? t.lpf.model : null;
             verifyReport = await verifyAnswer({
@@ -812,6 +826,9 @@ ${progressCard}` });
         void (async () =>
           logPerf({
             route: "app",
+            // skill do pedido (Tarefa 3) e o modo sabatina
+            skill: skillName,
+            grill,
             pipeline: !!pipeline,
             dev: !!dev,
             mode,

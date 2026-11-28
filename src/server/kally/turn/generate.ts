@@ -53,6 +53,8 @@ export type GenerateInput = {
   extra: Pick<AiOptions, "timeoutMs" | "light">;
   /** a remota responde pelo Kally Coding (código e contas) */
   codingTurn: boolean;
+  /** modo sabatina (skill grill-me): sem resposta em partes */
+  grill?: boolean;
   /** modo dev: não troca de modelo quando o remoto falha */
   dev: boolean;
   devLight: AiOptions["light"];
@@ -192,7 +194,7 @@ export async function generateAnswer(t: TurnState, g: GenerateInput): Promise<vo
   };
   // Resposta em partes (esforço aprofundado ou máximo, deep.ts): planeja e escreve parte por parte, cada uma
   // com o plano e o que já foi escrito. Fora do post (que tem revisão própria), da ideia e do papo casual.
-  const deep = effort !== "normal" && !casual && competence !== "post" && mode !== "ideia" ? EFFORTS[effort] : null;
+  const deep = effort !== "normal" && !casual && !g.grill && competence !== "post" && mode !== "ideia" ? EFFORTS[effort] : null;
   const runDeep = async (remote: boolean): Promise<boolean> => {
     if (!deep || effort === "normal") return false;
     const style = remote ? remoteStyle({ competence, brief: false, post: false }) : "";

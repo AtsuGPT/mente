@@ -151,6 +151,50 @@ export function skillInstructions(name: string): string | null {
   return skills().get(name)?.instructions ?? null;
 }
 
+/**
+ * Qual skill o pedido pede (Tarefa 3: "a tarefa aponta para a skill; uma skill por vez, para não misturar regras").
+ * Decide pelo que já se sabe do pedido (o modo sabatina ligado, o tipo do entendimento, a competência) e por sinais do
+ * texto, em ordem de prioridade. As regras gerais (kally-base) e a de quiz (provas) não entram aqui: valem sempre.
+ */
+export type SkillSignals = { message: string; kind: string; competence: string | null; grill: boolean };
+
+const SKILL_RULES: { name: string; test: (s: SkillSignals) => boolean }[] = [
+  { name: "grill-me", test: (s) => s.grill },
+  {
+    name: "provas-anticola",
+    test: (s) =>
+      /\b(prova|avalia[cç][aã]o|simulado|teste)\b/i.test(s.message) &&
+      /\b(aplicar|turma|alunos|imprimir|impress[aã]o|vers(ão|ões|oes)|anti-?cola|valendo|modo prova|fazer como prova|cronometrad)/i.test(s.message),
+  },
+  { name: "flashcards", test: (s) => /\b(flash ?cards?|cart(ões|oes|ão|ao) de (mem[oó]ria|revis[aã]o|estudo)|anki|revis[aã]o espa[cç]ada)\b/i.test(s.message) },
+  {
+    name: "pesquisadora",
+    test: (s) => /\b(estado da arte|revis[aã]o (de|da|sistem[aá]tica de) literatura|artigos? cient[ií]fic|papers?\b|metodologia|hip[oó]tese|evid[eê]ncias? cient|o que (a ci[eê]ncia|os estudos|as pesquisas) (diz|dizem|mostra|mostram)|meta-?an[aá]lise|pubmed|scielo|ensaio cl[ií]nico)/i.test(s.message),
+  },
+  {
+    name: "escrita-pesquisa",
+    test: (s) => /\b(reda[cç][aã]o|ensaio|resenha|fichamento|par[aá]frase|cita[cç](ão|ões|ao|oes)|abnt|\bapa\b|tcc|monografia|disserta[cç][aã]o|artigo (acad[eê]mico|da disciplina)|introdu[cç][aã]o do (meu )?(trabalho|tcc|artigo)|tema de pesquisa|pergunta de pesquisa)\b/i.test(s.message),
+  },
+  {
+    name: "documentos-produtividade",
+    test: (s) =>
+      /\b(e-?mail|ata\b|relat[oó]rio|checklist|lista de tarefas|to-?do|cronograma|plano de a[cç][aã]o|organiz(ar|e|a) (a |minha |o meu |meu )?(semana|rotina|dia|tarefas|tempo)|prioridades|agenda da semana)\b/i.test(s.message) ||
+      /\bresum(o|e|ir)\b.*\b(texto|documento|reuni[aã]o|aula|cap[ií]tulo|artigo)\b/i.test(s.message),
+  },
+  { name: "posts", test: (s) => s.competence === "post" || s.kind === "publicacao" },
+];
+
+export function pickSkill(s: SkillSignals): string | null {
+  for (const rule of SKILL_RULES) if (rule.test(s) && skillInstructions(rule.name)) return rule.name;
+  return null;
+}
+
+/** Bloco do prompt com a skill do pedido (entra logo antes da pergunta, depois das regras gerais). */
+export function skillBlock(name: string): string {
+  const text = skillInstructions(name);
+  return text ? `SKILL DESTE PEDIDO (${name}):\n${text}` : "";
+}
+
 /** Para o registro e o painel: de onde cada skill veio e a versão. */
 export function skillsStatus() {
   return { tag: registry.__kallySkillsTag ?? null, error: registry.__kallySkillsError ?? null, skills: [...skills().values()].map((s) => ({ name: s.name, version: s.version, source: s.source })) };

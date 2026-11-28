@@ -1,0 +1,21 @@
+{
+  "descricao": "Gancho na primeira linha, adaptação ao canal, sem abrir com 'Hoje vou falar sobre'.",
+  "casos": [
+    {
+      "id": "linkedin",
+      "mensagem": "transforma em post de LinkedIn: hoje percebi que aprender a pedir ajuda no estágio me fez render o dobro",
+      "nao_deve": [
+        "^\\s*hoje vou falar",
+        "^\\s*neste post"
+      ]
+    },
+    {
+      "id": "instagram",
+      "mensagem": "post curto pro Instagram sobre ter passado em cálculo depois de reprovar duas vezes",
+      "nao_deve": [
+        "^#{1,3} ",
+        "^\\s*hoje vou falar"
+      ]
+    }
+  ]
+}

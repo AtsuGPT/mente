@@ -16,6 +16,8 @@ import { Diagram } from "./diagram";
 import { ConvergenceAside, ConvergenceExplorer, parseConvergence } from "./convergence-block";
 import { QuizBlock } from "./quiz";
 import { ChoicesBlock } from "./choices";
+import { FlashcardsBlock } from "./flashcards";
+import { ProvaBlock } from "./prova";
 import { ProgressBlock } from "./progress";
 import { FigureBlock, SideFigure, parseFigure, splitFigure } from "./figure";
 import { DrawingFigure, SideBySide, SideDrawing, sideOptions, splitDrawing, splitImage, useSideSize } from "./drawing";
@@ -347,6 +349,15 @@ function Block({ token, depth, index }: { token: Token; depth: number; index: nu
       if (lang.toLowerCase() === "quiz") {
         if (!fenceClosed(code.raw)) return <AppText variant="small" color={colors.faint} style={{ marginBottom: space.lg }}>Preparando as perguntas…</AppText>;
         return <QuizBlock source={code.text} />;
+      }
+      // Flashcards e prova anti-cola (skills flashcards e provas-anticola): só depois de fechados.
+      if (lang.toLowerCase() === "flashcards") {
+        if (!fenceClosed(code.raw)) return <AppText variant="small" color={colors.faint} style={{ marginBottom: space.lg }}>Preparando os cartões…</AppText>;
+        return <FlashcardsBlock source={code.text} />;
+      }
+      if (lang.toLowerCase() === "prova") {
+        if (!fenceClosed(code.raw)) return <AppText variant="small" color={colors.faint} style={{ marginBottom: space.lg }}>Preparando a prova…</AppText>;
+        return <ProvaBlock source={code.text} />;
       }
       // Escolhas de orientação e indicador de progresso (choices.tsx, progress.tsx): só depois de fechados.
       if (lang.toLowerCase() === "escolhas") {
