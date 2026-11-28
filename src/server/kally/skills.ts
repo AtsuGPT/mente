@@ -30,30 +30,41 @@ const CACHE_DIR = () => path.join(process.cwd(), ".cache", "kally-skills");
 type Registry = { __kallySkills?: Map<string, Skill>; __kallySkillsAt?: number; __kallySkillsLoading?: Promise<void>; __kallySkillsTag?: string | null; __kallySkillsError?: string | null };
 const registry = globalThis as typeof globalThis & Registry;
 
-/** Lê o SKILL.md: cabeçalho entre "---" e a seção de instruções (até o próximo "## " fora de bloco de código). */
+/**
+ * Lê o SKILL.md no padrão aberto de skills (decisão do dono do projeto, 27/11/2026, para aceitar skills de outros
+ * criadores): cabeçalho YAML entre "---" com `name` (igual ao nome da pasta) e `description`; os extras da Kally ficam em
+ * `metadata` (version, when). Instruções: a seção "## Instruções", se houver (nas nossas, o resto é histórico para quem
+ * edita); senão o corpo inteiro, como nas skills de terceiros.
+ */
 export function parseSkill(text: string, expectedName: string, source: string): Skill | null {
   const lines = text.replace(/\r\n/g, "\n").split("\n");
   if (lines[0]?.trim() !== "---") return null;
   const end = lines.indexOf("---", 1);
   if (end < 0) return null;
   const head: Record<string, string> = {};
+  const meta: Record<string, string> = {};
+  let inMeta = false;
   for (const line of lines.slice(1, end)) {
-    const at = line.indexOf(":");
-    if (at > 0) head[line.slice(0, at).trim()] = line.slice(at + 1).trim();
+    const m = line.match(/^(\s*)([\w-]+):\s*(.*)$/);
+    if (!m) continue;
+    const value = m[3].trim().replace(/^["']|["']$/g, "");
+    if (!m[1]) {
+      inMeta = m[2] === "metadata" && !value;
+      if (!inMeta) head[m[2]] = value;
+    } else if (inMeta) meta[m[2]] = value;
   }
-  if (head.nome !== expectedName || !NAME.test(expectedName)) return null;
+  if (head.name !== expectedName || !NAME.test(expectedName) || !head.description) return null;
   const start = lines.findIndex((l, i) => i > end && /^##\s+Instru[cç][oõ]es\s*$/i.test(l));
-  if (start < 0) return null;
   const body: string[] = [];
   let fenced = false;
-  for (const line of lines.slice(start + 1)) {
+  for (const line of lines.slice(start >= 0 ? start + 1 : end + 1)) {
     if (line.trim().startsWith("```")) fenced = !fenced;
-    if (!fenced && /^##\s/.test(line)) break;
+    if (start >= 0 && !fenced && /^##\s/.test(line)) break;
     body.push(line);
   }
   const instructions = body.join("\n").trim();
   if (!instructions || instructions.length > MAX_INSTRUCTIONS) return null;
-  return { name: expectedName, version: head.versao ?? "0.0.0", description: head.descricao ?? "", when: head.quando ?? "", instructions, source };
+  return { name: expectedName, version: meta.version ?? "0.0.0", description: head.description, when: meta.when ?? "", instructions, source };
 }
 
 /** Lê uma pasta de skills (indice.json + <nome>/SKILL.md). */

@@ -36,6 +36,9 @@ export const QUIZ_FORMAT_RULE = [
  * Regras de quiz + recursos interativos (o que os prompts usavam como um bloco só). A parte de quiz vem da skill "provas"
  * (skills.ts); sem ela, do texto acima.
  */
+/** Regras gerais da Kally (skill kally-base, Tarefa 3): valem em toda resposta e para todas as skills. */
+export const baseRules = () => skillInstructions("kally-base") ?? "";
+
 export const quizRule = () => `${skillInstructions("provas") ?? QUIZ_FORMAT_RULE}\n${INTERACTIVE_RULE()}`;
 /** O texto do código, sem a skill (bancada e testes comparam os dois). */
 export const QUIZ_RULE_BUILTIN = `${QUIZ_FORMAT_RULE}\n${INTERACTIVE_RULE()}`;

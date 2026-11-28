@@ -210,6 +210,8 @@ function AccountBlock({ user, baseEnabled, signOut }: { user: ReturnType<typeof 
                 <AppText variant="small" color={colors.faint} numberOfLines={1}>{formatHandle(user.username)}</AppText>
               </View>
             </View>
+            <View style={styles.separator} />
+            <Row icon="sparkle" label="Como a Kally te conhece" hint="Curso, rotina, objetivos e o tom que você prefere" href="/kally-perfil" />
             {baseEnabled ? (
               <>
                 <View style={styles.separator} />

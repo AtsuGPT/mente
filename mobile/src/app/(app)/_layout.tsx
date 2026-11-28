@@ -18,6 +18,7 @@ export default function EnvironmentStack() {
       <Stack.Screen name="pastas" options={{ title: "Pastas" }} />
       <Stack.Screen name="conhecimento" options={{ title: "Mapa de conhecimento" }} />
       <Stack.Screen name="base" options={{ title: "Base de documentos" }} />
+      <Stack.Screen name="kally-perfil" options={{ title: "Como a Kally te conhece" }} />
       <Stack.Screen name="kally-painel" options={{ title: "Kally" }} />
       <Stack.Screen name="sobre" options={{ title: "Sobre" }} />
       {/* Artefato: ver vale para quem vê o ambiente; criar, editar e apagar são conferidos na tela e no servidor. */}

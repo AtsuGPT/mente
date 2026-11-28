@@ -34,6 +34,15 @@ test("verificador: troca a frase errada, tira a inventada e não toca no código
   assert.match(fixed.text, /A mitose gera duas células iguais\./);
 });
 
+test("verificador: a troca mantém os marcadores de fonte da frase e não inventa outros", () => {
+  const text = "A meiose gera 3 células⟦2⟧. O crossing-over ocorre na prófase I.";
+  const fixed = applyFixes(text, [
+    { n: 1, criterio: "fonte", problema: "são 4", frase: "A meiose gera 4 células⟦2⟧." },
+    { n: 2, criterio: "fonte", problema: "ok", frase: "O crossing-over ocorre na prófase I⟦1⟧." },
+  ]);
+  assert.equal(fixed.text, "A meiose gera 4 células⟦2⟧. O crossing-over ocorre na prófase I.");
+});
+
 test("verificador: papo e post ficam de fora; material ou pedido de estudo entram", () => {
   assert.equal(worthVerifying({ casual: true, kind: "casual", post: false, answerChars: 800, materialChars: 0 }), false);
   assert.equal(worthVerifying({ casual: false, kind: "publicacao", post: true, answerChars: 2_000, materialChars: 900 }), false);

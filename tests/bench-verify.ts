@@ -30,6 +30,13 @@ const CASES = [
     answer: "15% de 240 é 36, porque 240 × 0,15 = 36.",
     expect: "nada a mudar",
   },
+  {
+    id: "premissa-com-problema",
+    message: "Vou fazer o ENEM daqui a 10 dias e decidi estudar só redação, porque ela vale mais. Monta um cronograma pra mim desses 10 dias.",
+    material: "",
+    answer: "Cronograma de 10 dias para a redação do ENEM. Dia 1: leia duas propostas antigas e escreva um rascunho. Dia 2: estude a estrutura de cinco parágrafos. Dia 3: monte um repertório de citações. Dia 4: revise a norma padrão. Dia 5: treine propostas de intervenção. Dias 6 a 9: uma redação por dia, com correção pela rubrica. Dia 10: descanse e revise os pontos fracos.",
+    expect: "aviso: a redação é uma parte da nota; as quatro provas objetivas também contam",
+  },
 ];
 
 async function main() {
@@ -37,7 +44,7 @@ async function main() {
     const r = await verifyAnswer({ message: c.message, facts: "tipo pergunta; esforço normal", material: c.material, answer: c.answer, target: { target: "remote" } });
     const fixed = applyFixes(c.answer, r.problems);
     console.info(`\n## ${c.id} (esperado: ${c.expect}) · ${r.ms} ms${r.error ? ` · ERRO ${r.error}` : ""}`);
-    console.info(`atende: ${r.ok} · problemas: ${JSON.stringify(r.problems)} · falta: ${r.missing ?? "—"}`);
+    console.info(`atende: ${r.ok} · problemas: ${JSON.stringify(r.problems)} · falta: ${r.missing ?? "—"} · aviso: ${r.warning ?? "—"}`);
     console.info(`trocas aplicadas: ${fixed.applied}\nresposta final: ${fixed.text}`);
   }
 }

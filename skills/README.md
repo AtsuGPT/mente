@@ -20,18 +20,22 @@ skill, rodar a bateria dela e publicar uma versão nova, sem mexer no app.
   bateria.json    casos com verificações automáticas (tests/bench-skill.ts roda e compara versões)
 ```
 
-O cabeçalho do `SKILL.md`:
+O `SKILL.md` segue o padrão aberto de skills (o mesmo de outros criadores no GitHub, para a Kally poder usar as
+deles depois de revisadas): cabeçalho YAML com `name` (igual ao nome da pasta) e `description` (o que faz e quando
+usar); os extras da Kally ficam em `metadata`.
 
 ```
 ---
-nome: provas
-versao: 1.0.0
-descricao: o que a skill faz, em uma frase
-quando: em que pedidos ela entra
+name: provas
+description: o que a skill faz e quando usar, em uma ou duas frases
+metadata:
+  version: 1.3.0
+  when: em que pedidos ela entra
 ---
 ```
 
-Só o texto da seção `## Instruções` vai para o prompt (até 12 mil caracteres). Exemplos e bateria são para quem edita
+Só o texto da seção `## Instruções` vai para o prompt (até 12 mil caracteres); numa skill sem essa seção (as de
+outros criadores), vai o corpo inteiro. Exemplos e bateria são para quem edita
 e para medir; não gastam tokens nas respostas.
 
 ## Segurança
@@ -42,6 +46,6 @@ com o nome de pasta esperado e dentro do limite de tamanho.
 
 ## Versões
 
-`versao` segue `maior.menor.correção`. Publicar: rodar a bateria (`tests/bench-skill.ts`), comparar com a versão
+`metadata.version` segue `maior.menor.correção`. Publicar: rodar a bateria (`tests/bench-skill.ts`), comparar com a versão
 anterior, criar a tag `vX.Y.Z` no repositório e, se o servidor estiver fixo numa tag, trocar `KALLY_SKILLS_TAG`.
 Com `KALLY_SKILLS_TAG=release`, o servidor segue a release mais nova sozinho (confere a cada 10 minutos).

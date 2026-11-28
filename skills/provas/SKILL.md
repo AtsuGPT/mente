@@ -1,8 +1,9 @@
 ---
-nome: provas
-versao: 1.3.0
-descricao: Monta quizzes e questões de prova no bloco ```quiz que o app mostra com botões, com gabarito conferido e a conta de cada questão numérica.
-quando: estudo, modo aprender e dúvida geral (onde a Kally pode propor ou montar um quiz)
+name: provas
+description: Monta quizzes e questões de prova no bloco ```quiz que o app mostra com botões, com gabarito conferido e a conta de cada questão numérica. Use quando a pessoa estuda, pede perguntas, exercícios, um teste ou um quiz.
+metadata:
+  version: 1.3.0
+  when: estudo, modo aprender e dúvida geral (onde a Kally pode propor ou montar um quiz)
 ---
 
 # Provas e quizzes

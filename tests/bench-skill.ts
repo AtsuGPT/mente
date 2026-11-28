@@ -11,7 +11,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { completeChat } from "@/server/ai";
 import { costOf } from "@/server/ai/spend";
-import { HELP_RULE, QUIZ_RULE_BUILTIN, quizRule } from "@/server/kally/help";
+import { baseRules, HELP_RULE, QUIZ_RULE_BUILTIN, quizRule } from "@/server/kally/help";
 import { checkQuizzes } from "@/server/kally/quiz-check";
 
 Object.assign(process.env, { KALLY_REMOTE_ENABLED: "1", KALLY_REMOTE_MODEL: process.env.KALLY_REMOTE_MODEL || "openai/gpt-oss-120b", KALLY_REMOTE_HOSTED: "1", KALLY_REMOTE_REASONING: "effort" });
@@ -20,13 +20,21 @@ const args = process.argv.slice(2);
 const name = args.find((a) => !a.startsWith("--")) ?? "provas";
 const opt = (n: string) => (args.includes(`--${n}`) ? args[args.indexOf(`--${n}`) + 1] : undefined);
 const maxUsd = Number(opt("max-usd") ?? 0.1);
-const variants = (opt("variantes") ?? "codigo,skill").split(",");
 
-type Case = { id: string; mensagem: string; perguntas?: number; verificar: string[] };
+
+/** verificar: nomes de CHECKS; deve/nao_deve: expressões regulares (regras gerais); formato: "tabela" ou "lista_N". */
+type Case = { id: string; mensagem: string; historico?: { role: "user" | "assistant"; content: string }[]; perguntas?: number; verificar?: string[]; deve?: string[]; nao_deve?: string[]; formato?: string };
 const battery = JSON.parse(readFileSync(path.join(process.cwd(), "skills", name, "bateria.json"), "utf8")) as { casos: Case[] };
 
 /** O texto da regra em cada variante (por enquanto só a skill provas tem par no código). */
-const RULE: Record<string, Record<string, () => string>> = { provas: { codigo: () => QUIZ_RULE_BUILTIN, skill: () => quizRule() } };
+const RULE: Record<string, Record<string, () => string>> = {
+  provas: { codigo: () => QUIZ_RULE_BUILTIN, skill: () => quizRule() },
+  "kally-base": { sem: () => "", skill: () => baseRules() },
+};
+const variants = (opt("variantes") ?? Object.keys(RULE[name] ?? { codigo: 0, skill: 0 }).join(",")).split(",");
+
+/** Verificações de cada caso: as nomeadas em verificar e as que vêm de deve, nao_deve e formato. */
+const checksOf = (c: Case) => [...(c.verificar ?? []), ...(c.deve ? ["deve"] : []), ...(c.nao_deve ? ["nao_deve"] : []), ...(c.formato ? ["formato"] : [])];
 
 type Question = { options: string[]; correct: number; explained: boolean };
 function parseQuiz(text: string): { found: boolean; tema: boolean; questions: Question[] } {
@@ -63,6 +71,13 @@ const CHECKS: Record<string, (text: string, c: Case) => boolean> = {
   // … e, conferida, a alternativa marcada bate com a conta (o que o conserto de questões corrige na produção).
   contas_certas: (t) => checkQuizzes(t).checked > 0 && checkQuizzes(t).problems.length === 0,
   perguntas: (t, c) => !c.perguntas || parseQuiz(t).questions.length === c.perguntas,
+  deve: (t, c) => (c.deve ?? []).every((re) => new RegExp(re, "im").test(t)),
+  nao_deve: (t, c) => !(c.nao_deve ?? []).some((re) => new RegExp(re, "im").test(t)),
+  formato: (t, c) => {
+    if (c.formato === "tabela") return /^\s*\|.*\|\s*$/m.test(t) && /^\s*\|?\s*:?-{3,}/m.test(t);
+    const n = Number(c.formato?.match(/^lista_(\d+)$/)?.[1]);
+    return n > 0 && (t.match(/^\s*(?:[-*•]|\d+[.)])\s+\S/gm) ?? []).length === n;
+  },
 };
 
 async function main() {
@@ -77,11 +92,16 @@ async function main() {
         console.warn(`teto de US$ ${maxUsd} atingido: parando`);
         break;
       }
-      const system = ["Você é a Kally, assistente de estudos do Minha Mente. Responda em português do Brasil.", HELP_RULE, RULE[name][variant]()].join("\n");
+      // As regras gerais entram logo antes da pergunta, como na rota da Kally (withMemory); as outras skills, no sistema.
+      const late = name === "kally-base";
+      const rule = RULE[name][variant]();
+      const system = ["Você é a Kally, assistente de estudos do Minha Mente. Responda em português do Brasil.", HELP_RULE, late ? "" : rule].filter(Boolean).join("\n");
       let usd = 0;
       const text = await completeChat(
         [
           { role: "system", content: system },
+          ...(c.historico ?? []),
+          ...(late && rule ? [{ role: "system" as const, content: rule }] : []),
           { role: "user", content: c.mensagem },
         ],
         { target: "remote", temperature: 0.4, maxTokens: 3_000, timeoutMs: 120_000, think: false },
@@ -90,7 +110,7 @@ async function main() {
       usd = costOf(process.env.KALLY_REMOTE_MODEL!, { prompt_tokens: Math.ceil((system.length + c.mensagem.length) / 3.2), completion_tokens: Math.ceil(text.length / 3.2) });
       spent += usd;
       const failed: string[] = [];
-      for (const v of c.verificar) {
+      for (const v of checksOf(c)) {
         const ok = CHECKS[v](text, c);
         const row = (tally[variant][v] ??= [0, 0]);
         row[0] += ok ? 1 : 0;
@@ -101,7 +121,7 @@ async function main() {
       answers.push(`\n## ${variant} · ${c.id}${failed.length ? ` · falhou: ${failed.join(", ")}` : ""}\n\n> ${c.mensagem}\n\n${text}\n`);
     }
   }
-  const checks = [...new Set(battery.casos.flatMap((c) => c.verificar))];
+  const checks = [...new Set(battery.casos.flatMap(checksOf))];
   const table = [`| Verificação | ${variants.join(" | ")} |`, `| --- | ${variants.map(() => "---").join(" | ")} |`, ...checks.map((v) => `| ${v} | ${variants.map((x) => (tally[x][v] ? `${tally[x][v][0]}/${tally[x][v][1]}` : "—")).join(" | ")} |`)];
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
   const dir = path.join(process.cwd(), "logs", "bench-skill");

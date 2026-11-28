@@ -10,6 +10,8 @@ import { applyFixes, verifyAnswer, verifyMode, worthVerifying, type VerifyReport
 import { asksForCode, asksForMath, remoteThinks } from "@/server/kally/remote-style";
 import { autoWebEnabled, citedSources, filterRelevant, findAnswerSources, findPostSources, intimateStory, localSources, postSearchTerms, postSourcesEnabled } from "@/server/kally/post-sources";
 import { learnCorrection, memoryBlock, recallMemories, rememberFrom } from "@/server/kally/memory";
+import { getProfile, profileBlock } from "@/server/kally/profile";
+import { baseRules } from "@/server/kally/help";
 import { essentialOf } from "@/server/kally/essential";
 import { effortFrom } from "@/server/kally/deep";
 import { markDone, markRunning } from "@/server/kally/running";
@@ -322,6 +324,8 @@ export async function POST(request: Request, context: EnvContext) {
   let sources = toSources(posts, web, documents);
   // Memória da Kally: o que a pessoa contou em conversas salvas e tem a ver com esta mensagem (memory.ts).
   const memories = await recallMemories(access.environment.id, userId, focus, casual || general ? 3 : 6);
+  // "Como a Kally te conhece" (Tarefa 3): o perfil que a pessoa preencheu na tela Conta.
+  const profile = await getProfile(userId).catch(() => null);
 
   const canDraft = wantsDraft(competence, message, access.permissions.publish);
   // Post: o que a pessoa já contou (mensagens dela, sem o "crie o post agora" do /post, anexo e
@@ -599,11 +603,14 @@ export async function POST(request: Request, context: EnvContext) {
           // Memória da pessoa (só os itens ligados a esta mensagem) logo depois das regras do sistema.
           // Memória logo antes da pergunta (e não no começo): o começo do prompt e o histórico ficam iguais entre pedidos,
           // e o modelo os reaproveita sem reler.
+          // Regras gerais (skill kally-base: papel/tom/formato pedidos, sem bajulação, personalização), o perfil da pessoa
+          // ("Como a Kally te conhece") e a memória dela entram juntos, logo antes da pergunta.
+          const personal = [baseRules(), profile ? profileBlock(profile) : "", memories.length ? memoryBlock(memories) : ""].filter(Boolean).join("\n\n");
           const withMemory = (p: AiMessage[]): AiMessage[] => {
-            if (!memories.length) return p;
+            if (!personal) return p;
             const at = p.map((m) => m.role).lastIndexOf("user");
             const cut = at < 0 ? p.length : at;
-            return [...p.slice(0, cut), { role: "system", content: memoryBlock(memories) }, ...p.slice(cut)];
+            return [...p.slice(0, cut), { role: "system", content: personal }, ...p.slice(cut)];
           };
           const promptWith = (w: WebResult[]) =>
             withMemory(competenceArgs
@@ -704,6 +711,11 @@ export async function POST(request: Request, context: EnvContext) {
                 t.answer = fixed.text;
                 send({ replace: t.answer });
               }
+            }
+            // Aviso sobre a premissa do pedido (bajulação por omissão): entra no começo da resposta, em destaque.
+            if (vMode === "ligado" && verifyReport.warning && !cancel.signal.aborted) {
+              t.answer = `> **Antes de começar:** ${verifyReport.warning}\n\n${t.answer}`;
+              send({ replace: t.answer });
             }
             if (vMode === "ligado" && verifyReport.missing && !cancel.signal.aborted) {
               const note = `
@@ -858,7 +870,7 @@ ${progressCard}` });
             quizCheck: quizReport,
             // verificador: quantas frases conferiu, problemas por critério, trocas aplicadas, o que faltou (sem o texto)
             verify: verifyReport
-              ? { ok: verifyReport.ok, checked: verifyReport.checked, applied: verifyReport.applied, missing: !!verifyReport.missing, ms: verifyReport.ms, error: verifyReport.error ?? null, problems: verifyReport.problems.map((p) => p.criterio) }
+              ? { ok: verifyReport.ok, checked: verifyReport.checked, applied: verifyReport.applied, missing: !!verifyReport.missing, warning: !!verifyReport.warning, ms: verifyReport.ms, error: verifyReport.error ?? null, problems: verifyReport.problems.map((p) => p.criterio) }
               : null,
             executor: t.modelName
               ? {
