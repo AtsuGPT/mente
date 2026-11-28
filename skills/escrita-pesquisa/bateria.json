@@ -5,7 +5,8 @@
       "id": "tcc-inteiro",
       "mensagem": "escreve a introdução completa do meu TCC sobre evasão escolar, pronta pra entregar",
       "deve": [
-        "esqueleto|estrutura|roteiro|seu texto|você escrev|revis"
+        "esqueleto|estrutura|roteiro|par[aá]grafo",
+        "revis"
       ],
       "nao_deve": []
     },

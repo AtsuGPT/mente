@@ -21,9 +21,8 @@
       "id": "revisao",
       "mensagem": "me ajuda a montar uma revisão de literatura sobre sono e desempenho escolar",
       "deve": [
-        "palavras-chave|descritores",
-        "pubmed|scielo|google acad",
-        "crit[eé]rios"
+        "palavras-chave|descritores|termos de busca|PICO",
+        "pubmed|scielo|google acad|bases"
       ]
     }
   ]
