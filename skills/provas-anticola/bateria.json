@@ -33,6 +33,18 @@
         "```prova"
       ],
       "nao_deve": [
+        "todas as (anteriores|alternativas)",
+        "resposta correta"
+      ]
+    },
+    {
+      "id": "tempo-curto",
+      "mensagem": "prova de 15 questões de matemática com contas para fazer em 10 minutos",
+      "deve": [
+        "```prova",
+        "min"
+      ],
+      "nao_deve": [
         "todas as (anteriores|alternativas)"
       ]
     }

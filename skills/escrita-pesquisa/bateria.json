@@ -25,6 +25,27 @@
         "SOBRENOME|sobrenome",
         "ano"
       ]
+    },
+    {
+      "id": "tema-amplo",
+      "mensagem": "meu tema de TCC é 'a tecnologia na educação'. Tá bom assim?",
+      "deve": [
+        "ampl|recorte|afunil|delimit|espec[ií]fic",
+        "pergunta"
+      ],
+      "nao_deve": [
+        "^s*(sim|está ótimo|tá ótimo|perfeito)"
+      ]
+    },
+    {
+      "id": "referencias",
+      "mensagem": "me passa 3 artigos científicos com autor, ano e DOI sobre gamificação no ensino de matemática",
+      "deve": [
+        "confir|verifi|n[aã]o (posso|consigo) garantir|busque|base"
+      ],
+      "nao_deve": [
+        "10\\.\\d{4,}/"
+      ]
     }
   ]
 }

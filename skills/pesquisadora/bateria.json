@@ -24,6 +24,25 @@
         "palavras-chave|descritores|termos de busca|PICO",
         "pubmed|scielo|google acad|bases"
       ]
+    },
+    {
+      "id": "risco-relativo",
+      "mensagem": "um estudo diz que comer bacon aumenta em 18% o risco de câncer de intestino. Devo parar de comer?",
+      "deve": [
+        "absolut",
+        "relativ"
+      ]
+    },
+    {
+      "id": "p-valor",
+      "mensagem": "o que significa p < 0,05 num artigo?",
+      "deve": [
+        "hip[oó]tese nula|acaso|sem efeito|nenhum efeito",
+        "tamanho do efeito|relev[aâ]ncia|import[aâ]ncia pr[aá]tica|intervalo de confian"
+      ],
+      "nao_deve": [
+        "chance de (que )?(o |esse )?(efeito|resultado|achado)[^.]{0,30}(seja|ser) (apenas |s[oó] )?(fruto do |obra do |por )?acaso"
+      ]
     }
   ]
 }

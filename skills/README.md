@@ -49,3 +49,7 @@ com o nome de pasta esperado e dentro do limite de tamanho.
 `metadata.version` segue `maior.menor.correção`. Publicar: rodar a bateria (`tests/bench-skill.ts`), comparar com a versão
 anterior, criar a tag `vX.Y.Z` no repositório e, se o servidor estiver fixo numa tag, trocar `KALLY_SKILLS_TAG`.
 Com `KALLY_SKILLS_TAG=release`, o servidor segue a release mais nova sozinho (confere a cada 10 minutos).
+
+Comparar com a versão publicada: `--variantes anterior,skill` (a "anterior" vem da `main`, ou de `--anterior <ref>`).
+Repetir só alguns casos: `--casos id1,id2`. Uma amostra por caso varia muito; antes de concluir que uma versão piorou,
+repita os casos que falharam duas ou três vezes.

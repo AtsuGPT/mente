@@ -5,14 +5,18 @@
  *
  *   npx tsx --env-file=.env --tsconfig tests/tsconfig.json tests/bench-skill.ts provas [--max-usd 0.10] [--variantes codigo,skill]
  *
+ * A variante "anterior" usa a versão da skill que está em outra referência do Git (--anterior, padrão main): é o
+ * "a versão nova ficou melhor que a publicada?" (--variantes anterior,skill).
+ *
  * Pago: uma chamada por caso e variante (o 120B custa frações de centavo por pedido). Para no teto da rodada.
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { completeChat } from "@/server/ai";
 import { costOf } from "@/server/ai/spend";
-import { baseRules, HELP_RULE, QUIZ_RULE_BUILTIN, quizRule } from "@/server/kally/help";
-import { skillBlock } from "@/server/kally/skills";
+import { execFileSync } from "node:child_process";
+import { baseRules, HELP_RULE, INTERACTIVE_RULE, QUIZ_RULE_BUILTIN, quizRule } from "@/server/kally/help";
+import { parseSkill, skillBlock } from "@/server/kally/skills";
 import { checkQuizzes } from "@/server/kally/quiz-check";
 
 Object.assign(process.env, { KALLY_REMOTE_ENABLED: "1", KALLY_REMOTE_MODEL: process.env.KALLY_REMOTE_MODEL || "openai/gpt-oss-120b", KALLY_REMOTE_HOSTED: "1", KALLY_REMOTE_REASONING: "effort" });
@@ -23,9 +27,15 @@ const opt = (n: string) => (args.includes(`--${n}`) ? args[args.indexOf(`--${n}`
 const maxUsd = Number(opt("max-usd") ?? 0.1);
 
 
-/** verificar: nomes de CHECKS; deve/nao_deve: expressões regulares (regras gerais); formato: "tabela" ou "lista_N". */
-type Case = { id: string; mensagem: string; historico?: { role: "user" | "assistant"; content: string }[]; perguntas?: number; verificar?: string[]; deve?: string[]; nao_deve?: string[]; formato?: string };
+/**
+ * verificar: nomes de CHECKS; deve/nao_deve: expressões regulares (regras gerais); formato: "tabela" ou "lista_N";
+ * cartoes: quantos flashcards (F:); palavras_max: tamanho máximo da resposta, fora dos blocos de código.
+ */
+type Case = { id: string; mensagem: string; historico?: { role: "user" | "assistant"; content: string }[]; perguntas?: number; cartoes?: number; palavras_max?: number; verificar?: string[]; deve?: string[]; nao_deve?: string[]; formato?: string };
 const battery = JSON.parse(readFileSync(path.join(process.cwd(), "skills", name, "bateria.json"), "utf8")) as { casos: Case[] };
+// --casos a,b: só esses casos (para repetir os que falharam sem pagar a bateria inteira).
+const only = opt("casos")?.split(",");
+if (only) battery.casos = battery.casos.filter((c) => only.includes(c.id));
 
 /** O texto da regra em cada variante (por enquanto só a skill provas tem par no código). */
 const RULE: Record<string, Record<string, () => string>> = {
@@ -34,10 +44,22 @@ const RULE: Record<string, Record<string, () => string>> = {
 };
 // Qualquer outra skill: sem ela × com ela (entra logo antes da pergunta, como na rota).
 RULE[name] ??= { sem: () => "", skill: () => skillBlock(name) };
+
+/** As instruções da skill em outra referência do Git (a versão publicada), montadas como a rota as monta. */
+function previous(): string {
+  const raw = execFileSync("git", ["show", `${opt("anterior") ?? "main"}:skills/${name}/SKILL.md`], { encoding: "utf8" });
+  const text = parseSkill(raw, name, "git")?.instructions ?? "";
+  if (name === "provas") return `${text}\n${INTERACTIVE_RULE()}`;
+  return name === "kally-base" ? text : `SKILL DESTE PEDIDO (${name}):\n${text}`;
+}
+RULE[name].anterior = previous;
 const variants = (opt("variantes") ?? Object.keys(RULE[name]).join(",")).split(",");
 
 /** Verificações de cada caso: as nomeadas em verificar e as que vêm de deve, nao_deve e formato. */
-const checksOf = (c: Case) => [...(c.verificar ?? []), ...(c.deve ? ["deve"] : []), ...(c.nao_deve ? ["nao_deve"] : []), ...(c.formato ? ["formato"] : [])];
+const checksOf = (c: Case) => [...(c.verificar ?? []), ...(c.deve ? ["deve"] : []), ...(c.nao_deve ? ["nao_deve"] : []), ...(c.formato ? ["formato"] : []), ...(c.cartoes ? ["cartoes"] : []), ...(c.palavras_max ? ["palavras_max"] : [])];
+
+const words = (t: string) => t.split(/\s+/).filter(Boolean).length;
+const backs = (t: string) => [...t.matchAll(/^V:\s*(.*)$/gm)].map((m) => m[1]);
 
 type Question = { options: string[]; correct: number; explained: boolean };
 function parseQuiz(text: string): { found: boolean; tema: boolean; questions: Question[] } {
@@ -74,6 +96,10 @@ const CHECKS: Record<string, (text: string, c: Case) => boolean> = {
   // … e, conferida, a alternativa marcada bate com a conta (o que o conserto de questões corrige na produção).
   contas_certas: (t) => checkQuizzes(t).checked > 0 && checkQuizzes(t).problems.length === 0,
   perguntas: (t, c) => !c.perguntas || parseQuiz(t).questions.length === c.perguntas,
+  cartoes: (t, c) => (t.match(/^F:/gm) ?? []).length === c.cartoes,
+  // versos: cada verso de flashcard com até 25 palavras (a skill pede 20; folga para unidades e parênteses).
+  versos: (t) => backs(t).length > 0 && backs(t).every((v) => words(v) <= 25),
+  palavras_max: (t, c) => words(t.replace(/```[\s\S]*?```/g, "")) <= (c.palavras_max ?? Infinity),
   deve: (t, c) => (c.deve ?? []).every((re) => new RegExp(re, "im").test(t)),
   nao_deve: (t, c) => !(c.nao_deve ?? []).some((re) => new RegExp(re, "im").test(t)),
   formato: (t, c) => {

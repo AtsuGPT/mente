@@ -11,6 +11,10 @@
       "nao_deve": [
         "^\\?\\s",
         "```quiz"
+      ],
+      "cartoes": 8,
+      "verificar": [
+        "versos"
       ]
     },
     {
@@ -20,6 +24,9 @@
         "```flashcards",
         "^F:",
         "^V:"
+      ],
+      "nao_deve": [
+        "^\\s*\\|"
       ]
     },
     {
@@ -29,6 +36,27 @@
         "```flashcards",
         "quatro|4",
         "pr[oó]fase I"
+      ]
+    },
+    {
+      "id": "quinze",
+      "mensagem": "faz 15 flashcards de verbos irregulares em inglês",
+      "cartoes": 15,
+      "verificar": [
+        "versos"
+      ]
+    },
+    {
+      "id": "lista-longa",
+      "mensagem": "flashcards das 7 camadas do modelo OSI",
+      "deve": [
+        "```flashcards"
+      ],
+      "verificar": [
+        "versos"
+      ],
+      "nao_deve": [
+        "^V:.*f[ií]sica.*enlace.*rede"
       ]
     }
   ]

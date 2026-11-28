@@ -12,7 +12,7 @@ test("skills: a skill provas carrega da cópia local e vale no lugar da regra do
   assert.match(skill, /Essa linha é só dela, depois das alternativas e antes da explicação/);
   assert.notEqual(quizRule(), QUIZ_RULE_BUILTIN);
   assert.ok(quizRule().startsWith(skill));
-  assert.ok(skillsStatus().skills.some((s) => s.name === "provas" && s.version === "1.3.0" && s.source === "local"));
+  assert.ok(skillsStatus().skills.some((s) => s.name === "provas" && s.version === "2.0.0" && s.source === "local"));
 });
 
 test("skills: KALLY_SKILLS=0 desliga e a regra do código assume", () => {

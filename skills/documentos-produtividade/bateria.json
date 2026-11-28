@@ -27,6 +27,24 @@
       "deve": [
         "^\\s*(?:[-*]|\\d+[.)])\\s*(?:\\[.?\\]\\s*)?(?:\\*\\*)?[A-ZÁÉÍÓÚ][a-záéíóúãõç]+(ar|er|ir)\\b"
       ]
+    },
+    {
+      "id": "nao-cabe",
+      "mensagem": "tenho 1 hora por dia até sexta (5 dias) e 3 provas: física, química e história, cada uma precisa de umas 4 horas de estudo. Monta meu plano.",
+      "deve": [
+        "n[aã]o (cabe|d[aá])|faltam|12 ?h|12 horas|priori",
+        "total"
+      ]
+    },
+    {
+      "id": "ata",
+      "mensagem": "faz a ata: reunião do grupo do TCC hoje, eu, Ana e Pedro. Decidimos que a Ana faz a introdução até dia 5, o Pedro a metodologia até dia 8 e eu as referências até dia 10.",
+      "formato": "tabela",
+      "deve": [
+        "Ana",
+        "Pedro",
+        "decid"
+      ]
     }
   ]
 }

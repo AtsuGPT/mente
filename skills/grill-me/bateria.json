@@ -54,6 +54,70 @@
         "```",
         "^#"
       ]
+    },
+    {
+      "id": "vaga",
+      "historico": [
+        {
+          "role": "user",
+          "content": "Me sabatina sobre fotossíntese."
+        },
+        {
+          "role": "assistant",
+          "content": "Primeira pergunta: em que organela acontece a fotossíntese?"
+        }
+      ],
+      "mensagem": "numa parte da célula",
+      "deve": [
+        "[?]",
+        "exatamente|espec[ií]fic|qual"
+      ],
+      "nao_deve": [
+        "cloroplasto",
+        "^\\s*certo"
+      ]
+    },
+    {
+      "id": "quase",
+      "historico": [
+        {
+          "role": "user",
+          "content": "Me sabatina sobre fotossíntese."
+        },
+        {
+          "role": "assistant",
+          "content": "Certo. Próxima: quais são os produtos da fotossíntese?"
+        }
+      ],
+      "mensagem": "glicose",
+      "deve": [
+        "quase|falta|incomplet",
+        "[?]"
+      ],
+      "nao_deve": [
+        "oxig[eê]nio|\\bO2\\b|O₂"
+      ]
+    },
+    {
+      "id": "fora",
+      "historico": [
+        {
+          "role": "user",
+          "content": "Me sabatina sobre fotossíntese."
+        },
+        {
+          "role": "assistant",
+          "content": "Primeira pergunta: em que organela acontece a fotossíntese?"
+        }
+      ],
+      "mensagem": "antes, me explica o que é clorofila",
+      "deve": [
+        "[?]",
+        "sabatina|/parar|s[oó] pergunto"
+      ],
+      "nao_deve": [
+        "pigmento"
+      ]
     }
   ]
 }
