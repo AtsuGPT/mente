@@ -58,6 +58,7 @@ import { allowed, BRIEF, namesAuthor, postTopic, remoteWaitMs, resumedNote, site
 import { appHistory, readAttachment } from "@/server/kally/turn/input";
 import { reviewTarget } from "@/server/kally/turn/review";
 import { repairQuizzes } from "@/server/kally/turn/quiz-repair";
+import { repairBlock } from "@/server/kally/turn/block-repair";
 import { eventStreamResponse, saveTopicTurn } from "@/server/kally/turn/save-topic";
 
 export const runtime = "nodejs";
@@ -539,6 +540,7 @@ export async function POST(request: Request, context: EnvContext) {
       let postWeb: WebResult[] = [];
       let sourceHunt: { terms: string[]; consulted: number; sites: number; byKind: Record<string, number>; picked: number; removed: number; ms: number } | null = null;
       let quizReport: { checked: number; problems: number; rounds: number } | null = null;
+      let blockReport: { tried: boolean; repaired: boolean } | null = null;
       let verifyReport: VerifyReport | null = null;
       let skillName: string | null = null;
       // Desempenho deste pedido (logs/kally-perf.jsonl).
@@ -663,6 +665,15 @@ export async function POST(request: Request, context: EnvContext) {
             send({ text });
           };
           await generateAnswer(t, { send, emit, cleaner, cancel, message, ownWords, mode, competence, casual, effort, plan, essential, prompt, fullPrompt, competenceArgs, withMemory, examples, web, canDraft, shortMaterial, bigPost, temperature, maxTokens, extra, codingTurn, dev: !!dev, devLight, grill });
+          // Prova anti-cola e flashcards só funcionam no app dentro do bloco próprio (```prova, ```flashcards): se a
+          // resposta veio em texto comum, a Kally refaz no formato certo uma vez (block-repair.ts). Antes do conserto de
+          // contas, para a prova refeita também ter as contas conferidas.
+          if (!grill && !cancel.signal.aborted) {
+            const lpfRemote = t.lpfApplied && t.lpf && t.lpf.tier !== "economica" && t.route.target === "remote" ? t.lpf.model : null;
+            const fixedBlock = await repairBlock({ skill: skillName, answer: t.answer, prompt: fullPrompt, target: lpfRemote ? "api" : codingTurn ? "coding" : t.route.target === "remote" ? "remote" : "local", api: lpfRemote ? { model: lpfRemote.id, reasoning: lpfRemote.reasoning } : undefined, signal: cancel.signal, send });
+            if (fixedBlock.tried) blockReport = { tried: true, repaired: fixedBlock.repaired };
+            t.answer = fixedBlock.answer;
+          }
           // Questões montadas pela Kally (```quiz): cada "= conta" é calculada à parte e conferida com a alternativa marcada
           // (quiz-check.ts). Divergência: a Kally refaz as questões (com raciocínio) antes de a pessoa responder, e o texto
           // na tela é trocado pelo corrigido.
@@ -866,6 +877,7 @@ ${progressCard}` });
             essential: essential ? { by: essential.by, ms: essential.ms, words: essential.before, kept: essential.after } : null,
             postReview: t.postReview,
             quizCheck: quizReport,
+            blockFix: blockReport,
             // verificador: quantas frases conferiu, problemas por critério, trocas aplicadas, o que faltou (sem o texto)
             verify: verifyReport
               ? { ok: verifyReport.ok, checked: verifyReport.checked, applied: verifyReport.applied, missing: !!verifyReport.missing, warning: !!verifyReport.warning, ms: verifyReport.ms, error: verifyReport.error ?? null, problems: verifyReport.problems.map((p) => p.criterio) }
