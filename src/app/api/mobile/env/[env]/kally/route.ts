@@ -312,7 +312,7 @@ export async function POST(request: Request, context: EnvContext) {
   // pessoal dela, e outra pessoa recebeu esses dados da Kally em seguida.
   const postUsesOwnDocs = /\b(meus?|minhas?) (documentos?|anota[cç](ão|ões)|notas|arquivos?|planilhas?|n[uú]meros|dados|caderno)\b|\b(do|no|o) (meu )?(documento|arquivo|pdf|caderno) que (eu )?(mandei|enviei|subi)\b/i.test(message);
   const documentSearch = pipeline && !casual && !general && (competence !== "post" || postUsesOwnDocs)
-    ? await searchDocuments({ userId, query, limit: 4, institutional: competence !== "post" }).catch((cause) => {
+    ? await searchDocuments({ userId, query, limit: 4, institutional: competence !== "post", categoryId: folderId }).catch((cause) => {
         console.error("Kally documentos: busca indisponível:", cause instanceof Error ? cause.message : cause);
         return null;
       })

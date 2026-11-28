@@ -82,6 +82,7 @@ model Environment {
   kallyMemories      KallyMemory[]
   kallyLearning      KallyLearningTopic[]
   artifacts          Artifact[]
+  kallyDocuments     KallyDocument[]
 }
 
 model Membership {
@@ -171,6 +172,7 @@ model Category {
   posts         Post[]
   topics        KallyLearningTopic[]
   conversations KallyConversation[]
+  documents     KallyDocument[]
 
   @@unique([environmentId, slug])
 }
@@ -283,13 +285,21 @@ model KallyDocument {
   /// "processando", "pronto" ou "erro".
   status     String   @default("processando")
   detail     String   @default("")
+  /// Ambiente e pasta onde o documento foi guardado (Tarefa 4, 27/11/2026). Nulos: vale para a base toda da pessoa.
+  /// Na pasta, ele vem antes dos outros nas conversas daquela pasta (como os pensamentos da pasta); fora dela, continua
+  /// sendo consultado normalmente.
+  environmentId String?
+  categoryId    String?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  user   User?                @relation(fields: [userId], references: [id], onDelete: Cascade)
-  chunks KallyDocumentChunk[]
+  user        User?                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  environment Environment?         @relation(fields: [environmentId], references: [id], onDelete: SetNull)
+  category    Category?            @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  chunks      KallyDocumentChunk[]
 
   @@index([scope, userId])
+  @@index([categoryId])
 }
 
 model KallyDocumentChunk {
