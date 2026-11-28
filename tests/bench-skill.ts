@@ -6,13 +6,15 @@
  *   npx tsx --env-file=.env --tsconfig tests/tsconfig.json tests/bench-skill.ts provas [--max-usd 0.10] [--variantes codigo,skill]
  *
  * A variante "anterior" usa a versão da skill que está em outra referência do Git (--anterior, padrão main): é o
- * "a versão nova ficou melhor que a publicada?" (--variantes anterior,skill).
+ * "a versão nova ficou melhor que a publicada?" (--variantes anterior,skill). --conserto aplica a conferência de formato da
+ * rota (block-repair.ts) depois de cada resposta, como em produção.
  *
  * Pago: uma chamada por caso e variante (o 120B custa frações de centavo por pedido). Para no teto da rodada.
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { completeChat } from "@/server/ai";
+import { completeChat, type AiMessage } from "@/server/ai";
+import { repairBlock } from "@/server/kally/turn/block-repair";
 import { costOf } from "@/server/ai/spend";
 import { execFileSync } from "node:child_process";
 import { baseRules, HELP_RULE, INTERACTIVE_RULE, QUIZ_RULE_BUILTIN, quizRule } from "@/server/kally/help";
@@ -25,6 +27,7 @@ const args = process.argv.slice(2);
 const name = args.find((a) => !a.startsWith("--")) ?? "provas";
 const opt = (n: string) => (args.includes(`--${n}`) ? args[args.indexOf(`--${n}`) + 1] : undefined);
 const maxUsd = Number(opt("max-usd") ?? 0.1);
+const repair = args.includes("--conserto");
 
 
 /**
@@ -127,17 +130,22 @@ async function main() {
       const rule = RULE[name][variant]();
       const system = ["Você é a Kally, assistente de estudos do Minha Mente. Responda em português do Brasil.", grillMode ? "" : HELP_RULE, late ? "" : rule].filter(Boolean).join("\n");
       let usd = 0;
-      const text = await completeChat(
-        [
-          { role: "system", content: system },
-          ...(c.historico ?? []),
-          ...(late && rule ? [{ role: "system" as const, content: rule }] : []),
-          { role: "user", content: c.mensagem },
-        ],
-        { target: "remote", temperature: 0.4, maxTokens: 3_000, timeoutMs: 120_000, think: false },
-      ).catch((e) => `ERRO: ${e instanceof Error ? e.message : e}`);
+      const messages: AiMessage[] = [
+        { role: "system", content: system },
+        ...(c.historico ?? []),
+        ...(late && rule ? [{ role: "system" as const, content: rule }] : []),
+        { role: "user", content: c.mensagem },
+      ];
+      let text = await completeChat(messages, { target: "remote", temperature: 0.4, maxTokens: 3_000, timeoutMs: 120_000, think: false }).catch((e) => `ERRO: ${e instanceof Error ? e.message : e}`);
+      // --conserto: depois da resposta, a conferência de formato da rota (block-repair.ts), como em produção.
+      if (repair && variant !== "sem") {
+        const fixed = await repairBlock({ skill: name, answer: text, prompt: messages, target: "remote", signal: new AbortController().signal, send: () => {} });
+        if (fixed.tried) usd += costOf(process.env.KALLY_REMOTE_MODEL!, { prompt_tokens: Math.ceil((system.length + text.length) / 3.2), completion_tokens: Math.ceil(fixed.answer.length / 3.2) });
+        if (fixed.tried) console.info(`${variant.padEnd(7)} ${c.id.padEnd(14)} conserto do formato: ${fixed.repaired ? "refeito no bloco" : "não conseguiu"}`);
+        text = fixed.answer;
+      }
       // completeChat não devolve o uso: estimativa pelos tokens (~3,2 caracteres por token).
-      usd = costOf(process.env.KALLY_REMOTE_MODEL!, { prompt_tokens: Math.ceil((system.length + c.mensagem.length) / 3.2), completion_tokens: Math.ceil(text.length / 3.2) });
+      usd += costOf(process.env.KALLY_REMOTE_MODEL!, { prompt_tokens: Math.ceil((system.length + c.mensagem.length) / 3.2), completion_tokens: Math.ceil(text.length / 3.2) });
       spent += usd;
       const failed: string[] = [];
       for (const v of checksOf(c)) {
