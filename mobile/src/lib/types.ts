@@ -171,6 +171,10 @@ export type KallyDocument = {
   detail: string;
   createdAt: string;
   updatedAt: string;
+  /** pasta onde o documento foi guardado (Tarefa 4); nula = base toda */
+  environmentId?: string | null;
+  categoryId?: string | null;
+  category?: { name: string } | null;
   _count: { chunks: number };
 };
 export type KallySuggestion = { tipo: string; trecho: string; sugestao: string; motivo: string };

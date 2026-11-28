@@ -9,6 +9,7 @@ import { AppText, Button, Chip, IconButton, StateView } from "@/components/ui/pr
 import { Icon } from "@/components/ui/icon";
 import { colors, radius, space } from "@/theme/tokens";
 import { useContainer } from "@/theme/layout";
+import { useEnvironment } from "@/lib/environment";
 
 type Data = { documents: KallyDocument[]; canManageInstitutional: boolean; enabled: boolean };
 
@@ -25,6 +26,14 @@ export default function KnowledgeBaseScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [scope, setScope] = useState<"pessoal" | "institucional">("pessoal");
+  // Pasta do ambiente atual onde guardar o documento (Tarefa 4). Nas conversas daquela pasta, ele vem antes dos outros.
+  const { current } = useEnvironment();
+  const [folders, setFolders] = useState<{ id: string; name: string }[]>([]);
+  const [folder, setFolder] = useState<string | null>(null);
+  useEffect(() => {
+    if (!current) return;
+    current.api.categories().then((r) => setFolders(r.categories.map((c) => ({ id: c.id, name: c.name }))), () => setFolders([]));
+  }, [current]);
 
   const load = useCallback(async () => {
     try {
@@ -55,6 +64,7 @@ export default function KnowledgeBaseScreen() {
     const form = new FormData();
     form.append("file", part, asset.name);
     form.append("scope", scope);
+    if (scope === "pessoal" && folder) form.append("categoryId", folder);
     setUploading(true);
     try {
       const r = await api.addKallyDocument(form);
@@ -101,6 +111,17 @@ export default function KnowledgeBaseScreen() {
               <Chip label="Institucional" selected={scope === "institucional"} onPress={() => setScope("institucional")} />
             </View>
           ) : null}
+          {scope === "pessoal" && folders.length ? (
+            <View style={{ gap: space.xs }}>
+              <AppText variant="small" color={colors.faint}>{`Guardar em uma pasta${current ? ` de ${current.session.environment.name}` : ""}: nas conversas dela, a Kally consulta o documento primeiro.`}</AppText>
+              <View style={[styles.chips, { flexWrap: "wrap" }]}>
+                <Chip label="Sem pasta" selected={folder === null} onPress={() => setFolder(null)} />
+                {folders.map((f) => (
+                  <Chip key={f.id} label={f.name} selected={folder === f.id} onPress={() => setFolder(f.id)} />
+                ))}
+              </View>
+            </View>
+          ) : null}
           <Button label={scope === "institucional" ? "Adicionar à base institucional" : "Adicionar documento"} icon="doc" loading={uploading} onPress={() => void add()} />
           <AppText variant="small" color={colors.faint}>PDF, DOCX, TXT, MD ou CSV, até 15 MB. Documentos longos levam alguns minutos para ficar prontos.</AppText>
         </View>
@@ -114,7 +135,7 @@ export default function KnowledgeBaseScreen() {
             <View style={{ flex: 1, gap: 2 }}>
               <AppText variant="uiMedium" numberOfLines={2}>{item.title}</AppText>
               <AppText variant="small" color={colors.faint} numberOfLines={1}>
-                {item.scope === "institucional" ? "Referência" : "Seu documento"} · {item.origin}
+                {item.scope === "institucional" ? "Referência" : "Seu documento"}{item.category?.name ? ` · pasta ${item.category.name}` : ""} · {item.origin}
               </AppText>
               <AppText variant="small" color={item.status === "erro" ? colors.danger : item.status === "pronto" ? colors.success : colors.violet300} numberOfLines={2}>
                 {STATUS[item.status]}

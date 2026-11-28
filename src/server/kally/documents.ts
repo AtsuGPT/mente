@@ -17,7 +17,7 @@ import { queryTerms, scoreChunk, splitIntoChunks } from "./chunks";
  */
 
 export type DocumentScope = "institucional" | "pessoal";
-export type DocumentHit = { documentId: string; scope: DocumentScope; title: string; origin: string; label: string; text: string; score: number };
+export type DocumentHit = { documentId: string; scope: DocumentScope; title: string; origin: string; label: string; text: string; score: number; /** da pasta da conversa (Tarefa 4) */ inFolder?: boolean };
 
 const MAX_CHARS = 400_000; // ~200 páginas
 const MAX_PERSONAL_DOCUMENTS = 60;
@@ -26,6 +26,8 @@ const MAX_PERSONAL_DOCUMENTS = 60;
 // 100% na calibração. Custo: ~1 trecho errado a mais a cada 2 perguntas no contexto. Vale para documentos enviados
 // daqui em diante; os já indexados mantêm os trechos antigos até serem enviados de novo.
 const CHUNK_CHARS = 600;
+/** Empurrão dos documentos da pasta da conversa na busca (a diferença típica entre o 1º e o 2º trecho é de 0,02 a 0,08). */
+const FOLDER_BOOST = 0.05;
 const EMBED_BATCH = 8;
 // Indexação interrompida (o servidor reiniciou no meio): passa a erro depois disso.
 const STALE_PROCESSING_MS = 30 * 60_000;
@@ -53,7 +55,7 @@ export async function listDocuments(userId: string, options: { institutional: bo
   });
   return db.kallyDocument.findMany({
     where: { OR: [{ scope: "pessoal", userId }, ...(options.institutional ? [{ scope: "institucional" }] : [])] },
-    select: { id: true, scope: true, title: true, origin: true, kind: true, chars: true, status: true, detail: true, createdAt: true, updatedAt: true, _count: { select: { chunks: true } } },
+    select: { id: true, scope: true, title: true, origin: true, kind: true, chars: true, status: true, detail: true, createdAt: true, updatedAt: true, environmentId: true, categoryId: true, category: { select: { name: true } }, _count: { select: { chunks: true } } },
     orderBy: { updatedAt: "desc" },
   });
 }
@@ -65,7 +67,7 @@ export type AddResult = { ok: true; id: string; status: string; reused: boolean;
  * institucional): devolve o existente, sem reindexar. Mesmo nome com conteúdo diferente: é uma
  * nova versão, e os trechos antigos são trocados. A indexação roda em segundo plano.
  */
-export async function addDocument(input: { scope: DocumentScope; userId: string; file: File; title?: string; origin?: string }): Promise<AddResult> {
+export async function addDocument(input: { scope: DocumentScope; userId: string; file: File; title?: string; origin?: string; /** pasta onde guardar (já conferida pela rota) */ folder?: { environmentId: string; categoryId: string } | null }): Promise<AddResult> {
   const name = (input.file.name || "documento").slice(0, 160);
   const extension = extensionOf(name);
   if (input.file.size === 0) return { ok: false, error: "O arquivo está vazio.", status: 400 };
@@ -91,13 +93,17 @@ export async function addDocument(input: { scope: DocumentScope; userId: string;
   const detail = `${extraction.detail}${remaining < 0 ? ` Só os primeiros ${MAX_CHARS.toLocaleString("pt-BR")} caracteres entraram na base.` : ""}`;
 
   const same = await db.kallyDocument.findFirst({ where: { scope: input.scope, userId: owner, hash, embedModel: model, status: { not: "erro" } }, select: { id: true, status: true } });
-  if (same) return { ok: true, id: same.id, status: same.status, reused: true, detail: "Este conteúdo já está na base." };
+  if (same) {
+    // Mesmo conteúdo enviado para uma pasta: passa a ser daquela pasta (sem reindexar).
+    if (input.folder) await db.kallyDocument.update({ where: { id: same.id }, data: { environmentId: input.folder.environmentId, categoryId: input.folder.categoryId } });
+    return { ok: true, id: same.id, status: same.status, reused: true, detail: input.folder ? "Este conteúdo já estava na base; agora está nesta pasta." : "Este conteúdo já está na base." };
+  }
 
   const previous = await db.kallyDocument.findFirst({ where: { scope: input.scope, userId: owner, origin }, select: { id: true } });
   if (!previous && input.scope === "pessoal" && (await db.kallyDocument.count({ where: { scope: "pessoal", userId: owner } })) >= MAX_PERSONAL_DOCUMENTS) {
     return { ok: false, error: `A sua base já tem ${MAX_PERSONAL_DOCUMENTS} documentos. Remova algum para adicionar outro.`, status: 409 };
   }
-  const data = { title, origin, kind: extraction.kind, hash, chars: fullText.length, embedModel: model, status: "processando", detail };
+  const data = { title, origin, kind: extraction.kind, hash, chars: fullText.length, embedModel: model, status: "processando", detail, ...(input.folder ? { environmentId: input.folder.environmentId, categoryId: input.folder.categoryId } : {}) };
   const document = previous
     ? await db.kallyDocument.update({ where: { id: previous.id }, data })
     : await db.kallyDocument.create({ data: { ...data, scope: input.scope, userId: owner } });
@@ -140,7 +146,7 @@ export async function deleteDocument(id: string, userId: string, platformAdmin: 
  * No máximo três trechos por documento (com dois, o fim de uma lista longa ficava de fora: a LGPD
  * saía com nove das dez bases), para a resposta não depender de uma fonte só.
  */
-export async function searchDocuments(input: { userId: string; query: string; limit?: number; institutional?: boolean; personal?: boolean }): Promise<{ hits: DocumentHit[]; ms: number }> {
+export async function searchDocuments(input: { userId: string; query: string; limit?: number; institutional?: boolean; personal?: boolean; /** pasta da conversa: os documentos dela vêm antes */ categoryId?: string | null }): Promise<{ hits: DocumentHit[]; ms: number }> {
   const started = Date.now();
   const profile = embedProfile();
   const docs = await db.kallyDocument.findMany({
@@ -149,7 +155,7 @@ export async function searchDocuments(input: { userId: string; query: string; li
       embedModel: profile.model,
       OR: [...(input.personal !== false ? [{ scope: "pessoal", userId: input.userId }] : []), ...(input.institutional !== false ? [{ scope: "institucional" }] : [])],
     },
-    select: { id: true, scope: true, title: true, origin: true, updatedAt: true },
+    select: { id: true, scope: true, title: true, origin: true, updatedAt: true, categoryId: true },
   });
   if (!docs.length) return { hits: [], ms: Date.now() - started };
 
@@ -182,8 +188,10 @@ export async function searchDocuments(input: { userId: string; query: string; li
       const semantic = na && nb ? dot / Math.sqrt(na * nb) : 0;
       if (semantic < minimum) continue;
       // Palavras em comum só desempatam: o significado é que decide.
-      const score = semantic + Math.min(scoreChunk(chunk.text, terms) / 10, 1) * 0.04;
-      scored.push({ documentId: d.id, scope: d.scope as DocumentScope, title: d.title, origin: d.origin, label: chunk.label, text: chunk.text, score });
+      // Documento da pasta da conversa: um empurrão, como os pensamentos da pasta (só desempata entre trechos que já tratam do assunto).
+      const inFolder = !!input.categoryId && d.categoryId === input.categoryId;
+      const score = semantic + Math.min(scoreChunk(chunk.text, terms) / 10, 1) * 0.04 + (inFolder ? FOLDER_BOOST : 0);
+      scored.push({ documentId: d.id, scope: d.scope as DocumentScope, title: d.title, origin: d.origin, label: chunk.label, text: chunk.text, score, ...(inFolder ? { inFolder } : {}) });
     }
   }
   scored.sort((a, b) => b.score - a.score);
