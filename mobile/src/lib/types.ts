@@ -158,7 +158,7 @@ export type FieldErrors = Record<string, string[] | undefined>;
 
 export type KallyMode = "auto" | "chat" | "ideia" | "revisar" | "aprender";
 /** kind: post/projeto/rascunho/conversa (do ambiente) ou web (externa, com url). */
-export type KallySource = { title: string; slug: string; kind?: "post" | "projeto" | "rascunho" | "conversa" | "web" | "documento" | "referencia"; url?: string };
+export type KallySource = { title: string; slug: string; kind?: "post" | "projeto" | "rascunho" | "conversa" | "web" | "documento" | "referencia"; url?: string; /** trecho usado (a folha do marcador [n]) */ excerpt?: string };
 /** Documento das bases da Kally: pessoal (só da pessoa) ou institucional (de referência, para todos). */
 export type KallyDocument = {
   id: string;

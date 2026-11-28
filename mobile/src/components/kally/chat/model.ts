@@ -9,6 +9,8 @@ export type Message = {
   role: "user" | "assistant";
   content: string;
   sources?: KallySource[];
+  /** a Kally conferiu a resposta (verificador da Tarefa 4): quantos trechos corrigiu */
+  verified?: { applied: number; sources: boolean };
   review?: KallyReview;
   /** texto colado para revisão (para aplicar as sugestões sem um post) */
   reviewSource?: string;

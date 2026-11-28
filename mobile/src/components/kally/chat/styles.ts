@@ -40,6 +40,8 @@ export const styles = StyleSheet.create({
   card: { marginTop: space.md, padding: space.md, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong, backgroundColor: colors.surfaceRaised },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginTop: space.md },
   suggestion: { flexDirection: "row", gap: space.sm, paddingVertical: space.xs },
+  sourceNumber: { fontWeight: "600", backgroundColor: colors.violet900, borderRadius: 4, overflow: "hidden" },
+  verifiedRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: space.sm },
   sources: { marginTop: space.sm, paddingTop: space.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, gap: space.xs },
   link: { flexDirection: "row", alignItems: "center", gap: space.xs },
   note: { paddingHorizontal: space.lg },
