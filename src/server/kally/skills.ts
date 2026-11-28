@@ -1,0 +1,152 @@
+import "server-only";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+
+/**
+ * Skills da Kally (Tarefa 3, 27/11/2026): cada habilidade é uma pasta com instruções, exemplos e bateria (skills/README.md).
+ * Só a seção "## Instruções" do SKILL.md vai para o prompt.
+ *
+ * De onde vêm, em ordem:
+ *   1. o repositório próprio (KALLY_SKILLS_REPO, ex.: "AtsuGPT/kally-skills"), numa tag (KALLY_SKILLS_TAG, ex.: "v1.0.0";
+ *      "release" segue a release mais nova), com KALLY_SKILLS_TOKEN (só leitura) se for privado. Baixado em segundo
+ *      plano, guardado em .cache/kally-skills/<tag>/ e conferido de novo a cada 10 minutos;
+ *   2. a cópia em cache da última tag baixada, se o GitHub não responder;
+ *   3. a cópia que vai junto com o site (skills/ na raiz), lida na hora.
+ * Quem usa (help.ts) ainda tem o texto antigo no código como último recurso: uma skill que não carrega nunca deixa a
+ * Kally sem regra.
+ *
+ * Segurança: skill é texto, nunca código. Só entram nomes listados em indice.json, no formato esperado e até 12 mil
+ * caracteres de instruções; o que vem do repositório passou por revisão (pull request) antes de virar tag.
+ */
+
+export type Skill = { name: string; version: string; description: string; when: string; instructions: string; source: string };
+
+const MAX_INSTRUCTIONS = 12_000;
+const NAME = /^[a-z0-9-]{1,40}$/;
+const REFRESH_MS = 10 * 60_000;
+const LOCAL_DIR = () => path.join(process.cwd(), "skills");
+const CACHE_DIR = () => path.join(process.cwd(), ".cache", "kally-skills");
+
+type Registry = { __kallySkills?: Map<string, Skill>; __kallySkillsAt?: number; __kallySkillsLoading?: Promise<void>; __kallySkillsTag?: string | null; __kallySkillsError?: string | null };
+const registry = globalThis as typeof globalThis & Registry;
+
+/** Lê o SKILL.md: cabeçalho entre "---" e a seção de instruções (até o próximo "## " fora de bloco de código). */
+export function parseSkill(text: string, expectedName: string, source: string): Skill | null {
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  if (lines[0]?.trim() !== "---") return null;
+  const end = lines.indexOf("---", 1);
+  if (end < 0) return null;
+  const head: Record<string, string> = {};
+  for (const line of lines.slice(1, end)) {
+    const at = line.indexOf(":");
+    if (at > 0) head[line.slice(0, at).trim()] = line.slice(at + 1).trim();
+  }
+  if (head.nome !== expectedName || !NAME.test(expectedName)) return null;
+  const start = lines.findIndex((l, i) => i > end && /^##\s+Instru[cç][oõ]es\s*$/i.test(l));
+  if (start < 0) return null;
+  const body: string[] = [];
+  let fenced = false;
+  for (const line of lines.slice(start + 1)) {
+    if (line.trim().startsWith("```")) fenced = !fenced;
+    if (!fenced && /^##\s/.test(line)) break;
+    body.push(line);
+  }
+  const instructions = body.join("\n").trim();
+  if (!instructions || instructions.length > MAX_INSTRUCTIONS) return null;
+  return { name: expectedName, version: head.versao ?? "0.0.0", description: head.descricao ?? "", when: head.quando ?? "", instructions, source };
+}
+
+/** Lê uma pasta de skills (indice.json + <nome>/SKILL.md). */
+function readDir(dir: string, source: string): Map<string, Skill> {
+  const out = new Map<string, Skill>();
+  try {
+    const index = JSON.parse(readFileSync(path.join(dir, "indice.json"), "utf8")) as { skills?: unknown };
+    for (const name of Array.isArray(index.skills) ? index.skills : []) {
+      if (typeof name !== "string" || !NAME.test(name)) continue;
+      const file = path.join(dir, name, "SKILL.md");
+      if (!existsSync(file)) continue;
+      const skill = parseSkill(readFileSync(file, "utf8"), name, source);
+      if (skill) out.set(name, skill);
+    }
+  } catch {
+    // pasta ausente ou índice inválido: nada desta fonte
+  }
+  return out;
+}
+
+function remoteConfig() {
+  const repo = (process.env.KALLY_SKILLS_REPO || "").trim();
+  return { repo: /^[\w.-]+\/[\w.-]+$/.test(repo) ? repo : "", tag: (process.env.KALLY_SKILLS_TAG || "").trim(), token: process.env.KALLY_SKILLS_TOKEN || "" };
+}
+
+async function github(pathname: string, raw: boolean) {
+  const { token } = remoteConfig();
+  const r = await fetch(`https://api.github.com${pathname}`, {
+    headers: { Accept: raw ? "application/vnd.github.raw+json" : "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "kally-skills", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!r.ok) throw new Error(`GitHub ${r.status} em ${pathname.split("?")[0]}`);
+  return raw ? r.text() : (r.json() as Promise<Record<string, unknown>>);
+}
+
+/** Baixa a tag configurada para o cache local e carrega dela. Nunca lança: o erro fica em skillsStatus(). */
+async function refreshRemote() {
+  const cfg = remoteConfig();
+  if (!cfg.repo || !cfg.tag) return;
+  try {
+    const tag = cfg.tag === "release" ? String(((await github(`/repos/${cfg.repo}/releases/latest`, false)) as { tag_name?: string }).tag_name ?? "") : cfg.tag;
+    if (!/^[\w.-]{1,60}$/.test(tag)) throw new Error("tag inválida");
+    const dir = path.join(CACHE_DIR(), tag);
+    if (!existsSync(path.join(dir, "indice.json"))) {
+      const ref = `?ref=${encodeURIComponent(tag)}`;
+      const indexText = String(await github(`/repos/${cfg.repo}/contents/indice.json${ref}`, true));
+      const index = JSON.parse(indexText) as { skills?: unknown };
+      const names = (Array.isArray(index.skills) ? index.skills : []).filter((n): n is string => typeof n === "string" && NAME.test(n));
+      const files = await Promise.all(names.map(async (name) => [name, String(await github(`/repos/${cfg.repo}/contents/${name}/SKILL.md${ref}`, true))] as const));
+      for (const [name, text] of files) {
+        mkdirSync(path.join(dir, name), { recursive: true });
+        writeFileSync(path.join(dir, name, "SKILL.md"), text, "utf8");
+      }
+      writeFileSync(path.join(dir, "indice.json"), JSON.stringify({ skills: names }), "utf8");
+    }
+    const loaded = readDir(dir, `github:${cfg.repo}@${tag}`);
+    if (loaded.size) {
+      registry.__kallySkills = new Map([...readDir(LOCAL_DIR(), "local"), ...loaded]);
+      registry.__kallySkillsTag = tag;
+      registry.__kallySkillsError = null;
+    }
+  } catch (cause) {
+    registry.__kallySkillsError = cause instanceof Error ? cause.message : String(cause);
+    console.warn("Kally skills: fiquei com a cópia local:", registry.__kallySkillsError);
+  }
+}
+
+/** Skills carregadas agora. Na primeira chamada, a cópia local (síncrona); o repositório atualiza em segundo plano. */
+function skills(): Map<string, Skill> {
+  if (!registry.__kallySkills) registry.__kallySkills = readDir(LOCAL_DIR(), "local");
+  const now = Date.now();
+  if (remoteConfig().repo && !registry.__kallySkillsLoading && now - (registry.__kallySkillsAt ?? 0) > REFRESH_MS) {
+    registry.__kallySkillsAt = now;
+    registry.__kallySkillsLoading = refreshRemote().finally(() => {
+      registry.__kallySkillsLoading = undefined;
+    });
+  }
+  return registry.__kallySkills;
+}
+
+/** Instruções da skill para o prompt, ou null (quem chama usa a regra antiga do código). KALLY_SKILLS="0" desliga. */
+export function skillInstructions(name: string): string | null {
+  if (process.env.KALLY_SKILLS === "0") return null;
+  return skills().get(name)?.instructions ?? null;
+}
+
+/** Para o registro e o painel: de onde cada skill veio e a versão. */
+export function skillsStatus() {
+  return { tag: registry.__kallySkillsTag ?? null, error: registry.__kallySkillsError ?? null, skills: [...skills().values()].map((s) => ({ name: s.name, version: s.version, source: s.source })) };
+}
+
+/** Testes: esquece o que foi carregado. */
+export function resetSkills() {
+  registry.__kallySkills = undefined;
+  registry.__kallySkillsAt = 0;
+}

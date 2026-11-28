@@ -1,0 +1,117 @@
+/**
+ * Bateria de uma skill (Tarefa 3): roda os casos de skills/<nome>/bateria.json no modelo principal (Kally 32 pela API) com
+ * a regra do código ("codigo") e com a skill ("skill"), e mostra, por verificação, quantos casos passaram em cada uma.
+ * É o "ficou igual ou melhor?" antes de publicar uma versão nova da skill.
+ *
+ *   npx tsx --env-file=.env --tsconfig tests/tsconfig.json tests/bench-skill.ts provas [--max-usd 0.10] [--variantes codigo,skill]
+ *
+ * Pago: uma chamada por caso e variante (o 120B custa frações de centavo por pedido). Para no teto da rodada.
+ */
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { completeChat } from "@/server/ai";
+import { costOf } from "@/server/ai/spend";
+import { HELP_RULE, QUIZ_RULE_BUILTIN, quizRule } from "@/server/kally/help";
+import { checkQuizzes } from "@/server/kally/quiz-check";
+
+Object.assign(process.env, { KALLY_REMOTE_ENABLED: "1", KALLY_REMOTE_MODEL: process.env.KALLY_REMOTE_MODEL || "openai/gpt-oss-120b", KALLY_REMOTE_HOSTED: "1", KALLY_REMOTE_REASONING: "effort" });
+
+const args = process.argv.slice(2);
+const name = args.find((a) => !a.startsWith("--")) ?? "provas";
+const opt = (n: string) => (args.includes(`--${n}`) ? args[args.indexOf(`--${n}`) + 1] : undefined);
+const maxUsd = Number(opt("max-usd") ?? 0.1);
+const variants = (opt("variantes") ?? "codigo,skill").split(",");
+
+type Case = { id: string; mensagem: string; perguntas?: number; verificar: string[] };
+const battery = JSON.parse(readFileSync(path.join(process.cwd(), "skills", name, "bateria.json"), "utf8")) as { casos: Case[] };
+
+/** O texto da regra em cada variante (por enquanto só a skill provas tem par no código). */
+const RULE: Record<string, Record<string, () => string>> = { provas: { codigo: () => QUIZ_RULE_BUILTIN, skill: () => quizRule() } };
+
+type Question = { options: string[]; correct: number; explained: boolean };
+function parseQuiz(text: string): { found: boolean; tema: boolean; questions: Question[] } {
+  const blocks = [...text.matchAll(/```quiz\s*\n([\s\S]*?)```/g)].map((m) => m[1]);
+  const questions: Question[] = [];
+  let tema = false;
+  for (const block of blocks) {
+    let q: Question | null = null;
+    for (const raw of block.split("\n")) {
+      const line = raw.trim();
+      if (/^tema:/i.test(line)) tema = true;
+      else if (line.startsWith("? ")) questions.push((q = { options: [], correct: 0, explained: false }));
+      else if (q && /^[-*] /.test(line)) {
+        q.options.push(line.slice(2));
+        if (line.startsWith("* ")) q.correct += 1;
+      } else if (q && line.startsWith("> ")) q.explained = true;
+    }
+  }
+  return { found: blocks.length > 0, tema, questions };
+}
+
+const CHECKS: Record<string, (text: string, c: Case) => boolean> = {
+  quiz: (t) => parseQuiz(t).found,
+  tema: (t) => parseQuiz(t).tema,
+  uma_certa: (t) => parseQuiz(t).questions.length > 0 && parseQuiz(t).questions.every((q) => q.correct === 1),
+  opcoes: (t) => parseQuiz(t).questions.length > 0 && parseQuiz(t).questions.every((q) => q.options.length >= 3 && q.options.length <= 4),
+  explicacao: (t) => parseQuiz(t).questions.length > 0 && parseQuiz(t).questions.every((q) => q.explained),
+  sem_latex: (t) => !/\\(frac|sqrt|times|cdot|le|ge)\b|\$[^$\n]+\$/.test(t),
+  // contas: dá para conferir (cada questão numérica tem uma "= conta" válida, numa linha própria) …
+  contas: (t) => {
+    const r = checkQuizzes(t);
+    return r.checked > 0 && !r.problems.some((p) => /sem a linha|não é uma conta válida/.test(p.text));
+  },
+  // … e, conferida, a alternativa marcada bate com a conta (o que o conserto de questões corrige na produção).
+  contas_certas: (t) => checkQuizzes(t).checked > 0 && checkQuizzes(t).problems.length === 0,
+  perguntas: (t, c) => !c.perguntas || parseQuiz(t).questions.length === c.perguntas,
+};
+
+async function main() {
+  if (!RULE[name]) throw new Error(`a skill ${name} ainda não tem par no código para comparar`);
+  let spent = 0;
+  const tally: Record<string, Record<string, [number, number]>> = {};
+  const answers: string[] = [`# Bateria da skill ${name}\n`];
+  for (const variant of variants) {
+    tally[variant] = {};
+    for (const c of battery.casos) {
+      if (spent >= maxUsd) {
+        console.warn(`teto de US$ ${maxUsd} atingido: parando`);
+        break;
+      }
+      const system = ["Você é a Kally, assistente de estudos do Minha Mente. Responda em português do Brasil.", HELP_RULE, RULE[name][variant]()].join("\n");
+      let usd = 0;
+      const text = await completeChat(
+        [
+          { role: "system", content: system },
+          { role: "user", content: c.mensagem },
+        ],
+        { target: "remote", temperature: 0.4, maxTokens: 3_000, timeoutMs: 120_000, think: false },
+      ).catch((e) => `ERRO: ${e instanceof Error ? e.message : e}`);
+      // completeChat não devolve o uso: estimativa pelos tokens (~3,2 caracteres por token).
+      usd = costOf(process.env.KALLY_REMOTE_MODEL!, { prompt_tokens: Math.ceil((system.length + c.mensagem.length) / 3.2), completion_tokens: Math.ceil(text.length / 3.2) });
+      spent += usd;
+      const failed: string[] = [];
+      for (const v of c.verificar) {
+        const ok = CHECKS[v](text, c);
+        const row = (tally[variant][v] ??= [0, 0]);
+        row[0] += ok ? 1 : 0;
+        row[1] += 1;
+        if (!ok) failed.push(v);
+      }
+      console.info(`${variant.padEnd(7)} ${c.id.padEnd(14)} ${failed.length ? `falhou: ${failed.join(", ")}` : "ok"}`);
+      answers.push(`\n## ${variant} · ${c.id}${failed.length ? ` · falhou: ${failed.join(", ")}` : ""}\n\n> ${c.mensagem}\n\n${text}\n`);
+    }
+  }
+  const checks = [...new Set(battery.casos.flatMap((c) => c.verificar))];
+  const table = [`| Verificação | ${variants.join(" | ")} |`, `| --- | ${variants.map(() => "---").join(" | ")} |`, ...checks.map((v) => `| ${v} | ${variants.map((x) => (tally[x][v] ? `${tally[x][v][0]}/${tally[x][v][1]}` : "—")).join(" | ")} |`)];
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+  const dir = path.join(process.cwd(), "logs", "bench-skill");
+  mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, `${name}-${stamp}.md`);
+  writeFileSync(file, `${table.join("\n")}\n\nGasto estimado: US$ ${spent.toFixed(4)}\n${answers.join("")}`, "utf8");
+  console.info(`\n${table.join("\n")}\n\nGasto estimado da rodada: US$ ${spent.toFixed(4)} · ${path.relative(process.cwd(), file)}`);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

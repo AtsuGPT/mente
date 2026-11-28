@@ -48,6 +48,9 @@ const close = (a: number, b: number) => Math.abs(a - b) <= Math.max(1e-9, Math.a
 
 type Parsed = { prompt: string; options: { text: string; right: boolean }[]; expr: string | null };
 
+/** "= 150/3" no fim de uma linha: só números, operadores, parênteses e sqrt/pow (nunca "= 60 km/h"). */
+export const TRAILING_EXPR = /\s=\s*((?:[\d.,\s()+\-*/^]|\*\*|sqrt|pow|Math\.)*[+\-*/^][\d.,\s()+\-*/^a-z]*)\s*$/;
+
 function parseBlock(body: string): Parsed[] {
   const out: Parsed[] = [];
   let cur: Parsed | null = null;
@@ -58,6 +61,12 @@ function parseBlock(body: string): Parsed[] {
       out.push(cur);
     } else if (cur && /^[-*]\s/.test(t)) cur.options.push({ text: t.slice(2).trim(), right: t.startsWith("*") });
     else if (cur && t.startsWith("=")) cur.expr = t.slice(1).trim();
+    // A conta escrita no fim da explicação ("> … = 50 km/h. = 150/3"), como o modelo às vezes faz (bateria da skill
+    // provas, 27/11): vale como a linha "= conta" quando não houver uma própria.
+    else if (cur && !cur.expr && t.startsWith(">")) {
+      const tail = t.match(TRAILING_EXPR);
+      if (tail) cur.expr = tail[1].trim();
+    }
   }
   return out;
 }
