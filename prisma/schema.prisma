@@ -7,13 +7,17 @@
 // dados anteriores aos ambientes continuam nele sem nenhuma cópia.
 
 generator client {
-  provider = "prisma-client-js"
-  output   = "../src/generated/prisma"
+  provider        = "prisma-client-js"
+  output          = "../src/generated/prisma"
+  previewFeatures = ["postgresqlExtensions"]
 }
 
+// Postgres desde a Tarefa 7 (28/11/2026), com a extensão pgvector para os vetores da Kally.
+// Mudanças de tabela: `npx prisma migrate dev --name <nome>` (dev) e `npx prisma migrate deploy` (produção).
 datasource db {
-  provider = "sqlite"
-  url      = env("DATABASE_URL")
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [vector]
 }
 
 enum PostStatus {
@@ -272,8 +276,9 @@ model KallyChunk {
   chunk         Int
   hash          String
   text          String
-  /// Vetor em JSON.
-  vector        String
+  /// Vetor (pgvector). Sem número fixo de dimensões: trocar o modelo de embeddings não exige mudar a tabela; a busca
+  /// compara só vetores do mesmo tamanho da pergunta. Gravado e lido por SQL (src/server/vectors.ts).
+  vector        Unsupported("vector")
   updatedAt     DateTime @updatedAt
 
   environment Environment @relation(fields: [environmentId], references: [id], onDelete: Cascade)
@@ -328,8 +333,8 @@ model KallyDocumentChunk {
   /// Onde o trecho está no documento: "p. 3", "texto", "linhas 2–40".
   label      String
   text       String
-  /// Vetor Float32 em bytes (4 bytes por dimensão).
-  vector     Bytes
+  /// Vetor (pgvector), gravado e lido por SQL (src/server/vectors.ts).
+  vector     Unsupported("vector")
 
   document KallyDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
 
@@ -348,8 +353,8 @@ model KallyMemory {
   kind           String    @default("fato")
   /// Conversa de onde veio (nula se a conversa foi apagada).
   conversationId String?
-  /// Vetor Float32 em bytes (4 bytes por dimensão), do mesmo modelo de embeddings das bases.
-  vector         Bytes
+  /// Vetor (pgvector), do mesmo modelo de embeddings das bases; gravado e lido por SQL (src/server/vectors.ts).
+  vector         Unsupported("vector")
   embedModel     String
   uses           Int       @default(0)
   lastUsedAt     DateTime?
@@ -494,4 +499,19 @@ model ArtifactFavorite {
 
   @@id([userId, artifactId])
   @@index([artifactId])
+}
+
+/// O que o roteador LPF (src/server/kally/lpf.ts) aprendeu com os pedidos de verdade, por modelo e classe de pedido
+/// (Tarefa 7, 04/12/2026; antes ficava em logs/kally-lpf.json). Acertos e falhas são somados; tempo até o 1º texto (ms)
+/// e tamanho da resposta (out, tokens) são médias móveis.
+model KallyLpfScore {
+  model     String
+  taskClass String
+  ok        Int      @default(0)
+  fail      Int      @default(0)
+  ms        Int      @default(0)
+  out       Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  @@id([model, taskClass])
 }

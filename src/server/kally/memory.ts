@@ -2,6 +2,7 @@ import "server-only";
 import { completeChat, embedDocuments, embedProfile, embedQueries } from "@/server/ai";
 import { remoteConfig, remoteHealth } from "@/server/ai/remote";
 import { db } from "@/lib/db";
+import { cosineScore, newId, sameDims, vectorParam } from "@/server/vectors";
 
 /**
  * Memória da Kally: pedaços de informação que a pessoa deu numa conversa SALVA, para as próximas respostas
@@ -31,18 +32,13 @@ const RECALL_MIN = 0.42;
 /** a partir daqui, um item novo é o mesmo de um já guardado (atualiza em vez de duplicar) */
 const SAME_MIN = 0.86;
 
-const toBytes = (v: number[]) => Buffer.from(new Float32Array(v).buffer);
-const fromBytes = (b: Uint8Array) => new Float32Array(b.buffer, b.byteOffset, Math.floor(b.byteLength / 4));
-function cosine(a: ArrayLike<number>, b: ArrayLike<number>) {
-  let dot = 0;
-  let na = 0;
-  let nb = 0;
-  for (let i = 0; i < Math.min(a.length, b.length); i++) {
-    dot += a[i] * b[i];
-    na += a[i] * a[i];
-    nb += b[i] * b[i];
-  }
-  return na && nb ? dot / Math.sqrt(na * nb) : 0;
+/** Itens desta pessoa no ambiente, do modelo atual, com a nota de cosseno contra `vector` (calculada no Postgres). */
+function scored(environmentId: string, userId: string, model: string, vector: number[], min: number, limit: number) {
+  return db.$queryRaw<{ id: string; text: string; kind: string; score: number }[]>`
+    SELECT "id", "text", "kind", ${cosineScore('"vector"', vector)} AS "score" FROM "KallyMemory"
+    WHERE "environmentId" = ${environmentId} AND "userId" = ${userId} AND "embedModel" = ${model} AND ${sameDims('"vector"', vector)}
+      AND ${cosineScore('"vector"', vector)} >= ${min}
+    ORDER BY "score" DESC LIMIT ${limit}`;
 }
 
 export async function listMemories(environmentId: string, userId: string) {
@@ -67,14 +63,10 @@ export async function clearMemories(environmentId: string, userId: string) {
 export async function recallMemories(environmentId: string, userId: string, query: string, limit = 6): Promise<{ id: string; text: string; kind: string; score: number }[]> {
   if (!memoryEnabled() || !query.trim()) return [];
   try {
-    const rows = await db.kallyMemory.findMany({ where: { environmentId, userId, embedModel: embedProfile().model }, select: { id: true, text: true, kind: true, vector: true } });
-    if (!rows.length) return [];
+    const model = embedProfile().model;
+    if (!(await db.kallyMemory.count({ where: { environmentId, userId, embedModel: model } }))) return [];
     const [q] = await embedQueries([query.slice(0, 1_000)]);
-    const hits = rows
-      .map((r) => ({ id: r.id, text: r.text, kind: r.kind, score: cosine(q, fromBytes(r.vector)) }))
-      .filter((r) => r.score >= RECALL_MIN)
-      .sort((a, b) => b.score - a.score)
-      .slice(0, limit);
+    const hits = (await scored(environmentId, userId, model, q, RECALL_MIN, limit)).map((h) => ({ ...h, score: Number(h.score) }));
     if (hits.length) {
       void db.kallyMemory.updateMany({ where: { id: { in: hits.map((h) => h.id) } }, data: { uses: { increment: 1 }, lastUsedAt: new Date() } }).catch(() => undefined);
     }
@@ -213,14 +205,15 @@ export function grounded(item: string, message: string) {
 async function saveItems(environmentId: string, userId: string, conversationId: string | null, items: { text: string; kind: MemoryKind }[]) {
   const model = embedProfile().model;
   const vectors = await embedDocuments(items.map((i) => i.text));
-  const existing = await db.kallyMemory.findMany({ where: { environmentId, userId, embedModel: model }, select: { id: true, vector: true } });
   const saved: string[] = [];
   for (const [i, item] of items.entries()) {
-    const same = existing.map((e) => ({ id: e.id, score: cosine(vectors[i], fromBytes(e.vector)) })).sort((a, b) => b.score - a.score)[0];
-    if (same && same.score >= SAME_MIN) {
-      await db.kallyMemory.update({ where: { id: same.id }, data: { text: item.text, kind: item.kind, vector: toBytes(vectors[i]), conversationId } });
+    // O item mais parecido já guardado (no Postgres); acima de SAME_MIN é o mesmo e é atualizado.
+    const [same] = await scored(environmentId, userId, model, vectors[i], SAME_MIN, 1);
+    if (same) {
+      await db.$executeRaw`UPDATE "KallyMemory" SET "text" = ${item.text}, "kind" = ${item.kind}, "vector" = ${vectorParam(vectors[i])}, "conversationId" = ${conversationId}, "updatedAt" = NOW() WHERE "id" = ${same.id}`;
     } else {
-      await db.kallyMemory.create({ data: { environmentId, userId, text: item.text, kind: item.kind, conversationId, vector: toBytes(vectors[i]), embedModel: model } });
+      await db.$executeRaw`INSERT INTO "KallyMemory" ("id", "environmentId", "userId", "text", "kind", "conversationId", "vector", "embedModel", "updatedAt")
+        VALUES (${newId()}, ${environmentId}, ${userId}, ${item.text}, ${item.kind}, ${conversationId}, ${vectorParam(vectors[i])}, ${model}, NOW())`;
     }
     saved.push(item.text);
   }

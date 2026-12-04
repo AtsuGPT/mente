@@ -81,7 +81,7 @@ async function favoriteSet(access: Access, ids: string[]) {
 export async function listArtifacts(access: Access, filters: { q?: string; kind?: string; category?: string; favorites?: boolean; mine?: boolean } = {}) {
   const and: Prisma.ArtifactWhereInput[] = [visibleWhere(access)];
   const q = filters.q?.trim().slice(0, 80);
-  if (q) and.push({ OR: [{ title: { contains: q } }, { description: { contains: q } }, { category: { contains: q } }] });
+  if (q) and.push({ OR: [{ title: { contains: q, mode: "insensitive" } }, { description: { contains: q, mode: "insensitive" } }, { category: { contains: q, mode: "insensitive" } }] });
   if (filters.kind && (ARTIFACT_KINDS as readonly string[]).includes(filters.kind)) and.push({ kind: filters.kind });
   if (filters.category) and.push({ category: filters.category });
   if (filters.mine && access.userId) and.push({ authorId: access.userId });
@@ -178,12 +178,13 @@ async function editable(access: Access, id: string) {
 export async function addVersion(access: Access, id: string, input: { source: string; note?: string; origin?: string; title?: string; description?: string }) {
   const row = await editable(access, id);
   const { artifact, warnings } = check({ title: input.title || row.title, kind: row.kind, description: input.description ?? row.description, category: row.category, format: row.format, source: input.source });
-  // Número da versão dentro de uma transação: duas gravações ao mesmo tempo não pegam o mesmo número.
+  // Número da versão: primeiro o incremento (no Postgres ele trava a linha do artefato até o fim da transação), depois a
+  // versão com o número que voltou. Ler e somar 1 não basta no Postgres: duas gravações ao mesmo tempo leriam o mesmo
+  // número (no SQLite não acontecia, porque ele faz uma escrita por vez).
   const version = await db.$transaction(async (tx) => {
-    const fresh = await tx.artifact.findUniqueOrThrow({ where: { id }, select: { version: true } });
-    const number = fresh.version + 1;
+    const { version: number } = await tx.artifact.update({ where: { id }, data: { version: { increment: 1 } }, select: { version: true } });
     await tx.artifactVersion.create({ data: { artifactId: id, number, source: artifact.source, note: (input.note || "Nova versão").slice(0, LIMITS.note), origin: input.origin ?? "manual", authorId: access.userId } });
-    await tx.artifact.update({ where: { id }, data: { version: number, ...(input.title ? { title: artifact.title } : {}), ...(input.description !== undefined ? { description: artifact.description } : {}) } });
+    await tx.artifact.update({ where: { id }, data: { ...(input.title ? { title: artifact.title } : {}), ...(input.description !== undefined ? { description: artifact.description } : {}) } });
     return number;
   });
   return { id, version, warnings };
