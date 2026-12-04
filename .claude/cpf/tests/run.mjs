@@ -182,6 +182,34 @@ test('global: install-global preserva o que é pessoal, é idempotente e o motor
   assert.equal(own.status, 0); assert.equal(own.stdout, '');
 });
 
+test('auto-update: baixa a versão nova da origem, avisa uma vez, respeita 24 h e CPF_AUTO_UPDATE=0', () => {
+  const H = path.join(TMP, 'home'); const E = path.join(H, '.claude/cpf-engine');
+  const genv = { HOME: H, USERPROFILE: H };
+  const outro = path.join(TMP, 'outro');
+  const head = execSync('git rev-parse --short HEAD', { cwd: TMP }).toString().trim();
+  const setInstall = (v, at) => fs.writeFileSync(path.join(E, 'install.json'), JSON.stringify({ source: 'file://' + TMP, version: v, installedAt: at }));
+  const run = (args, extra = {}) => spawnSync('node', [path.join(E, 'cpf.mjs'), ...args], { cwd: outro, input: '{}', env: { ...env, ...genv, CLAUDE_PROJECT_DIR: outro, ...extra }, encoding: 'utf8' });
+  setInstall('antiga', '2020-01-01T00:00:00Z'); fs.rmSync(path.join(E, 'update.json'), { force: true });
+  assert.match(run(['self-update']).stdout, /atualizado/);
+  let upd = JSON.parse(fs.readFileSync(path.join(E, 'update.json'), 'utf8'));
+  assert.equal(upd.to, head); assert.equal(JSON.parse(fs.readFileSync(path.join(E, 'install.json'), 'utf8')).version, head);
+  assert.match(run(['self-update']).stdout, /em dia/);
+  fs.writeFileSync(path.join(E, 'update.json'), JSON.stringify({ ...upd, result: 'atualizado', announced: false, lastCheck: new Date().toISOString() }));
+  assert.match(run(['hook', 'session-start']).stdout, /Atualizado automaticamente: antiga → /);
+  assert.doesNotMatch(run(['hook', 'session-start']).stdout, /Atualizado automaticamente/, 'avisa uma vez só');
+  // Checagem de 24 h: com tudo antigo e CPF_AUTO_UPDATE=0 nada acontece; sem a variável, marca a checagem e dispara em segundo plano.
+  setInstall(head, '2020-01-01T00:00:00Z'); fs.writeFileSync(path.join(E, 'update.json'), JSON.stringify({ lastCheck: '2020-01-01T00:00:00Z' }));
+  run(['hook', 'session-start'], { CPF_AUTO_UPDATE: '0' });
+  assert.equal(JSON.parse(fs.readFileSync(path.join(E, 'update.json'), 'utf8')).lastCheck, '2020-01-01T00:00:00Z');
+  const t0 = Date.now(); run(['hook', 'session-start']);
+  assert.ok(Date.now() - t0 < 5000, 'não segura a abertura da sessão');
+  assert.notEqual(JSON.parse(fs.readFileSync(path.join(E, 'update.json'), 'utf8')).lastCheck, '2020-01-01T00:00:00Z');
+  // Instalação recente (caso da nuvem): não checa.
+  setInstall(head, new Date().toISOString()); fs.writeFileSync(path.join(E, 'update.json'), JSON.stringify({ lastCheck: '2020-01-01T00:00:00Z' }));
+  run(['hook', 'session-start']);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(E, 'update.json'), 'utf8')).lastCheck, '2020-01-01T00:00:00Z');
+});
+
 test('doctor: estrutura real do repositório passa', () => {
   const r = spawnSync('node', [path.join(SRC, 'cpf/scripts/cpf.mjs'), 'doctor'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stdout + r.stderr);

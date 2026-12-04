@@ -2,6 +2,11 @@
 
 Toda mudança no framework (núcleo, hooks, scripts, skills, orçamentos) com o motivo. Mais recente em cima.
 
+## 2026-12-04 — v1.4: atualização automática no PC
+- `install-global` grava origem e versão; `self-update` baixa e reinstala se mudou; o SessionStart global dispara a checagem em segundo plano no máximo 1 vez a cada 24 h e avisa uma vez quando atualiza. `CPF_AUTO_UPDATE=0` desliga.
+- Motivo: o usuário pediu que o CPF do PC se atualize sozinho, como o da nuvem. Testes: 15 cenários + atualização real contra o GitHub.
+- Limite de contexto conhecido por modelo (`KNOWN_MODELS`: 400 mil para Opus/Haiku 5.5, valor do `/autocompact` do usuário) e calibração medida na compactação automática. Motivo: o padrão de 200 mil dava alarme falso; agora o percentual é real.
+
 ## 2026-12-04 — v1.3: cobertura de todas as sessões
 - `cpf/global/CPF-chat.md`: versão do protocolo para as instruções da conta do claude.ai (conversas sem repositório, web/desktop/celular).
 - README: tabela de cobertura por tipo de sessão. Motivo: o usuário exigiu CPF em todas as sessões, não só nas ligadas a um repositório.

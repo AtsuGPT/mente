@@ -173,6 +173,37 @@
         "2026-12-04T17:17:16Z PR #9 mesclado (5009bf0); ambiente mente com setup script",
         "2026-12-04T17:18:05Z Default: github.com liberado + setup script; testado pela rede do Default (instalado, doctor ok)"
       ]
+    },
+    {
+      "id": "T-005",
+      "title": "CPF no PC se atualiza sozinho",
+      "goal": "CPF no PC se atualiza sozinho",
+      "priority": "media",
+      "class": "normal",
+      "state": "em-validacao",
+      "expected": "",
+      "deps": [],
+      "steps": [
+        {
+          "text": "self-update + checagem diária em segundo plano",
+          "done": true
+        },
+        {
+          "text": "Testes",
+          "done": true
+        },
+        {
+          "text": "Docs + PR",
+          "done": true
+        }
+      ],
+      "next": "Usuário pedir o merge do PR #13; no PC: git pull + install-global (uma vez)",
+      "blocker": "",
+      "created": "2026-12-04T17:42:46Z",
+      "updated": "2026-12-04T18:27:10Z",
+      "notes": [
+        "2026-12-04T18:27:10Z Limite 400k por modelo incluído no PR #13"
+      ]
     }
   ]
 }

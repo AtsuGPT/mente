@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { execSync } from 'node:child_process';
+import { execSync, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 // Dois modos. Projeto: o script mora em <repo>/.claude/cpf/scripts/ e os dados ficam ao lado.
@@ -37,7 +37,10 @@ const writeJSON = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true })
 const now = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z');
 const sh = (cmd) => { try { return execSync(cmd, { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return ''; } };
 const die = (msg) => { console.error(`cpf: ${msg}`); process.exit(1); };
-const config = () => ({ contextWindow: 200000, thresholds: { attention: 50, consolidate: 70, preserve: 85 }, statusFreshSeconds: 600, ...readJSON(P.config, {}) });
+// models: ponto da compactação automática por modelo (= 100% útil). Valor da configuração /autocompact do usuário
+// ("near 400k, for your 1M models", 2026-12-04); vale em qualquer projeto. config.json do projeto pode sobrescrever.
+const KNOWN_MODELS = { 'claude-opus-5-5': 400000, 'claude-haiku-5-5': 400000 };
+const config = () => { const c = readJSON(P.config, {}); return { contextWindow: 200000, thresholds: { attention: 50, consolidate: 70, preserve: 85 }, statusFreshSeconds: 600, ...c, models: { ...KNOWN_MODELS, ...(c.models || {}) } }; };
 
 function parseArgs(argv) {
   const pos = [], opt = {};
@@ -242,7 +245,7 @@ function resolveWindow(model, cfg = config()) {
   const ws = cal.windowSize?.[model];
   if (ws?.tokens) return { window: ws.tokens, from: `informado pela statusline em ${ws.at.slice(0, 10)}`, estimate: false };
   const known = cfg.models?.[model] || cfg.models?.[base];
-  if (known) return { window: known, from: 'de config.json → models', estimate: false };
+  if (known) return { window: known, from: 'compactação automática configurada (models)', estimate: false };
   if (/\[1m\]/i.test(model)) return { window: 1_000_000, from: 'presumido 1M pelo sufixo [1m]', estimate: true };
   return { window: cfg.contextWindow, from: 'presumido em config.json até a 1ª compactação automática calibrar', estimate: true };
 }
@@ -437,6 +440,7 @@ function alertOnce(session, key) {
 }
 function cmdHook([event]) {
   const input = readStdin();
+  if (event === 'session-start' && IS_GLOBAL) { maybeAutoUpdate(); const n = updateNotice(); if (n && !PROJECT_HAS_OWN) console.log(n); }
   if (PROJECT_HAS_OWN) return;
   const session = input.session_id || 'sem-sessao';
   try {
@@ -575,7 +579,53 @@ function cmdInstallGlobal() {
   }
   settings.statusLine ||= { type: 'command', command: 'node "$HOME/.claude/cpf-engine/cpf.mjs" statusline' };
   writeJSON(setPath, settings);
+  // Origem e versão, para a atualização automática saber de onde baixar e se mudou.
+  const source = sh('git remote get-url origin');
+  const version = sh('git rev-parse --short HEAD');
+  const prev = readJSON(path.join(engine, 'install.json'), {});
+  writeJSON(path.join(engine, 'install.json'), { source: source || prev.source || '', version: version || '', installedAt: now(), previousVersion: prev.version || '' });
   console.log(`CPF global instalado em ${home}: motor, ${GLOBAL_SKILLS.length} skills, núcleo no CLAUDE.md (entre marcadores) e hooks no settings.json.`);
+}
+
+// ---------- atualização automática (modo global) ----------
+const ENGINE_DIR = path.join(os.homedir(), '.claude', 'cpf-engine');
+const UPDATE_EVERY_H = 24;
+// Chamado no SessionStart: no máximo 1 vez a cada 24 h, dispara a atualização em segundo plano (não atrasa a sessão).
+function maybeAutoUpdate() {
+  if (process.env.CPF_AUTO_UPDATE === '0') return;
+  const inst = readJSON(path.join(ENGINE_DIR, 'install.json'), null);
+  if (!inst?.source) return;
+  const upd = readJSON(path.join(ENGINE_DIR, 'update.json'), {});
+  // Na nuvem o script do ambiente acabou de instalar (installedAt recente): nada a fazer.
+  const last = Math.max(Date.parse(upd.lastCheck || 0) || 0, Date.parse(inst.installedAt || 0) || 0);
+  if (Date.now() - last < UPDATE_EVERY_H * 3600e3) return;
+  writeJSON(path.join(ENGINE_DIR, 'update.json'), { ...upd, lastCheck: now(), result: 'verificando' });
+  const child = spawn(process.execPath, [path.join(ENGINE_DIR, 'cpf.mjs'), 'self-update'], { detached: true, stdio: 'ignore', windowsHide: true });
+  child.unref();
+}
+function updateNotice() {
+  const f = path.join(ENGINE_DIR, 'update.json'); const upd = readJSON(f, null);
+  if (!upd || upd.result !== 'atualizado' || upd.announced) return '';
+  writeJSON(f, { ...upd, announced: true });
+  return `[CPF] Atualizado automaticamente: ${upd.from || '?'} → ${upd.to}.`;
+}
+function cmdSelfUpdate() {
+  const inst = readJSON(path.join(ENGINE_DIR, 'install.json'), null);
+  const f = path.join(ENGINE_DIR, 'update.json');
+  const record = (result, extra = {}) => { writeJSON(f, { ...readJSON(f, {}), lastCheck: now(), result, ...extra }); console.log(`self-update: ${result}`); };
+  if (!inst?.source) return record('sem origem (rode install-global de um clone)');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cpf-update-'));
+  try {
+    const git = (args, cwd) => spawnSync('git', args, { cwd, stdio: 'ignore', windowsHide: true, timeout: 120e3 }).status === 0;
+    const dir = path.join(tmp, 'src');
+    if (!git(['clone', '-q', '--depth', '1', '--filter=blob:none', '--sparse', inst.source, dir]) || !git(['sparse-checkout', 'set', '.claude'], dir))
+      return record('falha ao baixar (sem rede ou sem git); tenta de novo em 24 h');
+    const to = spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: dir, encoding: 'utf8' }).stdout.trim();
+    if (to && to === inst.version) return record('em dia', { version: to });
+    const r = spawnSync(process.execPath, [path.join(dir, '.claude', 'cpf', 'scripts', 'cpf.mjs'), 'install-global'], { cwd: dir, stdio: 'ignore', windowsHide: true });
+    if (r.status !== 0) return record('falha ao instalar a versão nova; a atual continua');
+    record('atualizado', { from: inst.version, to, announced: false });
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }
 
 // ---------- principal ----------
@@ -590,6 +640,7 @@ const HELP = `CPF — Claude Productivity Framework
   context [--transcript f]       ocupação do contexto (métrica real; janela de config.json se a statusline não rodou)
   audit [--save] [--transcript f]  auditoria de desperdício da sessão (releituras, comandos repetidos, maiores saídas)
   init                           cria .claude/cpf/ (memória, tarefas, checkpoints) no projeto atual
+  self-update                    baixa a versão mais nova da origem e reinstala (o hook faz isso sozinho a cada 24 h; CPF_AUTO_UPDATE=0 desliga)
   install-global                 instala o motor em ~/.claude (núcleo, hooks, skills genéricas), sem apagar o que existe
   doctor                         valida estrutura, hooks, skills, orçamentos de tamanho e tarefas
   hook <session-start|user-prompt|pre-compact|stop>   (usado pelos hooks; lê JSON do stdin)
@@ -604,6 +655,7 @@ switch (cmd) {
   case 'doctor': IS_GLOBAL ? cmdDoctorGlobal() : cmdDoctor(); break;
   case 'init': cmdInit(); break;
   case 'install-global': cmdInstallGlobal(); break;
+  case 'self-update': cmdSelfUpdate(); break;
   case 'hook': cmdHook(args); break;
   case 'statusline': cmdStatusline(); break;
   case 'status': console.log(briefing({ source: 'status' }) + '\n' + fmtContext(measureContext())); break;
