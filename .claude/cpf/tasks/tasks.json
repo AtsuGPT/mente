@@ -81,13 +81,16 @@
         },
         {
           "text": "CPF na main (precisa autorização)",
-          "done": false
+          "done": true
         }
       ],
-      "next": "Autorização do usuário para levar o CPF à main",
+      "next": "Usuário revisar e fazer merge do PR #7 (https://github.com/AtsuGPT/mente/pull/7); depois abrir uma sessão nova na main e conferir o briefing",
       "blocker": "",
       "created": "2026-12-04T16:37:09Z",
-      "updated": "2026-12-04T16:39:18Z"
+      "updated": "2026-12-04T16:39:58Z",
+      "notes": [
+        "2026-12-04T16:39:58Z PR #7 aberto"
+      ]
     }
   ]
 }
