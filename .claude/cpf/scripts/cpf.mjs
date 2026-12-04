@@ -400,7 +400,7 @@ function briefing({ source, transcript } = {}) {
   const db = loadTasks();
   const open = db.tasks.filter((t) => OPEN.has(t.state))
     .sort((a, b) => ['alta', 'media', 'baixa'].indexOf(a.priority) - ['alta', 'media', 'baixa'].indexOf(b.priority));
-  const out = [`[CPF] Sessão (${source || 'manual'}). Esta sessão segue o CPF (.claude/CLAUDE.md): triagem do pedido → checar o que já existe → executar → validar de verdade → registrar (tarefa/checkpoint/memória) → commitar o estado.`];
+  const out = [`[CPF] Sessão (${source || 'manual'}). Esta sessão segue o CPF (${IS_GLOBAL && !PROJECT_HAS_OWN ? "~/.claude/CLAUDE.md" : ".claude/CLAUDE.md"}): triagem do pedido → checar o que já existe → executar → validar de verdade → registrar (tarefa/checkpoint/memória) → commitar o estado.`];
   if (IS_GLOBAL && !fs.existsSync(path.join(CPF, 'memory'))) out.push(`Projeto sem dados do CPF ainda. Para trabalho de várias etapas ou que continua depois: \`${CLI_NAME} init\` (cria .claude/cpf/ com memória, tarefas e checkpoints deste projeto).`);
   if (open.length) {
     out.push(`Tarefas abertas (${open.length}):`);
