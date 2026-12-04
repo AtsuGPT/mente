@@ -12,7 +12,7 @@ async function login(u) {
   return (await r.json()).token;
 }
 async function kally(token, body) {
-  const r = await fetch(`${BASE}/env/${ENV}/kally`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
+  const r = await fetch(`${BASE}/env/${ENV}/kally`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}`, "x-consentimento-ia": "1" }, body: JSON.stringify(body) });
   const raw = await r.text();
   let text = "", conversationId = null;
   for (const block of raw.split("\n\n")) {

@@ -51,3 +51,19 @@ export async function readStoredFile(id: string, who: { environmentId: string; u
 export function pdfPages(pdf: Buffer) {
   return (pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) ?? []).length;
 }
+
+/** Apaga os arquivos ainda guardados de uma pessoa (quando ela apaga a conta). */
+export async function apagarArquivosDe(userId: string) {
+  const files = await readdir(DIR()).catch(() => [] as string[]);
+  await Promise.all(
+    files
+      .filter((f) => f.endsWith(".json"))
+      .map(async (f) => {
+        const meta = await readFile(path.join(DIR(), f), "utf8").then((t) => JSON.parse(t) as Meta).catch(() => null);
+        if (meta?.userId !== userId) return;
+        const id = f.slice(0, -".json".length);
+        await rm(path.join(DIR(), `${id}.bin`), { force: true });
+        await rm(path.join(DIR(), f), { force: true });
+      }),
+  );
+}

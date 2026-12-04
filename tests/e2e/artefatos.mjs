@@ -21,7 +21,7 @@ async function login(base) {
 }
 async function ask(base, token, msg) {
   const t0 = Date.now();
-  const r = await fetch(`${base}/env/${ENV}/kally`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify({ message: msg, history: [] }) });
+  const r = await fetch(`${base}/env/${ENV}/kally`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}`, "x-consentimento-ia": "1" }, body: JSON.stringify({ message: msg, history: [] }) });
   const raw = await r.text();
   let text = "", test = null;
   for (const block of raw.split("\n\n")) {

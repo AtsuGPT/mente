@@ -55,6 +55,7 @@ import { asksSaveTopic, folderPromptFor } from "@/server/kally/folder-prompt";
 import { DEV_ENGINE_LABEL, parseDevSettings } from "@/server/kally-dev";
 import { findUserById } from "@/server/users";
 import { envAccess, error, json, readJson, type EnvContext } from "../../../_lib/http";
+import { exigirConsentimentoIa } from "../../../_lib/consentimento";
 import { allowed, BRIEF, namesAuthor, postTopic, remoteWaitMs, resumedNote, siteNames, textField } from "@/server/kally/turn/helpers";
 import { appHistory, readAttachment } from "@/server/kally/turn/input";
 import { reviewTarget } from "@/server/kally/turn/review";
@@ -99,6 +100,9 @@ export async function POST(request: Request, context: EnvContext) {
   if (access instanceof Response) return access;
   if (!access.userId) return error("Entre com sua conta para conversar com a Kally.", 401);
   const userId = access.userId;
+  // A pergunta vai à IA de outras empresas: só com a permissão da pessoa (App Store 5.1.2(i)).
+  const semConsentimento = exigirConsentimentoIa(request);
+  if (semConsentimento) return semConsentimento;
 
   // 300 KB: o pedido pode levar o código do artefato em jogo (até 200 mil caracteres) para a Kally mudar.
   const body = await readJson(request, 300_000);

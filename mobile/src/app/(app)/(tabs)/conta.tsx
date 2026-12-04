@@ -13,6 +13,7 @@ import { GlassIcon, type GlassIconName } from "@/components/ui/glass-icon";
 import { AppText, Button, Touchable } from "@/components/ui/primitives";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { formatHandle } from "@/lib/format";
+import { ApagarConta, PermissaoIaRow } from "@/components/conta-privacidade";
 import { colors, fonts, radius, space, tint } from "@/theme/tokens";
 import { useLayout } from "@/theme/layout";
 
@@ -193,7 +194,7 @@ export default function EnvironmentTab() {
   );
 }
 
-/** A conta da pessoa: nome, base de documentos e sair. */
+/** A conta da pessoa: nome, base de documentos, permissão da IA, sair e apagar a conta. */
 function AccountBlock({ user, baseEnabled, signOut }: { user: ReturnType<typeof useAuth>["user"]; baseEnabled: boolean; signOut: () => Promise<void> | void }) {
   return (
     <View style={{ gap: space.sm }}>
@@ -218,6 +219,8 @@ function AccountBlock({ user, baseEnabled, signOut }: { user: ReturnType<typeof 
                 <Row icon="doc" label="Base de documentos da Kally" hint="PDFs, artigos e notas que a Kally consulta só para você" href="/base" />
               </>
             ) : null}
+            <View style={styles.separator} />
+            <PermissaoIaRow />
           </View>
           <Button
             label="Sair da conta"
@@ -230,6 +233,7 @@ function AccountBlock({ user, baseEnabled, signOut }: { user: ReturnType<typeof 
               ])
             }
           />
+          <ApagarConta />
         </>
       ) : (
         <Button label="Entrar ou criar conta" onPress={() => router.push("/login")} />

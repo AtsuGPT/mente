@@ -3,6 +3,7 @@ import { AiError, completeChat, visionApi } from "@/server/ai";
 import { detectImage } from "@/lib/uploads";
 import { transcribeAudio } from "@/server/whisper";
 import { envAccess, error, json, type EnvContext } from "../../../../_lib/http";
+import { exigirConsentimentoIa } from "../../../../_lib/consentimento";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,6 +24,8 @@ export async function POST(request: Request, context: EnvContext) {
   const access = await envAccess(context);
   if (access instanceof Response) return access;
   if (!access.userId) return error("Entre com sua conta para anexar arquivos.", 401);
+  const semConsentimento = exigirConsentimentoIa(request);
+  if (semConsentimento) return semConsentimento;
   if (Number(request.headers.get("content-length") ?? 0) > MAX_BYTES + 64 * 1024) return error("O anexo deve ter no máximo 25 MB.", 413);
 
   let form: FormData;

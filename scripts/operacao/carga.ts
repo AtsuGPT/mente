@@ -121,7 +121,7 @@ async function perguntaKally(token: string, base: string) {
   try {
     const r = await fetch(`${URL_BASE}${base}/kally`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "text/event-stream" },
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "text/event-stream", "x-consentimento-ia": "1" },
       body: JSON.stringify({ message: "oi! me dá uma dica curta pra estudar melhor hoje", mode: "auto" }),
       signal: AbortSignal.timeout(120_000),
     });

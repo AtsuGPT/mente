@@ -1,5 +1,6 @@
 import { folderTone } from "@shared/color";
 import { API_URL, REQUEST_TIMEOUT_MS } from "./config";
+import { cabecalhoConsentimentoIa, garantirConsentimentoIa } from "./consentimento-ia";
 import type {
   AdminPost,
   KallyProfile,
@@ -63,12 +64,14 @@ export function authHeaders(): Record<string, string> {
   return authToken ? { Authorization: `Bearer ${authToken}` } : {};
 }
 
-type RequestOptions = { method?: string; json?: unknown; form?: FormData; timeoutMs?: number };
+/** ia: o pedido manda dados à IA de outras empresas; antes, a pessoa precisa ter permitido (consentimento-ia.ts). */
+type RequestOptions = { method?: string; json?: unknown; form?: FormData; timeoutMs?: number; ia?: boolean };
 
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  if (options.ia) await garantirConsentimentoIa();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? REQUEST_TIMEOUT_MS);
-  const headers: Record<string, string> = { Accept: "application/json", ...authHeaders() };
+  const headers: Record<string, string> = { Accept: "application/json", ...authHeaders(), ...(options.ia ? cabecalhoConsentimentoIa() : {}) };
   let body: BodyInit | undefined;
   if (options.form) body = options.form;
   else if (options.json !== undefined) {
@@ -147,6 +150,7 @@ export const api = {
   register: (input: { username: string; displayName: string; password: string }) =>
     request<TokenResponse>("/api/mobile/auth/register", { method: "POST", json: input }),
   me: () => request<{ user: User }>("/api/mobile/me"),
+  deleteAccount: (senha: string) => request<{ ok: true }>("/api/mobile/me/apagar", { method: "POST", json: { senha } }),
 
   /** "Como a Kally te conhece": o perfil da própria pessoa. */
   kallyProfile: () => request<{ profile: KallyProfile }>("/api/mobile/me/kally-perfil"),
@@ -220,7 +224,7 @@ export function envApi(environmentId: string) {
     deleteKallyConversation: (id: string) => request<{ ok: true }>(`${base}/kally/${encodeURIComponent(id)}`, { method: "DELETE" }),
     /** Salva uma conversa temporária depois que a pessoa confirma (pedidos maiores). */
     saveKallyConversation: (input: { mode?: string; messages: { role: "user" | "assistant"; content: string }[] }) =>
-      request<{ id: string; title: string }>(`${base}/kally/salvar`, { method: "POST", json: input }),
+      request<{ id: string; title: string }>(`${base}/kally/salvar`, { method: "POST", json: input, ia: true }),
     /** Botão "Parar": cancela no servidor a resposta em andamento de uma conversa salva. */
     kallySaveFolder: (conversationId: string, choice: KallyFolderChoice) =>
       request<{ category: Category | null; moved: number }>(`${base}/kally/${encodeURIComponent(conversationId)}/pasta`, { method: "POST", json: choice }),
@@ -230,7 +234,7 @@ export function envApi(environmentId: string) {
     deleteKallyMemory: (id: string) => request<{ ok: true; deleted: number }>(`${base}/kally/memoria${query({ id })}`, { method: "DELETE" }),
     clearKallyMemories: () => request<{ ok: true; deleted: number }>(`${base}/kally/memoria`, { method: "DELETE" }),
     transcribe: (form: FormData) => request<{ text: string }>(`${base}/kally/transcribe`, { method: "POST", form, timeoutMs: 6 * 60_000 }),
-    kallyAttachment: (form: FormData) => request<KallyAttachment>(`${base}/kally/anexo`, { method: "POST", form, timeoutMs: 4 * 60_000 }),
+    kallyAttachment: (form: FormData) => request<KallyAttachment>(`${base}/kally/anexo`, { method: "POST", form, timeoutMs: 4 * 60_000, ia: true }),
     /** Salva o pensamento preparado no chat: rascunho, ou publicado (publish) depois da confirmação da pessoa. */
     kallySavePost: (input: { title: string; content: string; categories: string[]; publish: boolean; private?: boolean }) =>
       request<{ id: string; slug: string; status: "PUBLISHED" | "DRAFT"; environment: { id: string; name: string } }>(`${base}/kally/rascunho`, { method: "POST", json: input }),

@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, ApiError, setAuthToken, setUnauthorizedHandler } from "./api";
+import { definirContaDoConsentimento, esquecerConsentimento } from "./consentimento-ia";
 import { deleteItem, getItem, setItem } from "./secure-storage";
 import type { User } from "./types";
 
@@ -21,6 +22,8 @@ type AuthContextValue = {
   signIn: (username: string, password: string) => Promise<void>;
   register: (input: { username: string; displayName: string; password: string }) => Promise<void>;
   signOut: () => Promise<void>;
+  /** Apaga a conta no servidor (pede a senha de novo) e sai. */
+  deleteAccount: (password: string) => Promise<void>;
   retry: () => Promise<void>;
 };
 
@@ -64,6 +67,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setState({ status: "ready", user });
   }, []);
 
+  // A permissão para a IA é de cada conta: troca junto com quem está usando o app.
+  const userId = state.status === "ready" ? (state.user?.id ?? null) : null;
+  useEffect(() => definirContaDoConsentimento(userId), [userId]);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       state,
@@ -77,6 +84,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await start(result.token, result.user);
       },
       signOut: () => clear(),
+      deleteAccount: async (password) => {
+        await api.deleteAccount(password);
+        await esquecerConsentimento();
+        await clear("Sua conta foi apagada.");
+      },
       retry: restore,
     }),
     [state, start, clear, restore],
