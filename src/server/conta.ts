@@ -40,7 +40,7 @@ type Falha = { ok: false; status: number; error: string };
 export async function apagarConta(userId: string, senha: unknown): Promise<{ ok: true } | Falha> {
   // Limite por conta: um token roubado não vira um jeito de adivinhar a senha.
   const chave = `apagar:${userId}`;
-  const permitido = checkLoginAllowed(chave);
+  const permitido = await checkLoginAllowed(chave);
   if (!permitido.allowed) {
     return { ok: false, status: 429, error: `Muitas tentativas. Tente novamente em ${Math.max(1, Math.ceil(permitido.retryAfterSeconds / 60))} min.` };
   }
