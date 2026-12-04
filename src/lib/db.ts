@@ -10,6 +10,18 @@ function createClient() {
   return new PrismaClient();
 }
 
-export const db = globalForPrisma.prisma ?? createClient();
+function client(): PrismaClient {
+  if (!globalForPrisma.prisma) globalForPrisma.prisma = createClient();
+  return globalForPrisma.prisma;
+}
 
-if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = db;
+// O cliente nasce na primeira consulta, não ao importar o módulo: o `next build` importa as rotas
+// para coletar dados das páginas, e um ambiente de build sem DATABASE_URL (ex.: Vercel) quebrava ali.
+// Sem o banco configurado, a mesma mensagem continua aparecendo, só que no primeiro uso.
+export const db = new Proxy({} as PrismaClient, {
+  get(_, prop) {
+    const c = client();
+    const value = Reflect.get(c, prop, c);
+    return typeof value === "function" ? value.bind(c) : value;
+  },
+});
