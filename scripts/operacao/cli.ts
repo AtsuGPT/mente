@@ -7,6 +7,7 @@
  *   node node_modules\tsx\dist\cli.mjs scripts\operacao\cli.ts teste-aviso   manda um aviso de teste pelo ntfy
  *   node node_modules\tsx\dist\cli.mjs scripts\operacao\cli.ts decifrar <arquivo.cifrado> <saida.db>
  *        abre uma cópia do OneDrive (num PC novo, a chave vem de MM_BACKUP_CHAVE, sem precisar do operacao.json)
+ *   node node_modules\tsx\dist\cli.mjs scripts\operacao\cli.ts erros [horas]   resumo do registro de erros (padrão 24 h)
  *
  * A configuração vem de operacao.json (config.ts). Código de saída 1 = algo falhou (aparece no Agendador de Tarefas).
  */
@@ -15,6 +16,7 @@ import { enviar } from "./avisos";
 import { rodarBackup } from "./backup";
 import { chaveDe, decifrar } from "./cifra";
 import { carregarConfig } from "./config";
+import { resumoDeErros } from "./erros-resumo";
 import { rodarMonitor } from "./monitor";
 import { rodarTesteRestauracao } from "./restauracao";
 
@@ -37,6 +39,9 @@ async function principal(comando: string | undefined): Promise<boolean> {
       const { resultados } = await rodarMonitor(config);
       return resultados.every((r) => r.ok);
     }
+    case "erros":
+      console.log(resumoDeErros(config, Number(process.argv[3]) || 24));
+      return true;
     case "teste-aviso": {
       const falharam = await enviar(config, [
         { chave: "teste", titulo: "aviso de teste", texto: "Se isto chegou no celular, os alertas estão funcionando.", prioridade: "normal" },
@@ -44,7 +49,7 @@ async function principal(comando: string | undefined): Promise<boolean> {
       return falharam.length === 0;
     }
     default:
-      console.error("uso: cli.ts backup | restauracao | monitor | teste-aviso | decifrar <entrada> <saida>");
+      console.error("uso: cli.ts backup | restauracao | monitor | erros [horas] | teste-aviso | decifrar <entrada> <saida>");
       return false;
   }
 }

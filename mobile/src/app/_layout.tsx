@@ -1,6 +1,6 @@
 import { useEffect, type ComponentProps, type ReactNode } from "react";
-import { Platform } from "react-native";
-import { DarkTheme, Stack, ThemeProvider, type Theme } from "expo-router";
+import { Platform, Pressable, Text, View } from "react-native";
+import { DarkTheme, Stack, ThemeProvider, useSegments, type ErrorBoundaryProps, type Theme } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as SplashScreen from "expo-splash-screen";
 import { useFonts } from "expo-font";
@@ -22,8 +22,34 @@ import { AlertHost } from "@/components/ui/alert-host";
 import { colors, fonts, space } from "@/theme/tokens";
 import { duration, enter } from "@/theme/motion";
 import { TypeScaleProvider } from "@/theme/type-scale";
+import { definirTela, instalarCapturaDeErros, reportarErro } from "@/lib/erros";
 
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
+// Erros que escapam sem tratamento vão para o registro do servidor (lib/erros.ts).
+instalarCapturaDeErros();
+
+/**
+ * Uma tela que quebra mostra isto em vez de fechar o app, e o erro vai para o registro. Sem depender dos provedores
+ * (conta, ambiente, fontes): o erro pode ter vindo justamente deles. "Tentar de novo" monta a tela outra vez.
+ */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  useEffect(() => reportarErro(error, true), [error]);
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: "center", justifyContent: "center", padding: space.xxl }}>
+      <Text style={{ color: colors.text, fontSize: 20, fontWeight: "600", textAlign: "center" }}>Algo deu errado nesta tela</Text>
+      <Text style={{ color: colors.muted, fontSize: 15, marginTop: space.sm, textAlign: "center", maxWidth: 360 }}>
+        O erro já foi registrado. Tenta de novo; se continuar, fecha e abre o app.
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => void retry()}
+        style={{ marginTop: space.xl, paddingVertical: 12, paddingHorizontal: 24, borderRadius: 999, backgroundColor: colors.violet600 }}
+      >
+        <Text style={{ color: "#fff", fontSize: 15, fontWeight: "600" }}>Tentar de novo</Text>
+      </Pressable>
+    </View>
+  );
+}
 
 const theme: Theme = {
   ...DarkTheme,
@@ -130,6 +156,9 @@ export const screenLayout = ({ children, navigation, route }: { children: ReactN
 function RootStack() {
   const { state, retry } = useAuth();
   const { current } = useEnvironment();
+  // A tela atual vai junto com um erro: os segmentos da rota ("(app)/post/[slug]"), nunca os valores.
+  const segments = useSegments();
+  useEffect(() => definirTela(segments), [segments]);
 
   if (state.status === "loading") {
     return (

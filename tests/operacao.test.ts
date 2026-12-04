@@ -10,7 +10,9 @@ import { aplicarRetencao, fazerBackup, rodarBackup } from "../scripts/operacao/b
 import { caminhoSqlite, urlLibpq } from "../scripts/operacao/banco";
 import { chaveDe, cifrar, decifrar, novaChave } from "../scripts/operacao/cifra";
 import { LIMITES_PADRAO, type Config } from "../scripts/operacao/config";
-import { verificarBackups, verificarDisco, verificarGasto, verificarKally, verificarSites } from "../scripts/operacao/monitor";
+import { verificarBackups, verificarDisco, verificarErros, verificarGasto, verificarKally, verificarSites } from "../scripts/operacao/monitor";
+import { agrupar } from "../scripts/operacao/erros-resumo";
+import { assinatura, limpar, registrarErro } from "@/server/erros";
 import { compararContagens, rodarTesteRestauracao, tabelasDoSchema, testarRestauracao } from "../scripts/operacao/restauracao";
 import { escolherGuardados, nomeDoBackup } from "../scripts/operacao/retencao";
 
@@ -271,6 +273,57 @@ test("monitor: site, banco, Kally, gasto, disco e backups", async () => {
     [backup, teste] = verificarBackups(c.config, new Date(agora.getTime() + 30 * 3_600_000));
     assert.match(backup.titulo, /atrasado/);
     assert.equal(teste.ok, true);
+  } finally {
+    c.fim();
+  }
+});
+
+test("registro de erros: limpa dados pessoais e segredos antes de gravar", () => {
+  const sujo = "falhou para ana.souza@gmail.com com Bearer abc.def token=segredo123 eyJhbGciOiJIUzI1NiJ9.eyJ1aWQiOiIxIn0.c2lnbmF0dXJl sk-or-v1-abcdef0123456789 cpf 12345678901 id 9f8e7d6c5b4a39281706f5e4d3c2b1a0aa";
+  const limpo = limpar(sujo, 500);
+  for (const vazou of ["ana.souza", "abc.def", "segredo123", "eyJhbGci", "sk-or-v1", "12345678901", "9f8e7d6c5b4a"]) assert.ok(!limpo.includes(vazou), `${vazou} vazou: ${limpo}`);
+  assert.match(limpo, /<email>/);
+  assert.equal(limpar("uma frase ".repeat(90), 500).length, 500);
+});
+
+test("registro de erros: o mesmo erro com números diferentes tem a mesma assinatura", () => {
+  const pilha = "Error: x\n    at lerPost (C:\repo\src\server\posts.ts:10:5)\n    at node_modules/next/x.js:1:1";
+  assert.equal(assinatura("servidor", "Post 123 não encontrado", pilha, "/api/x"), assinatura("servidor", "Post 98765 não encontrado", pilha, "/api/x"));
+  assert.notEqual(assinatura("servidor", "Post 1 não encontrado", pilha, "/api/x"), assinatura("servidor", "Post 1 não encontrado", pilha, "/api/y"));
+});
+
+test("registro de erros: grava uma linha por erro, sem o que vem depois do ? e com teto por minuto", () => {
+  const pasta = mkdtempSync(path.join(tmpdir(), "mm-erros-"));
+  try {
+    const arquivo = path.join(pasta, "logs", "erros.jsonl");
+    const t = new Date("2026-12-04T12:00:00Z");
+    const r = registrarErro({ origem: "servidor", mensagem: "quebrou", onde: "/api/busca?q=meu+diario", detalhe: "GET route" }, arquivo, t);
+    assert.equal(r?.onde, "/api/busca");
+    const linha = JSON.parse(readFileSync(arquivo, "utf8").trim());
+    assert.equal(linha.mensagem, "quebrou");
+    assert.ok(!("userId" in linha) && !("ip" in linha));
+    let gravados = 1;
+    for (let i = 0; i < 100; i++) if (registrarErro({ origem: "app", mensagem: `e${i}`, onde: "tela" }, arquivo, t)) gravados += 1;
+    assert.equal(gravados, 60, "teto de 60 por minuto");
+    assert.ok(registrarErro({ origem: "app", mensagem: "depois", onde: "tela" }, arquivo, new Date(t.getTime() + 61_000)), "o teto volta no minuto seguinte");
+  } finally {
+    rmSync(pasta, { recursive: true, force: true });
+  }
+});
+
+test("monitor e resumo do registro de erros", () => {
+  const c = cenario();
+  try {
+    const agora = new Date("2026-12-04T12:00:00Z");
+    const erro = (min: number, assinatura = "a1", mensagem = "falhou") => ({ at: new Date(agora.getTime() - min * 60_000).toISOString(), origem: "servidor", assinatura, mensagem, onde: "/api/x" });
+    assert.equal(verificarErros(c.config, [erro(1), erro(2)], agora).ok, true);
+    const muitos = [erro(1), erro(2), erro(3), erro(4, "b2", "outro"), erro(5)];
+    const r = verificarErros(c.config, muitos, agora);
+    assert.equal(r.ok, false);
+    assert.match(r.detalhe, /5 erros em 15 min: 4× servidor: falhou/);
+    assert.equal(verificarErros(c.config, [...muitos.map((e) => ({ ...e, at: new Date(agora.getTime() - 3_600_000).toISOString() }))], agora).ok, true, "erros velhos não contam");
+    const grupos = agrupar([...muitos, erro(60 * 30)], agora, 24);
+    assert.deepEqual(grupos.map((g) => [g.assinatura, g.vezes]), [["a1", 4], ["b2", 1]]);
   } finally {
     c.fim();
   }

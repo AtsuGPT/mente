@@ -8,7 +8,7 @@ e a rota de saúde em `src/app/api/saude/route.ts`. A configuração com os segr
 |---|---|---|
 | Minha Mente - backup | todo dia às 03:00 (ou assim que o PC ligar) | cópia consistente do banco, ficha com as contagens, cópia cifrada no OneDrive, retenção 7/4/3 |
 | Minha Mente - teste de restauração | domingo às 04:00 | restaura o backup local e o do OneDrive numa pasta temporária e confere as contagens |
-| Minha Mente - monitor | a cada 5 minutos | site (local e pela internet), banco, Kally, gasto, disco, backup e teste; avisa pelo ntfy |
+| Minha Mente - monitor | a cada 5 minutos | site (local e pela internet), banco, Kally, erros, gasto, disco, backup e teste; avisa pelo ntfy |
 
 Os registros ficam em `C:\Users\satan\minha-mente-logs\operacao.log`, e o estado em `backup.json`, `restauracao.json` e
 `monitor-estado.json` na mesma pasta. Os backups locais ficam em `C:\Users\satan\minha-mente-backups\` e os cifrados em
@@ -33,6 +33,7 @@ são independentes destes.
 | o site não responde | `minha-mente-logs\site.log`; rodar `iniciar-tudo.ps1`, que liga o que estiver desligado |
 | o site não abre pelo endereço minhamente.space | o local está bem e o túnel não: o processo `cloudflared` caiu |
 | a Kally está errando muito | o aviso traz os erros; normalmente o OpenRouter está fora ou a chave venceu (`logs\kally-perf.jsonl`) |
+| muitos erros no site ou no app | o aviso traz os dois erros mais frequentes; o resumo completo sai com `cli.ts erros` (abaixo) |
 | gasto perto do teto | só informa: no teto, o próprio site tira o modelo até o dia seguinte |
 | disco quase cheio | apagar builds velhos (`.next-*` que não está no ar) e logs grandes; com o disco cheio, o banco para de gravar |
 | backup falhou ou está atrasado | `operacao.log`; o PC ficou desligado? o OneDrive está rodando? |
@@ -45,6 +46,23 @@ C:\Users\satan\node_modules\node\bin\node.exe node_modules\tsx\dist\cli.mjs scri
 ```
 
 (`backup`, `restauracao` e `teste-aviso` funcionam do mesmo jeito.)
+
+## Registro de erros (próprio, sem serviço externo)
+
+Fica em `logs/erros.jsonl`, uma linha por erro. Passando de 5 MB, o arquivo vira `erros.1.jsonl`, e o `.1` anterior é apagado.
+
+- **Servidor:** o `src/instrumentation.ts` recebe do Next todo erro sem tratamento (páginas, rotas, ações). As falhas que
+  o código já trata ("tente de novo") entram por `registrarFalha()` nos pontos que importam: resposta da Kally, artefatos e
+  indexação de documentos.
+- **App:** a tela que quebra mostra "Algo deu errado nesta tela", com o botão de tentar de novo, em vez de fechar o app.
+  O erro vai para `/api/mobile/erros`. Erros soltos (fora de uma tela) também vão, pelo `ErrorUtils` no celular e pelos
+  eventos da janela na web.
+- **Privacidade:** grava o erro, o lugar (a rota do arquivo ou os segmentos da tela, nunca os valores), a plataforma e a
+  versão. Não grava conta, IP ou texto digitado. E-mails, tokens, chaves e números longos viram marcadores antes de gravar.
+  Na App Store, isso se declara como **Diagnóstico › Dados de falha, não ligado à identidade**.
+- **Limites:** 60 gravações por minuto no servidor; 20 por aparelho a cada 10 minutos na rota do app; 10 por abertura do app.
+- **Ler:** `cli.ts erros 24` agrupa pelo "mesmo erro" (a assinatura) e mostra quantas vezes, onde e quando foi a última.
+  O painel do administrador, que o Atsu faz depois, pode ler o mesmo arquivo pela função `agrupar()` de `erros-resumo.ts`.
 
 ## Voltar atrás: restaurar o banco de produção
 
@@ -86,8 +104,8 @@ Diretrizes de revisão da Apple (developer.apple.com/app-store/review/guidelines
 - **5.1.1(v):** quem cria conta no app precisa conseguir **apagar a conta dentro do app**. Hoje não há isso; fica como pendência.
 - **5.1.2(i):** dizer com clareza quando dados pessoais vão para um serviço de IA de terceiros (a Kally usa o OpenRouter) e
   pedir permissão explícita antes. Também fica como pendência.
-- **Rótulo de privacidade:** os erros que o app enviar ao servidor (o registro próprio, próxima parte) precisam ser
-  declarados como "Diagnóstico". Por isso o registro não leva texto das pessoas nem e-mail, só o erro, a tela e a versão.
+- **Rótulo de privacidade:** os erros que o app envia ao servidor precisam ser declarados como "Diagnóstico › Dados de
+  falha", não ligados à identidade. Por isso o registro não leva conta, IP, texto das pessoas nem e-mail.
 
 ## O que aprender aqui
 
@@ -110,5 +128,13 @@ Diretrizes de revisão da Apple (developer.apple.com/app-store/review/guidelines
   (ntfy fora) não conta como enviado.
 - **A rota de saúde é pública e mínima** (`/api/saude`): diz só "estou vivo e o banco responde". O gasto só sai com o
   token, comparado em tempo constante (`timingSafeEqual`), para o tempo de resposta não entregar o token aos poucos.
+- **Registro próprio contra o Sentry.** O Sentry agrupa melhor e mostra o código original da pilha, mas manda os erros
+  (com o que vier junto) para fora do país e pede conta e chave. Com 100 pessoas, um arquivo JSONL mais o agrupamento por
+  assinatura (`src/server/erros.ts`) resolve. O preço: na produção, a pilha aponta para o código compilado
+  (`.next/server/chunks/...`), não para o arquivo `.ts`. Se isso começar a atrapalhar, é a hora de reconsiderar.
+- **Assinatura de erro.** "Post 123 não encontrado" e "Post 98765 não encontrado" são o mesmo problema. Trocando
+  números e textos entre aspas por curingas e juntando com o primeiro quadro da pilha, 300 linhas viram uma: "300× isto".
+- **Limpar na entrada, não na leitura.** O que não foi gravado não vaza (backup, cópia, alguém lendo o arquivo). Por isso
+  `limpar()` roda antes de gravar, mesmo custando um pouco de informação para depurar.
 - **Função pura para a lógica, casca fina para o mundo.** `avaliar()` recebe o estado e os resultados e devolve mensagens,
   sem rede nem relógio; por isso o teste (`tests/operacao.test.ts`) consegue simular "6 h fora do ar" em microssegundos.

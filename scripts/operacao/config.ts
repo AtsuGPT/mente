@@ -43,6 +43,8 @@ export type Limites = {
   /** Fração do teto diário de um modelo que dispara o aviso de gasto. */
   gastoFracao: number;
   discoMinimoGB: number;
+  /** Erros registrados (servidor + app, logs/erros.jsonl) em 15 minutos que disparam o aviso. */
+  errosEm15Min: number;
   /** Idade máxima do último backup e do último teste de restauração. */
   backupHorasMax: number;
   restauracaoDiasMax: number;
@@ -58,6 +60,7 @@ export const LIMITES_PADRAO: Limites = {
   kallyJanelaMinutos: 60,
   gastoFracao: 0.8,
   discoMinimoGB: 10,
+  errosEm15Min: 5,
   backupHorasMax: 26,
   restauracaoDiasMax: 8,
   lembreteHoras: 6,

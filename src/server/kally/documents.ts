@@ -1,4 +1,5 @@
 import "server-only";
+import { registrarFalha } from "@/server/erros";
 import { createHash } from "node:crypto";
 import { db } from "@/lib/db";
 import { embedDocuments, embedProfile, embedQueries } from "@/server/ai";
@@ -125,6 +126,7 @@ async function indexDocument(id: string, sections: { label: string; text: string
     console.info(`Kally documentos: ${chunks.length} trechos indexados em ${((Date.now() - started) / 1000).toFixed(1)} s.`);
   } catch (cause) {
     console.error("Kally documentos: indexação falhou:", cause instanceof Error ? cause.message : cause);
+    registrarFalha("kally/documentos/indexacao", cause);
     await db.kallyDocument.update({ where: { id }, data: { status: "erro", detail: "Não consegui indexar este documento. Tente de novo." } }).catch(() => undefined);
   }
 }

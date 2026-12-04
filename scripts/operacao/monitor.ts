@@ -13,6 +13,7 @@ import { lerEstadoRestauracao } from "./restauracao";
  *
  *   site        a rota /api/saude responde 200 e o banco responde (local = o processo; público = o túnel)
  *   kally       taxa de erro nos últimos pedidos (logs/kally-perf.jsonl), sem contar os cancelados por quem perguntou
+ *   erros       muitos erros no registro próprio (logs/erros.jsonl, servidor e app) nos últimos 15 minutos
  *   gasto       algum modelo passou de 80% do teto do dia (vem da rota de saúde, com o token)
  *   disco       espaço livre no disco do site e no dos backups
  *   backup      o último backup deu certo e tem menos de 26 h
@@ -66,9 +67,10 @@ export function verificarGasto(config: Config, saude: Saude | null): Resultado[]
 }
 
 type Pedido = { at?: string; error?: string | null };
+type ErroDoRegistro = { at?: string; origem?: string; assinatura?: string; mensagem?: string; onde?: string };
 
-/** Lê só o fim do registro (os últimos ~256 KB): o arquivo cresce sem parar e o monitor roda a cada 5 minutos. */
-export function ultimosPedidos(arquivo: string, bytes = 256 * 1024): Pedido[] {
+/** Lê só o fim de um registro JSONL (os últimos ~256 KB): os arquivos crescem sem parar e o monitor roda a cada 5 minutos. */
+export function ultimasLinhas<T>(arquivo: string, bytes = 256 * 1024): T[] {
   try {
     const tamanho = statSync(arquivo).size;
     const inicio = Math.max(0, tamanho - bytes);
@@ -83,7 +85,7 @@ export function ultimosPedidos(arquivo: string, bytes = 256 * 1024): Pedido[] {
     if (inicio > 0) linhas.shift(); // a primeira linha pode ter sido cortada no meio
     return linhas.flatMap((l) => {
       try {
-        return l.trim() ? [JSON.parse(l) as Pedido] : [];
+        return l.trim() ? [JSON.parse(l) as T] : [];
       } catch {
         return [];
       }
@@ -108,6 +110,23 @@ export function verificarKally(config: Config, pedidos: Pedido[], agora: Date): 
     ok,
     titulo: "a Kally está errando muito",
     detalhe: `${erros.length} de ${recentes.length} pedidos com erro na última hora${exemplos ? ` (${exemplos})` : ""}`,
+  };
+}
+
+export function verificarErros(config: Config, registros: ErroDoRegistro[], agora: Date): Resultado {
+  const recentes = registros.filter((r) => r.at && agora.getTime() - Date.parse(r.at) <= 15 * 60_000);
+  const porAssinatura = new Map<string, { n: number; exemplo: string }>();
+  for (const r of recentes) {
+    const grupo = porAssinatura.get(r.assinatura ?? "?") ?? { n: 0, exemplo: `${r.origem}: ${(r.mensagem ?? "").slice(0, 70)} (${r.onde})` };
+    grupo.n += 1;
+    porAssinatura.set(r.assinatura ?? "?", grupo);
+  }
+  const principais = [...porAssinatura.values()].sort((a, b) => b.n - a.n).slice(0, 2).map((g) => `${g.n}× ${g.exemplo}`);
+  return {
+    chave: "erros",
+    ok: recentes.length < config.limites.errosEm15Min,
+    titulo: "muitos erros no site ou no app",
+    detalhe: `${recentes.length} erros em 15 min${principais.length ? `: ${principais.join("; ")}` : ""}`,
   };
 }
 
@@ -155,7 +174,8 @@ export async function rodarMonitor(config: Config, agora = new Date(), fetcher: 
   const resultados = [
     ...sites,
     ...verificarGasto(config, saude),
-    verificarKally(config, ultimosPedidos(path.join(config.repo, "logs", "kally-perf.jsonl")), agora),
+    verificarKally(config, ultimasLinhas<Pedido>(path.join(config.repo, "logs", "kally-perf.jsonl")), agora),
+    verificarErros(config, ultimasLinhas<ErroDoRegistro>(path.join(config.repo, "logs", "erros.jsonl")), agora),
     ...verificarDisco(config),
     ...verificarBackups(config, agora),
   ];
