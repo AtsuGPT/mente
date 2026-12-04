@@ -1,6 +1,7 @@
 import "server-only";
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
+import { db } from "@/lib/db";
 import { activeCatalog, catalogModel, estimateUsd, type CatalogModel, type Role, type Tier } from "@/server/ai/catalog";
 import { apiLimitUsd, overBudget } from "@/server/ai/spend";
 import type { IntentKind } from "@/server/kally/intent-kinds";
@@ -99,36 +100,105 @@ export function floorOf(cls: TaskClass, s: LpfSignals): { tier: Tier; role: Role
   }
 }
 
-// ——— o que aconteceu nos pedidos de verdade (logs/kally-lpf.json)
+// ——— o que aconteceu nos pedidos de verdade (tabela KallyLpfScore no Postgres)
+//
+// A escolha do modelo lê da memória, sem esperar o banco. O banco é a fonte que sobrevive: ao subir, o processo carrega
+// a tabela; cada resultado vai para ela 2 s depois (em lote), com acertos e falhas somados como incremento (assim duas
+// instâncias não apagam a conta uma da outra) e as médias de tempo e tamanho gravadas como estão. A cada 5 min a
+// memória é recarregada do banco. Na primeira vez, se a tabela está vazia, o antigo logs/kally-lpf.json é copiado
+// para ela (uma vez só: depois de copiado, a tabela não está mais vazia).
 
 type Score = { ok: number; fail: number; ms: number; out: number };
 type Ledger = { models: Record<string, Partial<Record<TaskClass, Score>>> };
-const FILE = () => path.join(process.cwd(), "logs", "kally-lpf.json");
-const registry = globalThis as typeof globalThis & { __kallyLpf?: Ledger; __kallyLpfTimer?: ReturnType<typeof setTimeout>; __kallyLpfFailedAt?: Record<string, number> };
+type Pending = Map<string, { model: string; cls: TaskClass; ok: number; fail: number }>;
+const OLD_FILE = () => path.join(process.cwd(), "logs", "kally-lpf.json");
+const RELOAD_MS = 5 * 60_000;
+const registry = globalThis as typeof globalThis & {
+  __kallyLpf?: Ledger;
+  __kallyLpfPending?: Pending;
+  __kallyLpfTimer?: ReturnType<typeof setTimeout>;
+  __kallyLpfReload?: ReturnType<typeof setInterval>;
+  __kallyLpfFailedAt?: Record<string, number>;
+};
+
+/** Os testes não abrem o banco (tests/setup-env.ts liga MM_TESTES). */
+const persists = () => !process.env.MM_TESTES;
 
 function ledger(): Ledger {
   if (!registry.__kallyLpf) {
-    try {
-      registry.__kallyLpf = JSON.parse(readFileSync(FILE(), "utf8")) as Ledger;
-    } catch {
-      registry.__kallyLpf = { models: {} };
+    registry.__kallyLpf = { models: {} };
+    if (persists()) {
+      void load();
+      registry.__kallyLpfReload = setInterval(() => void load(), RELOAD_MS);
+      registry.__kallyLpfReload.unref?.();
     }
   }
   return registry.__kallyLpf;
 }
 
-function save() {
-  if (registry.__kallyLpfTimer) return;
-  registry.__kallyLpfTimer = setTimeout(() => {
-    registry.__kallyLpfTimer = undefined;
-    try {
-      mkdirSync(path.dirname(FILE()), { recursive: true });
-      writeFileSync(FILE(), JSON.stringify(registry.__kallyLpf, null, 1), "utf8");
-    } catch {
-      // o registro nunca derruba a resposta
+async function load() {
+  try {
+    let rows = await db.kallyLpfScore.findMany();
+    if (!rows.length) rows = await importOldFile();
+    const l = registry.__kallyLpf!;
+    for (const r of rows) {
+      const cls = r.taskClass as TaskClass;
+      const pending = registry.__kallyLpfPending?.get(`${r.model}
+${cls}`);
+      // O que ainda não foi gravado continua contando por cima do que veio do banco.
+      (l.models[r.model] ??= {})[cls] = { ok: r.ok + (pending?.ok ?? 0), fail: r.fail + (pending?.fail ?? 0), ms: r.ms, out: r.out };
     }
-  }, 2_000);
+  } catch (cause) {
+    console.error("LPF: não consegui ler o aprendizado do banco:", cause instanceof Error ? cause.message : cause);
+  }
+}
+
+async function importOldFile() {
+  let old: Ledger;
+  try {
+    old = JSON.parse(readFileSync(OLD_FILE(), "utf8")) as Ledger;
+  } catch {
+    return [];
+  }
+  const data = Object.entries(old.models ?? {}).flatMap(([model, byClass]) =>
+    Object.entries(byClass ?? {}).map(([taskClass, s]) => ({ model, taskClass, ok: s?.ok ?? 0, fail: s?.fail ?? 0, ms: s?.ms ?? 0, out: s?.out ?? 0 })),
+  );
+  if (data.length) await db.kallyLpfScore.createMany({ data, skipDuplicates: true });
+  return db.kallyLpfScore.findMany();
+}
+
+function save(model: string, cls: TaskClass, ok: boolean) {
+  if (!persists()) return;
+  const pending = (registry.__kallyLpfPending ??= new Map());
+  const key = `${model}
+${cls}`;
+  const entry = pending.get(key) ?? { model, cls, ok: 0, fail: 0 };
+  entry[ok ? "ok" : "fail"] += 1;
+  pending.set(key, entry);
+  if (registry.__kallyLpfTimer) return;
+  registry.__kallyLpfTimer = setTimeout(() => void flush(), 2_000);
   registry.__kallyLpfTimer.unref?.();
+}
+
+async function flush() {
+  registry.__kallyLpfTimer = undefined;
+  const pending = registry.__kallyLpfPending;
+  if (!pending?.size) return;
+  const batch = [...pending.values()];
+  pending.clear();
+  for (const p of batch) {
+    const s = registry.__kallyLpf?.models[p.model]?.[p.cls];
+    try {
+      await db.kallyLpfScore.upsert({
+        where: { model_taskClass: { model: p.model, taskClass: p.cls } },
+        create: { model: p.model, taskClass: p.cls, ok: p.ok, fail: p.fail, ms: s?.ms ?? 0, out: s?.out ?? 0 },
+        update: { ok: { increment: p.ok }, fail: { increment: p.fail }, ms: s?.ms ?? 0, out: s?.out ?? 0 },
+      });
+    } catch (cause) {
+      // o registro nunca derruba a resposta; a conta continua na memória
+      console.error("LPF: não consegui gravar o aprendizado:", cause instanceof Error ? cause.message : cause);
+    }
+  }
 }
 
 /** Prior: 9 acertos em 10 para todo modelo, até os pedidos reais mostrarem outra coisa. */
@@ -155,7 +225,7 @@ export function recordOutcome(model: string, cls: TaskClass, outcome: { ok: bool
   // Médias móveis (pesam mais os pedidos recentes).
   if (outcome.ms) s.ms = s.ms ? Math.round(s.ms * 0.8 + outcome.ms * 0.2) : outcome.ms;
   if (outcome.outputTokens) s.out = s.out ? Math.round(s.out * 0.8 + outcome.outputTokens * 0.2) : outcome.outputTokens;
-  save();
+  save(model, cls, outcome.ok);
 }
 
 /** Falha nos últimos 2 minutos: fora da disputa por enquanto. */

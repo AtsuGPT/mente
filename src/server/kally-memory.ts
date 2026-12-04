@@ -1,6 +1,8 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { db } from "@/lib/db";
+import { Prisma } from "@/generated/prisma";
+import { cosineScore, inList, newId, sameDims, vectorParam } from "./vectors";
 import { stripMarkdown, stripMarkdownLines } from "@/lib/text";
 import { embedDocuments, embedProfile, embedQueries } from "./ai";
 import { publiclyVisible, scopeFilter } from "./categories";
@@ -106,17 +108,7 @@ function chunks(text: string, size = CHUNK): string[] {
   return parts.slice(0, Math.ceil((12 * CHUNK) / size));
 }
 
-function cosine(a: number[], b: number[]) {
-  // Vetor de outro modelo (ainda não reindexado): não compara.
-  if (a.length !== b.length) return 0;
-  let dot = 0, na = 0, nb = 0;
-  for (let i = 0; i < a.length; i++) {
-    dot += a[i] * b[i];
-    na += a[i] * a[i];
-    nb += b[i] * b[i];
-  }
-  return na && nb ? dot / Math.sqrt(na * nb) : 0;
-}
+// O cosseno é calculado no Postgres (src/server/vectors.ts); vetor de outro modelo (outro tamanho) não entra na busca.
 
 type Doc = { refId: string; kind: "post" | "conversa"; userId: string | null; text: string };
 
@@ -147,11 +139,11 @@ async function syncIndex(environmentId: string, docs: Doc[], kind: "post" | "con
       const hash = hashOf(doc.text, size);
       const parts = chunks(doc.text, size);
       const vectors = await embedDocuments(parts);
+      // Vetores por SQL (pgvector; src/server/vectors.ts): o Prisma não grava o tipo vector.
+      const rows = parts.map((text, chunk) => Prisma.sql`(${newId()}, ${environmentId}, ${kind}, ${doc.refId}, ${doc.userId}, ${chunk}, ${hash}, ${text}, ${vectorParam(vectors[chunk])}, NOW())`);
       await db.$transaction([
         db.kallyChunk.deleteMany({ where: { kind, refId: doc.refId } }),
-        db.kallyChunk.createMany({
-          data: parts.map((text, chunk) => ({ environmentId, kind, refId: doc.refId, userId: doc.userId, chunk, hash, text, vector: JSON.stringify(vectors[chunk]) })),
-        }),
+        ...(rows.length ? [db.$executeRaw`INSERT INTO "KallyChunk" ("id", "environmentId", "kind", "refId", "userId", "chunk", "hash", "text", "vector", "updatedAt") VALUES ${Prisma.join(rows)}`] : []),
       ]);
     }
   };
@@ -222,10 +214,13 @@ export async function recall(
     });
     await syncIndex(scope.environmentId, allPublished.map((p) => ({ refId: p.id, kind: "post" as const, userId: null, text: documentText(p) })), "post");
     [queryVector] = await embedQueries([query]);
-    const rows = await db.kallyChunk.findMany({ where: { environmentId: scope.environmentId, kind: "post", refId: { in: posts.map((p) => p.id) } }, select: { refId: true, chunk: true, text: true, vector: true } });
+    // O cosseno vem do Postgres (pgvector): só a nota de cada trecho, sem trazer os vetores.
+    const rows = await db.$queryRaw<{ refId: string; chunk: number; text: string; score: number }[]>`
+      SELECT "refId", "chunk", "text", ${cosineScore('"vector"', queryVector)} AS "score" FROM "KallyChunk"
+      WHERE "environmentId" = ${scope.environmentId} AND "kind" = 'post' AND "refId" IN (${inList(posts.map((p) => p.id))}) AND ${sameDims('"vector"', queryVector)}`;
     const best = new Map<string, { score: number; chunk: number }>();
     for (const row of rows) {
-      const score = cosine(queryVector, JSON.parse(row.vector) as number[]);
+      const score = Number(row.score);
       const current = best.get(row.refId);
       if (!current || score > current.score) best.set(row.refId, { score, chunk: row.chunk });
     }
@@ -298,10 +293,13 @@ export async function recall(
         "conversa",
         options.userId,
       );
-      const rows = await db.kallyChunk.findMany({ where: { environmentId: scope.environmentId, kind: "conversa", userId: options.userId, refId: { in: conversations.map((c) => c.id) } }, select: { refId: true, text: true, vector: true } });
+      const rows = await db.$queryRaw<{ refId: string; text: string; score: number }[]>`
+        SELECT "refId", "text", ${cosineScore('"vector"', queryVector)} AS "score" FROM "KallyChunk"
+        WHERE "environmentId" = ${scope.environmentId} AND "kind" = 'conversa' AND "userId" = ${options.userId}
+          AND "refId" IN (${inList(conversations.map((c) => c.id))}) AND ${sameDims('"vector"', queryVector)}`;
       const best = new Map<string, { score: number; text: string }>();
       for (const row of rows) {
-        const score = cosine(queryVector, JSON.parse(row.vector) as number[]);
+        const score = Number(row.score);
         if (score > (best.get(row.refId)?.score ?? 0)) best.set(row.refId, { score, text: row.text });
       }
       const titles = new Map(conversations.map((c) => [c.id, c.title]));

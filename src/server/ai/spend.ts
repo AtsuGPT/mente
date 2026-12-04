@@ -2,6 +2,7 @@ import "server-only";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { CATALOG, MANUAL_ONLY } from "./catalog";
+import { brasiliaDay, withRedis } from "@/server/redis";
 
 /**
  * Gasto do dia com as APIs pagas por uso (Kally 32 e Kally 1.5 no OpenRouter), por modelo. Cada modelo tem um teto
@@ -12,6 +13,12 @@ import { CATALOG, MANUAL_ONLY } from "./catalog";
  * O custo vem da própria API (usage.cost do OpenRouter); sem ele, uma estimativa pelos tokens (PRICES). O total
  * fica em logs/kally-gasto.json, para um reinício do site não zerar a conta do dia. Pedidos que já estavam em
  * andamento quando o teto foi atingido terminam normalmente (passam do teto por frações de centavo).
+ *
+ * Redis (Tarefa 7, 28/11/2026): com REDIS_URL, cada gasto também é somado no Redis (chave do dia, some em 3 dias), e a
+ * cada 5 s a memória fica com o maior valor entre ela e o Redis. Assim o teto vale para todas as instâncias do site
+ * juntas, e a conta não depende do arquivo. A leitura (overBudget) continua sendo da memória, sem esperar a rede: com
+ * várias instâncias, o teto pode passar por até 5 s de pedidos. O arquivo continua sendo gravado como reserva para
+ * quando o Redis estiver fora; na primeira vez que o Redis é usado num dia, o que já estava no arquivo é copiado para lá.
  */
 
 const FILE = () => path.join(process.cwd(), "logs", "kally-gasto.json");
@@ -27,10 +34,10 @@ export const dailyLimitUsd = () => {
   return Number.isFinite(v) && v > 0 ? v : 1;
 };
 
-const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+const today = () => brasiliaDay();
 
 type Ledger = { day: string; models: Record<string, { usd: number; requests: number }> };
-type Registry = { __kallySpend?: Ledger; __kallySpendTimer?: ReturnType<typeof setTimeout> };
+type Registry = { __kallySpend?: Ledger; __kallySpendTimer?: ReturnType<typeof setTimeout>; __kallySpendSync?: ReturnType<typeof setInterval>; __kallySpendSeeded?: boolean };
 const registry = globalThis as typeof globalThis & Registry;
 
 function ledger(): Ledger {
@@ -43,7 +50,56 @@ function ledger(): Ledger {
     }
   }
   if (registry.__kallySpend.day !== day) registry.__kallySpend = { day, models: {} };
+  startSync();
   return registry.__kallySpend;
+}
+
+// ——— Redis: soma compartilhada do dia
+const SYNC_MS = 5_000;
+const KEEP_S = 3 * 86_400;
+const dayKey = (day: string) => `mm:kally:gasto:${day}`;
+// Os ids dos modelos têm "/" e ":"; a barra vertical não aparece neles.
+const usdField = (model: string) => `${model}|usd`;
+const countField = (model: string) => `${model}|pedidos`;
+
+function startSync() {
+  if (registry.__kallySpendSync || !process.env.REDIS_URL?.trim()) return;
+  registry.__kallySpendSync = setInterval(() => void syncFromRedis(), SYNC_MS);
+  registry.__kallySpendSync.unref?.();
+  void syncFromRedis();
+}
+
+/** Junta o Redis na memória (o maior valor de cada modelo; as somas do dia só crescem). Exportada para os testes. */
+export async function syncFromRedis() {
+  const l = registry.__kallySpend;
+  if (!l) return;
+  const day = l.day;
+  // Cópia inicial: só na primeira sincronização do processo, com o que veio do arquivo. A foto é tirada antes de
+  // qualquer espera: o que for somado depois já vai para o Redis pelo recordSpend e não pode entrar duas vezes.
+  // Nas outras sincronizações (inclusive na virada do dia) a chave ":copiado" só é marcada: o que este processo
+  // somou já está no Redis, e um processo novo que leia o arquivo não pode copiar de novo.
+  const first = !registry.__kallySpendSeeded;
+  registry.__kallySpendSeeded = true;
+  const snapshot = first ? Object.entries(l.models).map(([model, v]) => [model, { ...v }] as const) : [];
+  const remote = await withRedis(async (r) => {
+    const seed = await r.set(`${dayKey(day)}:copiado`, "1", { condition: "NX", expiration: { type: "EX", value: KEEP_S } });
+    if (seed === "OK" && snapshot.length) {
+      const multi = r.multi();
+      for (const [model, v] of snapshot) multi.hIncrByFloat(dayKey(day), usdField(model), v.usd).hIncrBy(dayKey(day), countField(model), v.requests);
+      await multi.expire(dayKey(day), KEEP_S).exec();
+    }
+    return r.hGetAll(dayKey(day));
+  });
+  if (!remote || registry.__kallySpend?.day !== day) return;
+  for (const [field, value] of Object.entries(remote)) {
+    const cut = field.lastIndexOf("|");
+    const model = field.slice(0, cut);
+    const n = Number(value);
+    if (cut <= 0 || !Number.isFinite(n)) continue;
+    const entry = (l.models[model] ??= { usd: 0, requests: 0 });
+    if (field.endsWith("|usd")) entry.usd = Math.max(entry.usd, n);
+    else entry.requests = Math.max(entry.requests, n);
+  }
 }
 
 function save() {
@@ -79,6 +135,8 @@ export function recordSpend(model: string, usage: Usage | null | undefined) {
   entry.usd += usd;
   entry.requests += 1;
   save();
+  const key = dayKey(l.day);
+  void withRedis((r) => r.multi().hIncrByFloat(key, usdField(model), usd).hIncrBy(key, countField(model), 1).expire(key, KEEP_S).exec());
 }
 
 export function spentToday(model: string) {

@@ -2,6 +2,8 @@ import "server-only";
 import { registrarFalha } from "@/server/erros";
 import { createHash } from "node:crypto";
 import { db } from "@/lib/db";
+import { Prisma } from "@/generated/prisma";
+import { cosineScore, inList, newId, sameDims, vectorParam } from "@/server/vectors";
 import { embedDocuments, embedProfile, embedQueries } from "@/server/ai";
 import { extensionOf, extractDocument, MAX_DOCUMENT_BYTES, UNSUPPORTED_HINTS } from "./attachments";
 import { queryTerms, scoreChunk, splitIntoChunks } from "./chunks";
@@ -34,13 +36,9 @@ const EMBED_BATCH = 8;
 const STALE_PROCESSING_MS = 30 * 60_000;
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
-const toBytes = (vector: number[]) => Buffer.from(new Float32Array(vector).buffer);
-// Cópia: o Buffer do banco pode não estar alinhado em 4 bytes.
-const toVector = (bytes: Uint8Array) => new Float32Array(new Uint8Array(bytes).buffer);
 
 const shared = globalThis as typeof globalThis & {
   __kallyDocQueue?: Promise<unknown>;
-  __kallyDocVectors?: Map<string, { version: string; chunks: { label: string; text: string; vector: Float32Array }[] }>;
 };
 
 /** Indexação na CPU, um documento por vez (o modelo de embeddings não disputa com ele mesmo). */
@@ -118,9 +116,13 @@ async function indexDocument(id: string, sections: { label: string; text: string
     const chunks = splitIntoChunks(sections, CHUNK_CHARS);
     const vectors: number[][] = [];
     for (let i = 0; i < chunks.length; i += EMBED_BATCH) vectors.push(...(await embedDocuments(chunks.slice(i, i + EMBED_BATCH).map((c) => c.text))));
+    // Vetores por SQL (pgvector; src/server/vectors.ts): o Prisma não grava o tipo vector.
+    const insert = chunks.length
+      ? [db.$executeRaw`INSERT INTO "KallyDocumentChunk" ("id", "documentId", "position", "label", "text", "vector") VALUES ${Prisma.join(chunks.map((c, position) => Prisma.sql`(${newId()}, ${id}, ${position}, ${c.label}, ${c.text}, ${vectorParam(vectors[position])})`))}`]
+      : [];
     await db.$transaction([
       db.kallyDocumentChunk.deleteMany({ where: { documentId: id } }),
-      db.kallyDocumentChunk.createMany({ data: chunks.map((c, position) => ({ documentId: id, position, label: c.label, text: c.text, vector: toBytes(vectors[position]) })) }),
+      ...insert,
       db.kallyDocument.update({ where: { id }, data: { status: "pronto" } }),
     ]);
     console.info(`Kally documentos: ${chunks.length} trechos indexados em ${((Date.now() - started) / 1000).toFixed(1)} s.`);
@@ -138,13 +140,12 @@ export async function deleteDocument(id: string, userId: string, platformAdmin: 
   const allowed = document.scope === "pessoal" ? document.userId === userId : platformAdmin;
   if (!allowed) return false;
   await db.kallyDocument.delete({ where: { id } });
-  shared.__kallyDocVectors?.delete(id);
   return true;
 }
 
 /**
- * Trechos mais relevantes das bases da pessoa: a pessoal dela e a institucional. Os vetores
- * ficam em memória por versão do documento (updatedAt); documento atualizado é relido do banco.
+ * Trechos mais relevantes das bases da pessoa: a pessoal dela e a institucional. O cosseno é calculado no
+ * Postgres (pgvector), que devolve só os trechos acima do corte.
  * No máximo três trechos por documento (com dois, o fim de uma lista longa ficava de fora: a LGPD
  * saía com nove das dez bases), para a resposta não depender de uma fonte só.
  */
@@ -157,18 +158,9 @@ export async function searchDocuments(input: { userId: string; query: string; li
       embedModel: profile.model,
       OR: [...(input.personal !== false ? [{ scope: "pessoal", userId: input.userId }] : []), ...(input.institutional !== false ? [{ scope: "institucional" }] : [])],
     },
-    select: { id: true, scope: true, title: true, origin: true, updatedAt: true, categoryId: true },
+    select: { id: true, scope: true, title: true, origin: true, categoryId: true },
   });
   if (!docs.length) return { hits: [], ms: Date.now() - started };
-
-  shared.__kallyDocVectors ??= new Map();
-  const cache = shared.__kallyDocVectors;
-  const outdated = docs.filter((d) => cache.get(d.id)?.version !== d.updatedAt.toISOString());
-  if (outdated.length) {
-    const rows = await db.kallyDocumentChunk.findMany({ where: { documentId: { in: outdated.map((d) => d.id) } }, select: { documentId: true, label: true, text: true, vector: true }, orderBy: { position: "asc" } });
-    for (const d of outdated) cache.set(d.id, { version: d.updatedAt.toISOString(), chunks: [] });
-    for (const row of rows) cache.get(row.documentId)!.chunks.push({ label: row.label, text: row.text, vector: toVector(row.vector) });
-  }
 
   const [query] = await embedQueries([input.query.slice(0, 2_000)]);
   const terms = queryTerms(input.query);
@@ -177,24 +169,23 @@ export async function searchDocuments(input: { userId: string; query: string; li
   // (calibração/avaliação) contra 93%/89%, sem trazer mais trechos para perguntas sem resposta (eval/embeddings).
   // Na simulação, "quando termina a minha bolsa?" ficava sem o documento do Igor (cosseno 0,43).
   const minimum = profile.min;
+  // O cosseno é calculado no Postgres (pgvector): só voltam os trechos acima do corte, com a nota, sem o vetor.
+  const byId = new Map(docs.map((d) => [d.id, d]));
+  const rows = await db.$queryRaw<{ documentId: string; label: string; text: string; semantic: number }[]>`
+    SELECT "documentId", "label", "text", ${cosineScore('"vector"', query)} AS "semantic"
+    FROM "KallyDocumentChunk"
+    WHERE "documentId" IN (${inList(docs.map((d) => d.id))}) AND ${sameDims('"vector"', query)}
+      AND ${cosineScore('"vector"', query)} >= ${minimum}
+    ORDER BY "documentId", "position"`;
   const scored: DocumentHit[] = [];
-  for (const d of docs) {
-    for (const chunk of cache.get(d.id)?.chunks ?? []) {
-      if (chunk.vector.length !== query.length) continue;
-      let dot = 0, na = 0, nb = 0;
-      for (let i = 0; i < query.length; i++) {
-        dot += query[i] * chunk.vector[i];
-        na += query[i] * query[i];
-        nb += chunk.vector[i] * chunk.vector[i];
-      }
-      const semantic = na && nb ? dot / Math.sqrt(na * nb) : 0;
-      if (semantic < minimum) continue;
-      // Palavras em comum só desempatam: o significado é que decide.
-      // Documento da pasta da conversa: um empurrão, como os pensamentos da pasta (só desempata entre trechos que já tratam do assunto).
-      const inFolder = !!input.categoryId && d.categoryId === input.categoryId;
-      const score = semantic + Math.min(scoreChunk(chunk.text, terms) / 10, 1) * 0.04 + (inFolder ? FOLDER_BOOST : 0);
-      scored.push({ documentId: d.id, scope: d.scope as DocumentScope, title: d.title, origin: d.origin, label: chunk.label, text: chunk.text, score, ...(inFolder ? { inFolder } : {}) });
-    }
+  for (const row of rows) {
+    const d = byId.get(row.documentId)!;
+    const semantic = Number(row.semantic);
+    // Palavras em comum só desempatam: o significado é que decide.
+    // Documento da pasta da conversa: um empurrão, como os pensamentos da pasta (só desempata entre trechos que já tratam do assunto).
+    const inFolder = !!input.categoryId && d.categoryId === input.categoryId;
+    const score = semantic + Math.min(scoreChunk(row.text, terms) / 10, 1) * 0.04 + (inFolder ? FOLDER_BOOST : 0);
+    scored.push({ documentId: d.id, scope: d.scope as DocumentScope, title: d.title, origin: d.origin, label: row.label, text: row.text, score, ...(inFolder ? { inFolder } : {}) });
   }
   scored.sort((a, b) => b.score - a.score);
   const perDocument = new Map<string, number>();

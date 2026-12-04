@@ -26,8 +26,8 @@ function sameText(a: string, b: string) {
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
-function gate(key: string): Failure | null {
-  const allowed = checkLoginAllowed(key);
+async function gate(key: string): Promise<Failure | null> {
+  const allowed = await checkLoginAllowed(key);
   if (allowed.allowed) return null;
   const minutes = Math.max(1, Math.ceil(allowed.retryAfterSeconds / 60));
   return { ok: false, error: `Muitas tentativas. Tente novamente em ${minutes} min.`, status: 429 };
@@ -35,14 +35,14 @@ function gate(key: string): Failure | null {
 
 export async function checkCredentials(rawUsername: unknown, rawPassword: unknown, ip: string): Promise<{ ok: true; user: User } | Failure> {
   const key = `mobile:${ip}`;
-  const blocked = gate(key);
+  const blocked = await gate(key);
   if (blocked) return blocked;
 
   const username = normalizeUsername(rawUsername);
   const password = String(rawPassword ?? "");
   const invalid: Failure = { ok: false, error: "Usuário ou senha incorretos.", status: 401 };
   if (username.length < 1 || password.length < 4 || password.length > 1024) {
-    registerLoginFailure(key);
+    await registerLoginFailure(key);
     return invalid;
   }
 
@@ -62,10 +62,10 @@ export async function checkCredentials(rawUsername: unknown, rawPassword: unknow
   if (isAdmin || isSiteUser) {
     const ok = await verifyPassword(password, isAdmin ? config.ADMIN_PASSWORD_HASH : sitePasswordHash!);
     if (!ok) {
-      registerLoginFailure(key);
+      await registerLoginFailure(key);
       return invalid;
     }
-    clearLoginFailures(key);
+    await clearLoginFailures(key);
     return { ok: true, user: await ensureLegacyUser(isAdmin ? "ADMIN" : "SITE", username) };
   }
 
@@ -73,23 +73,23 @@ export async function checkCredentials(rawUsername: unknown, rawPassword: unknow
   const user = await findUserForLogin(username);
   if (!user?.passwordHash) {
     await burnPasswordCheck(password);
-    registerLoginFailure(key);
+    await registerLoginFailure(key);
     return invalid;
   }
   if (!(await verifyPassword(password, user.passwordHash))) {
-    registerLoginFailure(key);
+    await registerLoginFailure(key);
     return invalid;
   }
-  clearLoginFailures(key);
+  await clearLoginFailures(key);
   return { ok: true, user: { id: user.id, username: user.username, displayName: user.displayName } };
 }
 
 export async function registerAccount(raw: { username?: unknown; displayName?: unknown; password?: unknown }, ip: string): Promise<{ ok: true; user: User } | Failure> {
   // Cada cadastro conta como uma tentativa: no máximo 5 a cada 15 minutos por IP.
   const key = `register:${ip}`;
-  const blocked = gate(key);
+  const blocked = await gate(key);
   if (blocked) return blocked;
-  registerLoginFailure(key);
+  await registerLoginFailure(key);
 
   const username = normalizeUsername(raw.username);
   const displayName = String(raw.displayName ?? "").trim().slice(0, 60);

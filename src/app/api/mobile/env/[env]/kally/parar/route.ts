@@ -18,7 +18,7 @@ export async function POST(request: Request, context: EnvContext) {
   if (body instanceof Response) return body;
   const id = typeof body.conversationId === "string" ? body.conversationId : "";
   if (!id || !(await getConversation(access.environment.id, access.userId, id))) return error("Conversa não encontrada.", 404);
-  return json({ stopped: stopRunning(id) });
+  return json({ stopped: await stopRunning(id) });
 }
 
 export { preflight as OPTIONS } from "../../../../_lib/http";

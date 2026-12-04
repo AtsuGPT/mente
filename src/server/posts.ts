@@ -105,8 +105,8 @@ export async function listPublishedPosts(
     ...(query
       ? {
           OR: [
-            { title: { contains: query } },
-            { content: { contains: query } },
+            { title: { contains: query, mode: "insensitive" } },
+            { content: { contains: query, mode: "insensitive" } },
           ],
         }
       : {}),
@@ -197,9 +197,9 @@ export async function listAdminPosts(options: {
     ...(q
       ? {
           OR: [
-            { title: { contains: q } },
-            { content: { contains: q } },
-            { slug: { contains: q } },
+            { title: { contains: q, mode: "insensitive" } },
+            { content: { contains: q, mode: "insensitive" } },
+            { slug: { contains: q, mode: "insensitive" } },
           ],
         }
       : {}),

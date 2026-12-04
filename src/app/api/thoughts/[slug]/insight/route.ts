@@ -1,6 +1,7 @@
 import { getPublishedPostBySlug } from "@/server/posts";
 import { stripMarkdown } from "@/lib/text";
 import { AiError, openChatStream } from "@/server/ai";
+import { hitWindow, peekWindow } from "@/server/window-counter";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -10,8 +11,6 @@ const MAX_REQUESTS = 8;
 const MAX_GLOBAL_REQUESTS = 60;
 const MAX_POST_LENGTH = 24_000;
 const MAX_REQUEST_BYTES = 1024;
-const requestsByIp = new Map<string, { count: number; resetAt: number }>();
-let globalRequests = { count: 0, resetAt: 0 };
 
 const modes = {
   summarize: {
@@ -30,19 +29,14 @@ const modes = {
 
 type Mode = keyof typeof modes;
 
-function allowed(ip: string): boolean {
-  const now = Date.now();
-  if (globalRequests.resetAt <= now) globalRequests = { count: 0, resetAt: now + WINDOW_MS };
-  if (globalRequests.count >= MAX_GLOBAL_REQUESTS) return false;
-
-  for (const [key, entry] of requestsByIp) {
-    if (entry.resetAt <= now) requestsByIp.delete(key);
-  }
-  const entry = requestsByIp.get(ip);
-  if (entry && entry.resetAt > now && entry.count >= MAX_REQUESTS) return false;
-  globalRequests.count += 1;
-  if (!entry || entry.resetAt <= now) requestsByIp.set(ip, { count: 1, resetAt: now + WINDOW_MS });
-  else entry.count += 1;
+/**
+ * Leituras por IP (8) e no total (60) a cada 15 min. No Redis quando há, para valer entre instâncias e publicações
+ * (src/server/window-counter.ts). Pedido recusado não conta, como antes.
+ */
+async function allowed(ip: string): Promise<boolean> {
+  const [all, mine] = await Promise.all([peekWindow("leitura:todos"), peekWindow(`leitura:${ip}`)]);
+  if (all.count >= MAX_GLOBAL_REQUESTS || mine.count >= MAX_REQUESTS) return false;
+  await Promise.all([hitWindow("leitura:todos", WINDOW_MS), hitWindow(`leitura:${ip}`, WINDOW_MS)]);
   return true;
 }
 
@@ -54,7 +48,7 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
     || request.headers.get("x-real-ip")
     || "unknown";
-  if (!allowed(ip)) return jsonError("Limite de leituras atingido. Tente novamente em alguns minutos.", 429);
+  if (!(await allowed(ip))) return jsonError("Limite de leituras atingido. Tente novamente em alguns minutos.", 429);
 
   const contentLength = Number(request.headers.get("content-length") ?? 0);
   if (contentLength > MAX_REQUEST_BYTES) return jsonError("Pedido inválido.", 413);

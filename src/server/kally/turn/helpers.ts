@@ -1,6 +1,7 @@
 import "server-only";
 import type { AiMessage } from "@/server/ai";
 import type { WebResult } from "@/server/web-search";
+import { hitWindow } from "@/server/window-counter";
 
 /** Auxiliares de um pedido à Kally (saíram da rota em 27/11, sem mudança de comportamento). */
 
@@ -47,19 +48,13 @@ export function siteNames(web: WebResult[], prefix = ", como ") {
   return prefix.startsWith(",") ? `${prefix}${list}` : `${prefix}${list}.`;
 }
 
-// Limite por pessoa, em memória: protege o provedor de IA de uso excessivo.
+// Limite por pessoa: protege o provedor de IA de uso excessivo. No Redis quando há (vale para todas as instâncias e
+// não zera numa publicação); senão, em memória (src/server/window-counter.ts).
 export const WINDOW_MS = 15 * 60 * 1000;
 export const MAX_PER_WINDOW = 40;
-export const usage = new Map<string, { count: number; resetAt: number }>();
-export function allowed(userId: string) {
-  const now = Date.now();
-  const entry = usage.get(userId);
-  if (!entry || entry.resetAt <= now) {
-    usage.set(userId, { count: 1, resetAt: now + WINDOW_MS });
-    return true;
-  }
-  entry.count += 1;
-  return entry.count <= MAX_PER_WINDOW;
+export async function allowed(userId: string) {
+  const { count } = await hitWindow(`kally:${userId}`, WINDOW_MS);
+  return count <= MAX_PER_WINDOW;
 }
 
 /** Texto de um campo do pedido: aparado e com teto de tamanho ("" se não for texto). */
