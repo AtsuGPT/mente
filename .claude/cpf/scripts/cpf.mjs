@@ -37,7 +37,10 @@ const writeJSON = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true })
 const now = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z');
 const sh = (cmd) => { try { return execSync(cmd, { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return ''; } };
 const die = (msg) => { console.error(`cpf: ${msg}`); process.exit(1); };
-const config = () => ({ contextWindow: 200000, thresholds: { attention: 50, consolidate: 70, preserve: 85 }, statusFreshSeconds: 600, ...readJSON(P.config, {}) });
+// models: ponto da compactação automática por modelo (= 100% útil). Valor da configuração /autocompact do usuário
+// ("near 400k, for your 1M models", 2026-12-04); vale em qualquer projeto. config.json do projeto pode sobrescrever.
+const KNOWN_MODELS = { 'claude-opus-5-5': 400000, 'claude-haiku-5-5': 400000 };
+const config = () => { const c = readJSON(P.config, {}); return { contextWindow: 200000, thresholds: { attention: 50, consolidate: 70, preserve: 85 }, statusFreshSeconds: 600, ...c, models: { ...KNOWN_MODELS, ...(c.models || {}) } }; };
 
 function parseArgs(argv) {
   const pos = [], opt = {};
@@ -242,7 +245,7 @@ function resolveWindow(model, cfg = config()) {
   const ws = cal.windowSize?.[model];
   if (ws?.tokens) return { window: ws.tokens, from: `informado pela statusline em ${ws.at.slice(0, 10)}`, estimate: false };
   const known = cfg.models?.[model] || cfg.models?.[base];
-  if (known) return { window: known, from: 'de config.json → models', estimate: false };
+  if (known) return { window: known, from: 'compactação automática configurada (models)', estimate: false };
   if (/\[1m\]/i.test(model)) return { window: 1_000_000, from: 'presumido 1M pelo sufixo [1m]', estimate: true };
   return { window: cfg.contextWindow, from: 'presumido em config.json até a 1ª compactação automática calibrar', estimate: true };
 }

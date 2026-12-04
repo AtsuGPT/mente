@@ -197,10 +197,13 @@
           "done": true
         }
       ],
-      "next": "Usuário pedir o merge do PR; no PC, rodar install-global uma última vez",
+      "next": "Usuário pedir o merge do PR #13; no PC: git pull + install-global (uma vez)",
       "blocker": "",
       "created": "2026-12-04T17:42:46Z",
-      "updated": "2026-12-04T17:43:53Z"
+      "updated": "2026-12-04T18:27:10Z",
+      "notes": [
+        "2026-12-04T18:27:10Z Limite 400k por modelo incluído no PR #13"
+      ]
     }
   ]
 }
