@@ -158,17 +158,20 @@
         },
         {
           "text": "PR e merge na main",
-          "done": false
+          "done": true
         },
         {
           "text": "Script de inicialização nos 2 ambientes",
           "done": false
         }
       ],
-      "next": "Push; testar o setup script clonando a branch; PR/merge; aplicar nos ambientes",
+      "next": "Default: switch_environment para env_01R18cPiN8KNyTyBkXEumNGp, depois update_environment com github.com + setup-ambiente.sh; então concluir T-004 e levar o tasks.json à main",
       "blocker": "",
       "created": "2026-12-04T17:11:45Z",
-      "updated": "2026-12-04T17:14:19Z"
+      "updated": "2026-12-04T17:17:16Z",
+      "notes": [
+        "2026-12-04T17:17:16Z PR #9 mesclado (5009bf0); ambiente mente com setup script"
+      ]
     }
   ]
 }
