@@ -2,6 +2,10 @@
 
 Toda mudança no framework (núcleo, hooks, scripts, skills, orçamentos) com o motivo. Mais recente em cima.
 
+## 2026-12-04 — lint volta às checagens
+- `.claude/rules/coding.md` inclui `npm run lint` (roda até o fim; sem erro novo sobre a base de 11 erros e 2 avisos). Skill `cpf-implement`, KNOWLEDGE e PROJECT_STATE deixam de dizer que o lint está quebrado.
+- Motivo: o `package.json` passou a usar o pacote de compatibilidade do TS 6 como `typescript` e o TS 7 como `@typescript/native`, então o typescript-eslint não trava mais.
+
 ## 2026-12-04 — v1.4: atualização automática no PC
 - `install-global` grava origem e versão; `self-update` baixa e reinstala se mudou; o SessionStart global dispara a checagem em segundo plano no máximo 1 vez a cada 24 h e avisa uma vez quando atualiza. `CPF_AUTO_UPDATE=0` desliga.
 - Motivo: o usuário pediu que o CPF do PC se atualize sozinho, como o da nuvem. Testes: 15 cenários + atualização real contra o GitHub.

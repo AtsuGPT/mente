@@ -19,5 +19,6 @@ paths:
 1. `npm run typecheck` se tocou `src/`, `tests/` ou `prisma/`.
 2. `cd mobile && npm run typecheck` se tocou `mobile/`.
 3. `npm test` se tocou regra de servidor; acrescente teste em `tests/*.test.ts` para lógica nova pura.
-4. Mudança visual: rode e veja (skill `run`/Playwright) quando der; senão diga que não foi visto.
-5. Sem `node_modules`? Instale (`npm ci`) ou declare que a checagem não rodou. Nunca afirme que passou sem rodar.
+4. `npm run lint` se tocou `src/`, `tests/` ou `scripts/`: precisa rodar até o fim e não pode ter erro novo (base: 11 erros e 2 avisos antigos).
+5. Mudança visual: rode e veja (skill `run`/Playwright) quando der; senão diga que não foi visto.
+6. Sem `node_modules`? Instale (`npm ci`) ou declare que a checagem não rodou. Nunca afirme que passou sem rodar.

@@ -4,7 +4,7 @@ Fatos que custaram para descobrir. Cada entrada: o fato, como verificar e a data
 Orçamento: 150 linhas.
 
 ## Projeto Mente
-- `npm run lint` quebrado: typescript-eslint ainda não aceita o TypeScript 7. Use typecheck + `npm test`. *(README, 2026-12-04)*
+- `npm run lint` roda com TypeScript 7: a raiz `typescript` é o pacote de compatibilidade `@typescript/typescript6` (o typescript-eslint faz `require("typescript")` e não aceita o 7) e o TS 7 fica em `@typescript/native`, dono do bin `tsc` (`npx tsc -v` → 7.x). Não troque `typescript` de volta para `^7`: o lint volta a quebrar. Base atual: 11 erros e 2 avisos de regra antigos. *(2026-12-04)*
 - Expo SDK 58 exige Node `^22.13 || ^24.3`. *(mobile/README)*
 - Depois de `cd mobile && npm run export:web`, reinicie o `next start`: em produção o Next só serve o que já existia em `public/` ao iniciar. *(README)*
 - `AGENTS.md` da raiz é reescrito pelo `next dev`; `mobile/AGENTS.md`, pelo plugin do Expo. Não use esses arquivos para instruções. *(.gitignore)*

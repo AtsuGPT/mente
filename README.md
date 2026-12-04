@@ -62,9 +62,10 @@ Para desenvolver sem tocar no banco de produção, copie o `mente.db` para outro
 npm run typecheck              # tipos do servidor
 cd mobile && npm run typecheck # tipos do app
 npm test                       # testes unitários (tests/*.test.ts), sem banco e sem IA
+npm run lint                   # regras do ESLint (já há erros antigos; não acrescente novos)
 ```
 
-`npm run lint` está quebrado: o typescript-eslint ainda não aceita o TypeScript 7. Use as checagens acima.
+O `tsc` do projeto é o TypeScript 7 (pacote `@typescript/native`). O nome `typescript` aponta para o pacote de compatibilidade do TypeScript 6, porque é por ele que o ESLint lê o código; não troque de volta para `^7`, ou o lint deixa de rodar.
 
 ## Onde está cada coisa
 

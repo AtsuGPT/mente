@@ -29,5 +29,5 @@ Grep, Read (offset/limit), Edit, Bash (`npm run typecheck`, `npm test`), skill `
 
 ## Evitar
 - "Funciona" sem ter rodado. Reformatar arquivos. Abstrações para um uso só.
-- `npm run lint` como critério (está quebrado; ver KNOWLEDGE).
+- Acrescentar erros novos no `npm run lint` (já há 11 erros e 2 avisos antigos).
 - Rodar `tests/e2e` sem pedido (gasta créditos de API).

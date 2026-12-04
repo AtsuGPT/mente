@@ -14,7 +14,7 @@ Plataforma de "ambientes de pensamentos" (minhamente.space). App Expo (`mobile/`
 
 ## Checagens que existem
 - `npm run typecheck` (servidor) · `cd mobile && npm run typecheck` (app) · `npm test` (unitários, sem banco e sem IA).
-- `npm run lint` está quebrado (typescript-eslint × TypeScript 7): não use como critério.
+- `npm run lint` roda até o fim (11 erros e 2 avisos de regra antigos): não acrescente novos. Como funciona com TS 7: ver KNOWLEDGE.
 - `tests/e2e/` gasta créditos de API: só com pedido explícito.
 
 ## Infra do assistente
