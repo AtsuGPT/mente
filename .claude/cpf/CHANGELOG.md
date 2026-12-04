@@ -2,6 +2,10 @@
 
 Toda mudança no framework (núcleo, hooks, scripts, skills, orçamentos) com o motivo. Mais recente em cima.
 
+## 2026-12-04 — v1.3: cobertura de todas as sessões
+- `cpf/global/CPF-chat.md`: versão do protocolo para as instruções da conta do claude.ai (conversas sem repositório, web/desktop/celular).
+- README: tabela de cobertura por tipo de sessão. Motivo: o usuário exigiu CPF em todas as sessões, não só nas ligadas a um repositório.
+
 ## 2026-12-04 — v1.2: CPF global
 - Motor com dois modos: projeto (dados ao lado do script) e global (`~/.claude/cpf-engine`, dados no projeto da sessão). No projeto com CPF próprio, o hook global cede a vez.
 - Novos comandos: `init` (dados do CPF em qualquer projeto) e `install-global` (mescla em `~/.claude` sem apagar). Doctor do modo global.
