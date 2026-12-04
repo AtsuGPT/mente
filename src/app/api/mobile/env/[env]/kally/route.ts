@@ -1,3 +1,4 @@
+import { registrarFalha } from "@/server/erros";
 import { AiError, lightServes, type AiMessage } from "@/server/ai";
 import { ensureGpuWatcher, gpuConfig, startGpu } from "@/server/ai/gpu";
 import { logPerf, memorySampler } from "@/server/ai/perf";
@@ -812,7 +813,10 @@ ${progressCard}` });
         send({ done: true });
       } catch (cause) {
         failed = cancel.signal.aborted ? "cancelada por quem perguntou" : cause instanceof Error ? cause.message : String(cause);
-        if (!cancel.signal.aborted) console.error("Kally:", failed);
+        if (!cancel.signal.aborted) {
+          console.error("Kally:", failed);
+          registrarFalha("/api/mobile/env/[env]/kally", cause);
+        }
         send({ error: cause instanceof AiError ? cause.message : "A resposta foi interrompida. Tente novamente." });
       } finally {
         // Só conversas salvas guardam a resposta (mesmo parcial).

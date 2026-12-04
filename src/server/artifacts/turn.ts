@@ -1,4 +1,5 @@
 import "server-only";
+import { registrarFalha } from "@/server/erros";
 import { completeChat, openChatStream, type AiMessage, type AiOptions, type FinishReason } from "@/server/ai";
 import { logPerf } from "@/server/ai/perf";
 import { codingConfig, codingServes, estimateTokens, remoteConfig, remoteHealth } from "@/server/ai/remote";
@@ -405,7 +406,10 @@ ${await deliverFile(v.artifact, fileFormat)}`;
         send({ done: true });
       } catch (cause) {
         failed = cancel.signal.aborted ? "cancelada por quem perguntou" : cause instanceof Error ? cause.message : String(cause);
-        if (!cancel.signal.aborted) console.error("Kally artefato:", failed);
+        if (!cancel.signal.aborted) {
+          console.error("Kally artefato:", failed);
+          registrarFalha("kally/artefato", cause);
+        }
         send({ error: "Não consegui terminar o artefato agora. Tente de novo." });
       } finally {
         clearInterval(heartbeat);
