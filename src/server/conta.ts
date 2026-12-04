@@ -52,11 +52,11 @@ export async function apagarConta(userId: string, senha: unknown): Promise<{ ok:
   }
   const texto = String(senha ?? "");
   if (texto.length < 1 || texto.length > 1024 || !(await verifyPassword(texto, user.passwordHash))) {
-    registerLoginFailure(chave);
+    await registerLoginFailure(chave);
     // 403, não 401: o app trata 401 como sessão expirada e desconectaria a pessoa por errar a senha.
     return { ok: false, status: 403, error: "Senha incorreta." };
   }
-  clearLoginFailures(chave);
+  await clearLoginFailures(chave);
 
   const ambientes = await db.environment.findMany({
     where: { ownerId: userId },
