@@ -95,8 +95,9 @@ test('interrupção simulada: compactação salva retrato e a nova sessão receb
   for (const source of ['compact', 'resume', 'startup']) {
     const r = cpf(['hook', 'session-start'], { input: { source, transcript_path: path.join(TMP, 't30.jsonl') } });
     assert.equal(r.code, 0); assert.match(r.out, /T-001/); assert.match(r.out, /mobile\/src\/feed\.tsx:40/);
-    if (source === 'compact') assert.match(r.out, /retrato mecânico/);
+    if (source === 'compact') assert.match(r.out, /Retrato salvo antes da compactação/);
   }
+  fs.rmSync(path.join(TMP, '.claude/cpf/calibration.json'), { force: true }); // a compactação 'auto' acima calibrou
 });
 
 test('statusline: grava métricas oficiais, que passam a ter prioridade (com limites da conta)', () => {
@@ -118,6 +119,36 @@ test('audit: conta releituras sem edição e comandos repetidos', () => {
 
 test('hooks robustos: stdin inválido não derruba a sessão', () => {
   for (const ev of ['session-start', 'user-prompt', 'pre-compact', 'stop']) assert.equal(cpf(['hook', ev], { input: '{quebrado' }).code, 0, ev);
+});
+
+test('janela: acima do presumido sem compactar vira "maior que N" (sem percentual falso)', () => {
+  const out = cpf(['context', '--transcript', transcript('tover.jsonl', 230000)]).out;
+  assert.match(out, /acima do presumido/); assert.doesNotMatch(out, /115%/);
+  assert.match(cpf(['hook', 'user-prompt'], { input: { transcript_path: path.join(TMP, 'tover.jsonl') } }).out, /CONSOLIDAR \(precaução/);
+});
+
+test('calibração: compactação automática grava o limite real; manual não; contexto passa a usá-lo', () => {
+  const edit = { type: 'assistant', message: { model: 'claude-test', usage: { input_tokens: 1 }, content: [{ type: 'tool_use', id: 'w', name: 'Write', input: { file_path: path.join(TMP, 'src/x.ts') } }, { type: 'text', text: 'Terminei a etapa 1 do feed.' }] } };
+  const t = transcript('tcal.jsonl', 300000, [edit]);
+  fs.rmSync(path.join(TMP, '.claude/cpf/calibration.json'), { force: true });
+  cpf(['hook', 'pre-compact'], { input: { trigger: 'manual', transcript_path: t } });
+  assert.ok(!fs.existsSync(path.join(TMP, '.claude/cpf/calibration.json')), 'manual não calibra');
+  cpf(['hook', 'pre-compact'], { input: { trigger: 'auto', transcript_path: t } });
+  const cal = JSON.parse(fs.readFileSync(path.join(TMP, '.claude/cpf/calibration.json'), 'utf8'));
+  assert.equal(cal.autoCompactAt['claude-test'].tokens, 300000);
+  const out = cpf(['context', '--transcript', transcript('tcal2.jsonl', 150000)]).out;
+  assert.match(out, /50% —/); assert.match(out, /calibrado na compactação automática/); assert.doesNotMatch(out, /estimado/);
+  const snap = fs.readFileSync(path.join(TMP, '.claude/cpf/.state/pre-compact.md'), 'utf8');
+  assert.match(snap, /src\/x\.ts/); assert.match(snap, /Terminei a etapa 1/); assert.match(snap, /T-001: Rodar npm test/);
+  const r = cpf(['hook', 'session-start'], { input: { source: 'compact', transcript_path: t } }).out;
+  assert.match(r, /Arquivos editados nesta sessão:\n- src\/x\.ts/); assert.match(r, /segue o CPF/);
+  fs.rmSync(path.join(TMP, '.claude/cpf/calibration.json'));
+});
+
+test('statusline: janela informada vira calibração', () => {
+  cpf(['statusline'], { input: { model: { id: 'claude-test' }, context_window: { used_percentage: 10, context_window_size: 640000 } } });
+  fs.rmSync(path.join(TMP, '.claude/cpf/.state/statusline.json'));
+  assert.match(cpf(['context', '--transcript', transcript('tsl.jsonl', 320000)]).out, /50% — .*informado pela statusline/);
 });
 
 test('doctor: estrutura real do repositório passa', () => {

@@ -44,6 +44,50 @@
       "blocker": "",
       "created": "2026-12-04T16:24:46Z",
       "updated": "2026-12-04T16:29:02Z"
+    },
+    {
+      "id": "T-002",
+      "title": "Ajustar limitações do CPF e garantir adoção em todas as sessões",
+      "goal": "Ajustar limitações do CPF e garantir adoção em todas as sessões",
+      "priority": "alta",
+      "class": "complexa",
+      "state": "em-validacao",
+      "expected": "",
+      "deps": [],
+      "steps": [
+        {
+          "text": "Janela real: tabela por modelo + calibração pela compactação",
+          "done": true
+        },
+        {
+          "text": "Limites de uso na nuvem",
+          "done": true
+        },
+        {
+          "text": "Retrato pré-compactação rico + reinjeção",
+          "done": true
+        },
+        {
+          "text": "Persistência/conflitos",
+          "done": true
+        },
+        {
+          "text": "Reforço do protocolo no SessionStart",
+          "done": true
+        },
+        {
+          "text": "Testes, docs, commit",
+          "done": true
+        },
+        {
+          "text": "CPF na main (precisa autorização)",
+          "done": false
+        }
+      ],
+      "next": "Autorização do usuário para levar o CPF à main",
+      "blocker": "",
+      "created": "2026-12-04T16:37:09Z",
+      "updated": "2026-12-04T16:39:18Z"
     }
   ]
 }

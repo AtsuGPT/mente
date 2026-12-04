@@ -11,7 +11,7 @@ Motivo: continuidade entre sessões; escolha do usuário. Consequência: nada pe
 ### 2026-12-04 — CPF em Node sem dependências
 Decisão: CLI e hooks em `cpf.mjs` (Node puro). Motivo: Node é obrigatório no projeto e roda igual no Linux da nuvem e no Windows local; Python varia de nome (python/py/python3).
 
-### 2026-12-04 — Métricas de contexto: oficial primeiro, estimativa marcada
+### 2026-12-04 — Métricas de contexto: oficial primeiro, estimativa marcada (**complementada** pela calibração abaixo)
 Decisão: statusline (`context_window.used_percentage`, `rate_limits`) grava `.state/statusline.json`; sem ela, tokens reais da última resposta na transcrição ÷ janela de `config.json` (200k), marcado "estimado".
 Motivo: não inventar métrica; a statusline não roda na interface web/nuvem.
 
@@ -20,3 +20,7 @@ Decisão: regras de código carregam só ao tocar `src/`, `mobile/src/`, `tests/
 
 ### 2026-12-04 — Sem skills que dupliquem as nativas
 Decisão: revisão usa `/code-review` e `/security-review`; o CPF não cria `cpf-review`. Motivo: evitar redundância.
+
+### 2026-12-04 — 100% do contexto = ponto da compactação automática, medido
+Decisão: calibrar por modelo quando a compactação automática dispara (e pela statusline), gravando em `calibration.json` versionado. Motivo: único dado real de limite acessível na nuvem; mesma base da statusline oficial.
+

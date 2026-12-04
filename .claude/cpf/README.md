@@ -59,10 +59,15 @@ Os hooks nunca derrubam a sessão: erros vão para `.state/hook-errors.log` e o 
 Eles convivem com os hooks globais do ambiente (a checagem de git no Stop, por exemplo); o Claude Code roda todos.
 
 ## Métricas: o que é real e o que é estimado
-- **Context Window, fonte oficial:** a statusline do CLI recebe `context_window.used_percentage`. O CPF grava esse número e o usa por 10 minutos (`statusFreshSeconds`).
-- **Context Window, fonte de reserva:** tokens reais da última resposta (`message.usage` da transcrição) ÷ janela de `config.json` (200 mil, **presumida**). Aparece marcado "(estimado)". Para usar o valor certo: `CPF_CONTEXT_WINDOW=<tokens>` ou edite `config.json`.
-- **Usage Limits (5h/7d):** só via statusline do CLI (`rate_limits`). Na interface web/nuvem não há acesso, e o CPF diz isso em vez de inventar.
-- **Session Continuity:** checkpoints + registro de tarefas + retrato pré-compactação + commit no Git.
+"100%" = ponto da **compactação automática**, a mesma base que a statusline usa. O limite vem da primeira fonte disponível:
+1. `CPF_CONTEXT_WINDOW` (manual).
+2. **Calibração medida** (`cpf/calibration.json`, versionado): quando uma compactação *automática* dispara, o hook PreCompact grava os tokens daquele momento para o modelo. A partir daí o percentual deixa de ser estimado, também nas próximas sessões.
+3. Janela informada pela statusline (`context_window_size`, CLI local), também gravada em `calibration.json`.
+4. `config.json → models` (valores conhecidos, se você quiser fixar).
+5. Presumido (`contextWindow`, 200 mil), marcado "(estimado)". Se os tokens passarem do presumido sem compactar, o CPF não mostra um percentual falso: diz "janela real maior, ainda não calibrada" e trata como CONSOLIDAR por precaução.
+- Os **tokens** são sempre reais: `message.usage` da última resposta, ou `current_usage` da statusline.
+- **Usage Limits (5h/7d):** só via statusline do CLI (`rate_limits`). Foi conferido que a transcrição da nuvem não traz eventos de limite; na web o CPF declara "indisponível".
+- **Session Continuity:** checkpoints + tarefas + retrato pré-compactação (próximas ações, arquivos editados, último pedido, trecho da última resposta), reinjetado automaticamente no SessionStart após a compactação.
 
 ## Manutenção
 - **Antes de commitar mudança no CPF:** `node .claude/cpf/tests/run.mjs` e `cpf doctor`, e uma linha no `CHANGELOG.md` dizendo o quê e por quê.
@@ -72,9 +77,14 @@ Eles convivem com os hooks globais do ambiente (a checagem de git no Stop, por e
 - **Limites de alerta:** `config.json → thresholds` (50/70/85 por padrão).
 - **Repositório público:** nada pessoal em nenhum arquivo daqui.
 
+## Adoção obrigatória
+- Toda sessão aberta neste repositório carrega `.claude/CLAUDE.md` (memória de projeto) e recebe do SessionStart a linha do protocolo, mesmo sem tarefas abertas.
+- Sessões na nuvem clonam a branch padrão: o CPF só vale para **todas** depois de estar na `main`.
+
 ## Limitações conhecidas
-- A janela real do modelo não é exposta fora da statusline; sem ela o percentual é estimado.
-- Na nuvem, `.state/` e tudo que não for commitado somem com o container. Checkpoint só sobrevive se for commitado.
-- O hook não consegue resumir a conversa; o retrato pré-compactação é mecânico. O resumo inteligente é o próprio checkpoint, que o Claude preenche.
-- Arquivos locais com os mesmos caminhos (por exemplo, um `.claude/settings.json` não versionado no seu PC) entram em conflito no `git pull`: mova o arquivo local para `.claude/settings.local.json` antes.
-- A statusline do projeto substitui uma statusline pessoal. Para manter a sua, defina `statusLine` em `.claude/settings.local.json`, que tem precedência.
+- Limites da conta (5h/7d) não existem na interface web/nuvem: nenhuma fonte acessível.
+- Até a primeira compactação automática de cada modelo (ou uma statusline local), o percentual é estimado.
+- Na nuvem, o que não for commitado some com o container. O Stop hook global do ambiente já cobra commit + push de mudanças pendentes; o CPF não duplica isso.
+- O retrato pré-compactação é mecânico; o resumo com sentido é o checkpoint.
+- Arquivos locais não versionados nos mesmos caminhos (ex.: `.claude/settings.json` no seu PC) fazem o `git pull` reclamar: mova-os para `.claude/settings.local.json` antes.
+- A statusline do projeto substitui a pessoal; para manter a sua, defina `statusLine` em `.claude/settings.local.json`.

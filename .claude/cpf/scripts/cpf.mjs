@@ -11,6 +11,7 @@ const CPF = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ROOT = path.resolve(CPF, '..', '..');
 const P = {
   config: path.join(CPF, 'config.json'),
+  calibration: path.join(CPF, 'calibration.json'),
   tasks: path.join(CPF, 'tasks', 'tasks.json'),
   checkpoints: path.join(CPF, 'checkpoints'),
   logs: path.join(CPF, 'reports', 'session-logs'),
@@ -214,14 +215,39 @@ function measureContext(transcriptPath) {
   for (const e of entries(f)) if (e.type === 'assistant' && !e.isSidechain && e.message?.usage) last = e;
   if (!last) return out;
   const model = last.message.model || '';
-  const envWin = Number(process.env.CPF_CONTEXT_WINDOW);
-  const window = envWin || (/\[1m\]/i.test(model) ? 1_000_000 : cfg.contextWindow);
-  out.source = 'transcrição (tokens reais; janela ' + (envWin ? 'de CPF_CONTEXT_WINDOW' : 'assumida em config.json') + ')';
-  out.tokens = ctxTokens(last.message.usage); out.window = window; out.model = model;
-  out.percent = Math.round((out.tokens / window) * 1000) / 10; out.estimate = !envWin;
+  const w = resolveWindow(model, cfg);
+  out.source = `transcrição (tokens reais; limite ${w.from})`;
+  out.tokens = ctxTokens(last.message.usage); out.window = w.window; out.model = model;
+  out.percent = Math.round((out.tokens / w.window) * 1000) / 10; out.estimate = w.estimate;
+  // Passou do presumido sem compactar: a janela real é maior; um percentual seria falso alarme.
+  if (w.estimate && out.tokens >= w.window) { out.percent = null; out.overPresumed = true; }
   return out;
 }
-function level(percent) {
+// Limite usado como 100%: o ponto da compactação automática (mesma base da statusline), medido quando possível.
+function resolveWindow(model, cfg = config()) {
+  const envWin = Number(process.env.CPF_CONTEXT_WINDOW);
+  if (envWin) return { window: envWin, from: 'de CPF_CONTEXT_WINDOW', estimate: false };
+  const cal = readJSON(P.calibration, {});
+  const base = model.replace(/\[.*\]$/, '');
+  const ac = cal.autoCompactAt?.[model];
+  if (ac?.tokens) return { window: ac.tokens, from: `calibrado na compactação automática de ${ac.at.slice(0, 10)}`, estimate: false };
+  const ws = cal.windowSize?.[model];
+  if (ws?.tokens) return { window: ws.tokens, from: `informado pela statusline em ${ws.at.slice(0, 10)}`, estimate: false };
+  const known = cfg.models?.[model] || cfg.models?.[base];
+  if (known) return { window: known, from: 'de config.json → models', estimate: false };
+  if (/\[1m\]/i.test(model)) return { window: 1_000_000, from: 'presumido 1M pelo sufixo [1m]', estimate: true };
+  return { window: cfg.contextWindow, from: 'presumido em config.json até a 1ª compactação automática calibrar', estimate: true };
+}
+function calibrate(kind, model, tokens) {
+  if (!model || !tokens) return false;
+  const cal = readJSON(P.calibration, { note: 'Gerado pelo CPF. autoCompactAt: tokens no momento da compactação automática (= 100% útil). windowSize: janela informada pela statusline.' });
+  cal[kind] ||= {};
+  if (cal[kind][model]?.tokens === tokens) return false;
+  cal[kind][model] = { tokens, at: now() };
+  writeJSON(P.calibration, cal); return true;
+}
+function level(percent, c) {
+  if (c?.overPresumed) return { key: 'consolidar', msg: 'CONSOLIDAR (precaução: janela real desconhecida e acima do presumido)' };
   const t = config().thresholds;
   if (percent == null) return { key: 'desconhecido', msg: 'sem métrica de contexto' };
   if (percent >= t.preserve) return { key: 'preservar', msg: 'PRESERVAR ESTADO: salve checkpoint agora, não comece trabalho longo, prepare a continuidade' };
@@ -230,8 +256,9 @@ function level(percent) {
   return { key: 'normal', msg: 'operação normal' };
 }
 function fmtContext(c) {
+  if (c.overPresumed) return `Contexto: ${c.tokens.toLocaleString('pt-BR')} tokens, acima do presumido (${c.window.toLocaleString('pt-BR')}) sem compactação: a janela real é maior e ainda não foi calibrada. Percentual indisponível; trate como nível CONSOLIDAR por precaução.`;
   if (c.percent == null) return 'Contexto: sem métrica disponível (nenhuma transcrição/statusline encontrada).';
-  const lv = level(c.percent);
+  const lv = level(c.percent, c);
   let s = `Contexto: ${c.percent}%${c.estimate ? ' (estimado)' : ''} — ${c.tokens?.toLocaleString('pt-BR') ?? '?'} / ${c.window?.toLocaleString('pt-BR') ?? '?'} tokens · fonte: ${c.source} · nível: ${lv.key}`;
   if (c.limits) s += `\nLimites de uso (oficial): 5h ${c.limits.fiveHour ?? '?'}% · 7 dias ${c.limits.sevenDay ?? '?'}%`;
   else s += '\nLimites de uso da conta: indisponíveis nesta sessão (só a statusline do CLI recebe rate_limits).';
@@ -354,7 +381,7 @@ function briefing({ source, transcript } = {}) {
   const db = loadTasks();
   const open = db.tasks.filter((t) => OPEN.has(t.state))
     .sort((a, b) => ['alta', 'media', 'baixa'].indexOf(a.priority) - ['alta', 'media', 'baixa'].indexOf(b.priority));
-  const out = [`[CPF] Sessão (${source || 'manual'}). Núcleo em .claude/CLAUDE.md; memória e procedimentos sob demanda em .claude/cpf/.`];
+  const out = [`[CPF] Sessão (${source || 'manual'}). Esta sessão segue o CPF (.claude/CLAUDE.md): triagem do pedido → checar o que já existe → executar → validar de verdade → registrar (tarefa/checkpoint/memória) → commitar o estado.`];
   if (open.length) {
     out.push(`Tarefas abertas (${open.length}):`);
     for (const t of open.slice(0, 5)) out.push('- ' + taskLine(t).replace(/\n/g, '\n  '));
@@ -371,10 +398,14 @@ function briefing({ source, transcript } = {}) {
     }
   }
   const auto = path.join(P.state, 'pre-compact.md');
-  if (source === 'compact' && fs.existsSync(auto)) out.push(`Antes da compactação foi salvo um retrato mecânico em ${path.relative(ROOT, auto)} (git status, tarefas, último pedido).`);
+  if (source === 'compact' && fs.existsSync(auto)) {
+    const snap = fs.readFileSync(auto, 'utf8');
+    out.push(`Retrato salvo antes da compactação (${path.relative(ROOT, auto)}):`);
+    for (const name of ['Próximas ações', 'Arquivos editados nesta sessão']) { const b = section(snap, name); if (b) out.push(`${name}:\n${b.split('\n').slice(0, 10).join('\n')}`); }
+  }
   if (source === 'resume' || source === 'compact' || open.length) out.push('Retome do último estado validado: leia só o checkpoint da tarefa em foco, não o histórico inteiro.');
   const c = measureContext(transcript);
-  if (c.percent != null && c.percent >= config().thresholds.attention) out.push(fmtContext(c) + ' → ' + level(c.percent).msg);
+  if (c.overPresumed || (c.percent != null && c.percent >= config().thresholds.attention)) out.push(fmtContext(c) + ' → ' + level(c.percent, c).msg);
   return out.join('\n');
 }
 
@@ -393,18 +424,38 @@ function cmdHook([event]) {
         console.log(briefing({ source: input.source, transcript: input.transcript_path })); break;
       case 'user-prompt': {
         // Só fala quando há algo a dizer: abaixo de 50% não gasta nenhum token.
-        const c = measureContext(input.transcript_path); const lv = level(c.percent);
+        const c = measureContext(input.transcript_path); const lv = level(c.percent, c);
         if (lv.key !== 'normal' && lv.key !== 'desconhecido') console.log(`[CPF] ${fmtContext(c)}\n→ ${lv.msg}`);
         break;
       }
       case 'pre-compact': {
-        const db = loadTasks(); let lastPrompt = '';
+        const db = loadTasks(); let lastPrompt = '', lastText = '', lastUsage = null, model = '';
+        const edited = new Set();
         const f = findTranscript(input.transcript_path);
-        if (f) for (const e of entries(f)) if (e.type === 'user' && !e.isSidechain && typeof e.message?.content === 'string') lastPrompt = e.message.content;
+        if (f) for (const e of entries(f)) {
+          if (e.isSidechain) continue;
+          if (e.type === 'user' && typeof e.message?.content === 'string') lastPrompt = e.message.content;
+          if (e.type === 'assistant') {
+            if (e.message?.usage) { lastUsage = e.message.usage; model = e.message.model || model; }
+            for (const c of e.message?.content || []) {
+              if (c.type === 'text' && c.text.trim()) lastText = c.text;
+              if (c.type === 'tool_use' && ['Edit', 'Write', 'NotebookEdit'].includes(c.name) && c.input?.file_path) edited.add(path.relative(ROOT, c.input.file_path));
+            }
+          }
+        }
+        if (input.trigger === 'auto' && lastUsage) calibrate('autoCompactAt', model, ctxTokens(lastUsage));
+        const nexts = db.tasks.filter((t) => OPEN.has(t.state)).map((t) => {
+          const cp = path.join(P.checkpoints, `${t.id}.md`);
+          const n = fs.existsSync(cp) ? section(fs.readFileSync(cp, 'utf8'), 'Próxima ação exata') : '';
+          return `- ${t.id}: ${(n && n !== 'TODO' ? n : t.next || '—').split('\n')[0].slice(0, 240)}`;
+        });
         const txt = ['# Retrato automático antes da compactação', '', `- Gatilho: ${input.trigger || '?'} · sessão: ${session}`,
           autoBlock({ context: fmtContext(measureContext(input.transcript_path)).split('\n')[0] }), '', '## Tarefas abertas',
           ...db.tasks.filter((t) => OPEN.has(t.state)).map((t) => '- ' + taskLine(t).replace(/\n/g, ' ')), '',
-          '## Último pedido do usuário', '```', lastPrompt.slice(0, 2000), '```'].join('\n');
+          '## Próximas ações', ...(nexts.length ? nexts : ['- (nenhuma tarefa aberta)']), '',
+          '## Arquivos editados nesta sessão', ...(edited.size ? [...edited].slice(0, 30).map((x) => `- ${x}`) : ['- (nenhum)']), '',
+          '## Último pedido do usuário', '```', lastPrompt.slice(0, 1500), '```', '',
+          '## Última resposta (trecho)', lastText.slice(0, 800)].join('\n');
         fs.mkdirSync(P.state, { recursive: true });
         fs.writeFileSync(path.join(P.state, 'pre-compact.md'), txt + '\n');
         // A saída do PreCompact vira instrução para o resumo da compactação.
@@ -413,7 +464,7 @@ function cmdHook([event]) {
       }
       case 'stop': {
         if (input.stop_hook_active) break;
-        const c = measureContext(input.transcript_path); const lv = level(c.percent);
+        const c = measureContext(input.transcript_path); const lv = level(c.percent, c);
         const open = loadTasks().tasks.filter((t) => t.state === 'em-andamento');
         if ((lv.key === 'consolidar' || lv.key === 'preservar') && open.length && alertOnce(session, lv.key)) {
           const stale = open.filter((t) => { const cp = path.join(P.checkpoints, `${t.id}.md`); return !fs.existsSync(cp) || Date.now() - fs.statSync(cp).mtimeMs > 15 * 60e3; });
@@ -442,7 +493,7 @@ function cmdStatusline() {
     tokens: cw.current_usage ? ctxTokens(cw.current_usage) : null,
     rateLimits: (rl.five_hour || rl.seven_day) ? { fiveHour: rl.five_hour?.used_percentage, sevenDay: rl.seven_day?.used_percentage } : null,
   };
-  try { writeJSON(path.join(P.state, 'statusline.json'), snap); } catch { /* sem disco: só exibe */ }
+  try { writeJSON(path.join(P.state, 'statusline.json'), snap); if (cw.context_window_size) calibrate('windowSize', snap.model, cw.context_window_size); } catch { /* sem disco: só exibe */ }
   const open = loadTasks().tasks.filter((t) => t.state === 'em-andamento').map((t) => t.id);
   const parts = [input.model?.display_name || input.model?.id || 'Claude'];
   if (typeof cw.used_percentage === 'number') parts.push(`ctx ${Math.round(cw.used_percentage)}% (${level(cw.used_percentage).key})`);
