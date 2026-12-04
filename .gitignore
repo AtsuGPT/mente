@@ -44,7 +44,17 @@ __pycache__/
 /mobile/.claude/
 /mobile/.agents/
 /mobile/skills-lock.json
-/.claude/
+/.claude/*
+# Exceção: o CPF (Claude Productivity Framework) é versionado para sobreviver às sessões na nuvem.
+# Só o que não é pessoal; settings.local.json, .state/ e o resto de .claude/ continuam locais.
+!/.claude/CLAUDE.md
+!/.claude/settings.json
+!/.claude/rules/
+!/.claude/skills/
+/.claude/skills/*
+!/.claude/skills/cpf-*/
+!/.claude/cpf/
+/.claude/cpf/.state/
 /.cursor/
 /.cursorrules
 /.codex/

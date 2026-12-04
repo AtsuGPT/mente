@@ -1,0 +1,134 @@
+{
+  "version": 1,
+  "tasks": [
+    {
+      "id": "T-001",
+      "title": "Implementar o Claude Productivity Framework (CPF)",
+      "goal": "Infraestrutura real de produtividade: memória, tarefas, checkpoints, skills, hooks, monitoramento, documentação",
+      "priority": "alta",
+      "class": "complexa",
+      "state": "concluida",
+      "expected": "Framework versionado em .claude/, testado, documentado e enviado à branch",
+      "deps": [],
+      "steps": [
+        {
+          "text": "Auditoria do ambiente",
+          "done": true
+        },
+        {
+          "text": "CLI cpf.mjs + hooks",
+          "done": true
+        },
+        {
+          "text": "CLAUDE.md, memória e padrões",
+          "done": true
+        },
+        {
+          "text": "Skills",
+          "done": true
+        },
+        {
+          "text": "Testes (inclui interrupção simulada)",
+          "done": true
+        },
+        {
+          "text": "Documentação e relatório",
+          "done": true
+        },
+        {
+          "text": "Commit e push",
+          "done": true
+        }
+      ],
+      "next": "",
+      "blocker": "",
+      "created": "2026-12-04T16:24:46Z",
+      "updated": "2026-12-04T16:29:02Z"
+    },
+    {
+      "id": "T-002",
+      "title": "Ajustar limitações do CPF e garantir adoção em todas as sessões",
+      "goal": "Ajustar limitações do CPF e garantir adoção em todas as sessões",
+      "priority": "alta",
+      "class": "complexa",
+      "state": "concluida",
+      "expected": "",
+      "deps": [],
+      "steps": [
+        {
+          "text": "Janela real: tabela por modelo + calibração pela compactação",
+          "done": true
+        },
+        {
+          "text": "Limites de uso na nuvem",
+          "done": true
+        },
+        {
+          "text": "Retrato pré-compactação rico + reinjeção",
+          "done": true
+        },
+        {
+          "text": "Persistência/conflitos",
+          "done": true
+        },
+        {
+          "text": "Reforço do protocolo no SessionStart",
+          "done": true
+        },
+        {
+          "text": "Testes, docs, commit",
+          "done": true
+        },
+        {
+          "text": "CPF na main (precisa autorização)",
+          "done": true
+        }
+      ],
+      "next": "",
+      "blocker": "",
+      "created": "2026-12-04T16:37:09Z",
+      "updated": "2026-12-04T16:46:14Z",
+      "notes": [
+        "2026-12-04T16:39:58Z PR #7 aberto",
+        "2026-12-04T16:41:26Z PR #7 sob acompanhamento (eventos do GitHub chegam na sessão)",
+        "2026-12-04T16:46:14Z PR #7 mesclado na main; validar o briefing numa sessão nova da main"
+      ]
+    },
+    {
+      "id": "T-003",
+      "title": "Corrigir deploy da Vercel (PR separado)",
+      "goal": "Corrigir deploy da Vercel (PR separado)",
+      "priority": "media",
+      "class": "normal",
+      "state": "concluida",
+      "expected": "",
+      "deps": [],
+      "steps": [
+        {
+          "text": "Reproduzir build",
+          "done": true
+        },
+        {
+          "text": "Corrigir causa",
+          "done": true
+        },
+        {
+          "text": "Validar build",
+          "done": true
+        },
+        {
+          "text": "PR",
+          "done": true
+        }
+      ],
+      "next": "",
+      "blocker": "",
+      "created": "2026-12-04T16:42:38Z",
+      "updated": "2026-12-04T16:46:14Z",
+      "notes": [
+        "2026-12-04T16:44:43Z Causa: src/lib/db.ts lançava na importação sem DATABASE_URL; cliente Prisma agora preguiçoso (Proxy)",
+        "2026-12-04T16:46:14Z PR #8 mesclado (035c7a6); Vercel verde"
+      ]
+    }
+  ]
+}
