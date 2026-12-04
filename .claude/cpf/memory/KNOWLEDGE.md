@@ -9,6 +9,7 @@ Orçamento: 150 linhas.
 - Depois de `cd mobile && npm run export:web`, reinicie o `next start`: em produção o Next só serve o que já existia em `public/` ao iniciar. *(README)*
 - `AGENTS.md` da raiz é reescrito pelo `next dev`; `mobile/AGENTS.md`, pelo plugin do Expo. Não use esses arquivos para instruções. *(.gitignore)*
 - `tests/e2e/*` rodam contra um site de teste e gastam créditos de API (`tests/e2e/LEIA.md`).
+- O status "Vercel" falha em todo commit, inclusive na `main` (já em 622dc6a). Não indica erro do PR; a publicação real é pelo servidor próprio (`scripts/publicar-servidor.ps1`). *(2026-12-04)*
 
 ## Claude Code (verificado na documentação oficial em 2026-12-04)
 - Hooks: `SessionStart` (source: startup|resume|clear|compact|fork) e `UserPromptSubmit` injetam o stdout no contexto. A saída do `PreCompact` (manual|auto) vira instrução para o resumo da compactação. `Stop` com exit 2 impede a parada e devolve o stderr ao Claude.
