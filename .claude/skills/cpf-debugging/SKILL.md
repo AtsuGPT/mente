@@ -1,6 +1,6 @@
 ---
 name: cpf-debugging
-description: Diagnosticar e corrigir bugs no Mente (erro, comportamento errado, regressão, tela preta, resposta errada da Kally, teste falhando). Reproduzir, isolar a causa, corrigir na origem e provar a correção. Use quando a causa ainda não é conhecida.
+description: Diagnosticar e corrigir bugs em qualquer projeto (erro, comportamento errado, regressão, teste falhando). Reproduzir, isolar a causa, corrigir na origem e provar a correção. Use quando a causa ainda não é conhecida.
 ---
 # cpf-debugging
 
@@ -12,11 +12,11 @@ Bug relatado, teste falhando, comportamento inesperado. Se a causa já é óbvia
 
 ## Procedimento
 1. **Esperado × observado** em uma frase cada; condição que dispara (tela, dados, plataforma web/celular).
-2. **Já visto?** `grep -n` em `memory/KNOWLEDGE.md` e `git log --oneline | grep -i <sintoma>`: o histórico tem consertos parecidos (ex.: "Mapa relacional: não fica mais preto…").
+2. **Já visto?** `grep -n` em `memory/KNOWLEDGE.md` e `git log --oneline | grep -i <sintoma>`: o histórico costuma ter consertos parecidos.
 3. **Reproduzir** do jeito mais barato: teste unitário em `tests/`, script `tsx`, ou chamada à rota. Sem reprodução, declare a hipótese como hipótese.
 4. **Isolar:** seguir o dado do ponto de entrada até a falha; bissecção (`git bisect` ou comentar metades) se for regressão.
 5. **Corrigir na origem**, não no sintoma. Acrescentar teste que falhava antes e passa depois quando a lógica for testável.
-6. **Validar** com as checagens de `.claude/rules/coding.md`.
+6. **Validar** com as checagens do projeto (`.claude/rules/`, PROJECT_STATE ou README).
 7. Causa que custou para achar → uma linha em `memory/KNOWLEDGE.md`.
 
 ## Ferramentas

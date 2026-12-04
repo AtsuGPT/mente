@@ -2,6 +2,12 @@
 
 Toda mudança no framework (núcleo, hooks, scripts, skills, orçamentos) com o motivo. Mais recente em cima.
 
+## 2026-12-04 — v1.2: CPF global
+- Motor com dois modos: projeto (dados ao lado do script) e global (`~/.claude/cpf-engine`, dados no projeto da sessão). No projeto com CPF próprio, o hook global cede a vez.
+- Novos comandos: `init` (dados do CPF em qualquer projeto) e `install-global` (mescla em `~/.claude` sem apagar). Doctor do modo global.
+- Núcleo genérico em `cpf/global/CLAUDE.md`; skills planning/debugging/research/checkpoint/wrapup sem referências ao Mente.
+- Motivo: o usuário pediu que toda sessão nova, em qualquer projeto, siga o CPF. Testes: 14 cenários.
+
 ## 2026-12-04 — v1.1: limitações ajustadas
 - Janela de contexto calibrada por medição: compactação automática (PreCompact `auto`) e statusline gravam o limite real por modelo em `calibration.json`. Tokens acima do presumido sem compactar não geram mais percentual falso. Motivo: a sessão de implantação passou de 190 mil tokens sem compactar, então o presumido de 200 mil disparava alarme falso.
 - Retrato pré-compactação com próximas ações, arquivos editados e trecho da última resposta, reinjetado no SessionStart (`compact`).

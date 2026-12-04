@@ -7,8 +7,16 @@ import os from 'node:os';
 import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const CPF = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const ROOT = path.resolve(CPF, '..', '..');
+// Dois modos. Projeto: o script mora em <repo>/.claude/cpf/scripts/ e os dados ficam ao lado.
+// Global: o motor mora em ~/.claude/cpf-engine/ (instalado por install-global) e os dados ficam no projeto da sessão.
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const IS_GLOBAL = path.basename(HERE) === 'cpf-engine';
+const gitTop = (dir) => { try { return execSync('git rev-parse --show-toplevel', { cwd: dir, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return ''; } };
+const ROOT = IS_GLOBAL ? path.resolve(process.env.CLAUDE_PROJECT_DIR || gitTop(process.cwd()) || process.cwd()) : path.resolve(HERE, '..', '..', '..');
+const CPF = path.join(ROOT, '.claude', 'cpf');
+// No modo global, um projeto que tem o CPF próprio (como o mente) já roda os hooks dele: o global cede a vez.
+const PROJECT_HAS_OWN = IS_GLOBAL && fs.existsSync(path.join(CPF, 'scripts', 'cpf.mjs'));
+const CLI_NAME = IS_GLOBAL ? 'node ~/.claude/cpf-engine/cpf.mjs' : 'node .claude/cpf/scripts/cpf.mjs';
 const P = {
   config: path.join(CPF, 'config.json'),
   calibration: path.join(CPF, 'calibration.json'),
@@ -376,12 +384,24 @@ function cmdDoctor() {
   console.log('doctor: ok');
 }
 
+function cmdDoctorGlobal() {
+  const home = path.join(os.homedir(), '.claude'); const probs = [];
+  const st = readJSON(path.join(home, 'settings.json'), {});
+  for (const ev of Object.keys(HOOK_EVENTS)) if (!JSON.stringify(st.hooks?.[ev] || '').includes('cpf-engine/cpf.mjs')) probs.push(`hook ${ev} ausente em ~/.claude/settings.json`);
+  if (!/<!-- CPF:BEGIN/.test(fs.existsSync(path.join(home, 'CLAUDE.md')) ? fs.readFileSync(path.join(home, 'CLAUDE.md'), 'utf8') : '')) probs.push('núcleo ausente em ~/.claude/CLAUDE.md');
+  for (const sk of GLOBAL_SKILLS) if (!fs.existsSync(path.join(home, 'skills', sk, 'SKILL.md'))) probs.push(`skill ${sk} ausente`);
+  console.log(`projeto: ${ROOT} · dados do CPF: ${fs.existsSync(path.join(CPF, 'memory')) ? 'sim' : 'não (cpf init)'}${PROJECT_HAS_OWN ? ' · CPF próprio do projeto (hooks globais cedem a vez)' : ''}`);
+  if (probs.length) { probs.forEach((p) => console.log(`ERRO: ${p}`)); process.exit(1); }
+  console.log('doctor (global): ok');
+}
+
 // ---------- briefing ----------
 function briefing({ source, transcript } = {}) {
   const db = loadTasks();
   const open = db.tasks.filter((t) => OPEN.has(t.state))
     .sort((a, b) => ['alta', 'media', 'baixa'].indexOf(a.priority) - ['alta', 'media', 'baixa'].indexOf(b.priority));
   const out = [`[CPF] Sessão (${source || 'manual'}). Esta sessão segue o CPF (.claude/CLAUDE.md): triagem do pedido → checar o que já existe → executar → validar de verdade → registrar (tarefa/checkpoint/memória) → commitar o estado.`];
+  if (IS_GLOBAL && !fs.existsSync(path.join(CPF, 'memory'))) out.push(`Projeto sem dados do CPF ainda. Para trabalho de várias etapas ou que continua depois: \`${CLI_NAME} init\` (cria .claude/cpf/ com memória, tarefas e checkpoints deste projeto).`);
   if (open.length) {
     out.push(`Tarefas abertas (${open.length}):`);
     for (const t of open.slice(0, 5)) out.push('- ' + taskLine(t).replace(/\n/g, '\n  '));
@@ -417,6 +437,7 @@ function alertOnce(session, key) {
 }
 function cmdHook([event]) {
   const input = readStdin();
+  if (PROJECT_HAS_OWN) return;
   const session = input.session_id || 'sem-sessao';
   try {
     switch (event) {
@@ -470,7 +491,7 @@ function cmdHook([event]) {
           const stale = open.filter((t) => { const cp = path.join(P.checkpoints, `${t.id}.md`); return !fs.existsSync(cp) || Date.now() - fs.statSync(cp).mtimeMs > 15 * 60e3; });
           if (stale.length) {
             console.error(`[CPF] ${fmtContext(c).split('\n')[0]}. Tarefas em andamento sem checkpoint recente: ${stale.map((t) => t.id).join(', ')}. ` +
-              `Salve agora (node .claude/cpf/scripts/cpf.mjs checkpoint save <id>, preencha as seções e rode checkpoint check) antes de encerrar o turno.`);
+              `Salve agora (${CLI_NAME} checkpoint save <id>, preencha as seções e rode checkpoint check) antes de encerrar o turno.`);
             process.exit(2);
           }
         }
@@ -502,6 +523,61 @@ function cmdStatusline() {
   console.log(parts.join(' │ '));
 }
 
+// ---------- init (dados do CPF num projeto qualquer) ----------
+const MEMORY_TEMPLATES = {
+  'USER_PREFERENCES.md': '# Preferências do usuário neste projeto\n\nSó padrões observados (com evidência) ou ditos. Caso isolado vai para "Observar". Orçamento: 60 linhas.\n\n## Confirmadas\n\n## Observar\n',
+  'PROJECT_STATE.md': '# Estado do projeto\n\nRetrato curto: o que é, frentes ativas, checagens que existem (testes, typecheck, build). Orçamento: 80 linhas.\n',
+  'DECISIONS.md': '# Decisões\n\nFormato: `### AAAA-MM-DD — título` + Contexto / Decisão / Motivo. Busque com grep, não leia inteiro. Orçamento: 150 linhas.\n',
+  'KNOWLEDGE.md': '# Conhecimento reutilizável\n\nFatos que custaram para descobrir: o fato, como verificar, data. Orçamento: 150 linhas.\n',
+};
+function cmdInit() {
+  for (const d of ['memory', 'tasks', 'checkpoints', 'reports/session-logs']) fs.mkdirSync(path.join(CPF, d), { recursive: true });
+  let made = 0;
+  for (const [f, body] of Object.entries(MEMORY_TEMPLATES)) {
+    const fp = path.join(CPF, 'memory', f);
+    if (!fs.existsSync(fp)) { fs.writeFileSync(fp, body); made++; }
+  }
+  if (!fs.existsSync(P.tasks)) saveTasks({ version: 1, tasks: [] });
+  const gi = path.join(CPF, '.gitignore');
+  if (!fs.existsSync(gi)) fs.writeFileSync(gi, '.state/\n');
+  console.log(`CPF pronto em ${path.relative(process.cwd(), CPF) || CPF} (${made} arquivo(s) de memória criado(s)). Preencha PROJECT_STATE.md com o essencial do projeto.`);
+}
+
+// ---------- install-global (motor em ~/.claude, mesclando sem apagar) ----------
+const GLOBAL_SKILLS = ['cpf-planning', 'cpf-debugging', 'cpf-research', 'cpf-checkpoint', 'cpf-wrapup'];
+const HOOK_EVENTS = { SessionStart: 'session-start', UserPromptSubmit: 'user-prompt', PreCompact: 'pre-compact', Stop: 'stop' };
+function cmdInstallGlobal() {
+  if (IS_GLOBAL) die('rode install-global a partir de um clone com .claude/cpf/ (ex.: o repositório mente)');
+  const home = path.join(os.homedir(), '.claude');
+  const engine = path.join(home, 'cpf-engine');
+  fs.mkdirSync(engine, { recursive: true });
+  fs.copyFileSync(fileURLToPath(import.meta.url), path.join(engine, 'cpf.mjs'));
+  const skillsSrc = path.join(ROOT, '.claude', 'skills');
+  for (const sk of GLOBAL_SKILLS) {
+    const src = path.join(skillsSrc, sk);
+    if (fs.existsSync(src)) fs.cpSync(src, path.join(home, 'skills', sk), { recursive: true });
+  }
+  // Núcleo: entre marcadores, preservando o resto do CLAUDE.md pessoal.
+  const core = fs.readFileSync(path.join(CPF, 'global', 'CLAUDE.md'), 'utf8').trim();
+  const block = `<!-- CPF:BEGIN (gerado por cpf install-global; edite no repositório de origem) -->\n${core}\n<!-- CPF:END -->`;
+  const mdPath = path.join(home, 'CLAUDE.md');
+  const md = fs.existsSync(mdPath) ? fs.readFileSync(mdPath, 'utf8') : '';
+  const newMd = /<!-- CPF:BEGIN[\s\S]*?<!-- CPF:END -->/.test(md) ? md.replace(/<!-- CPF:BEGIN[\s\S]*?<!-- CPF:END -->/, block) : (md.trim() ? md.trimEnd() + '\n\n' : '') + block + '\n';
+  fs.writeFileSync(mdPath, newMd);
+  // Hooks: acrescenta os do CPF só se ainda não estiverem lá; nada existente é removido.
+  const setPath = path.join(home, 'settings.json');
+  const settings = readJSON(setPath, {});
+  settings.hooks ||= {};
+  for (const [ev, arg] of Object.entries(HOOK_EVENTS)) {
+    settings.hooks[ev] ||= [];
+    if (!JSON.stringify(settings.hooks[ev]).includes('cpf-engine/cpf.mjs'))
+      settings.hooks[ev].push({ hooks: [{ type: 'command', command: `node "$HOME/.claude/cpf-engine/cpf.mjs" hook ${arg}`, timeout: 15 }] });
+  }
+  settings.statusLine ||= { type: 'command', command: 'node "$HOME/.claude/cpf-engine/cpf.mjs" statusline' };
+  writeJSON(setPath, settings);
+  console.log(`CPF global instalado em ${home}: motor, ${GLOBAL_SKILLS.length} skills, núcleo no CLAUDE.md (entre marcadores) e hooks no settings.json.`);
+}
+
 // ---------- principal ----------
 const HELP = `CPF — Claude Productivity Framework
   status                         tarefas abertas, último checkpoint e contexto
@@ -513,6 +589,8 @@ const HELP = `CPF — Claude Productivity Framework
   checkpoint show [id]           mostra o checkpoint (o mais recente sem id)
   context [--transcript f]       ocupação do contexto (métrica real; janela de config.json se a statusline não rodou)
   audit [--save] [--transcript f]  auditoria de desperdício da sessão (releituras, comandos repetidos, maiores saídas)
+  init                           cria .claude/cpf/ (memória, tarefas, checkpoints) no projeto atual
+  install-global                 instala o motor em ~/.claude (núcleo, hooks, skills genéricas), sem apagar o que existe
   doctor                         valida estrutura, hooks, skills, orçamentos de tamanho e tarefas
   hook <session-start|user-prompt|pre-compact|stop>   (usado pelos hooks; lê JSON do stdin)
   statusline                     (usado pela statusline; grava métricas oficiais em .state/)`;
@@ -523,7 +601,9 @@ switch (cmd) {
   case 'checkpoint': cmdCheckpoint(args); break;
   case 'context': console.log(fmtContext(measureContext(parseArgs(args).opt.transcript))); break;
   case 'audit': cmdAudit(parseArgs(args).opt); break;
-  case 'doctor': cmdDoctor(); break;
+  case 'doctor': IS_GLOBAL ? cmdDoctorGlobal() : cmdDoctor(); break;
+  case 'init': cmdInit(); break;
+  case 'install-global': cmdInstallGlobal(); break;
   case 'hook': cmdHook(args); break;
   case 'statusline': cmdStatusline(); break;
   case 'status': console.log(briefing({ source: 'status' }) + '\n' + fmtContext(measureContext())); break;

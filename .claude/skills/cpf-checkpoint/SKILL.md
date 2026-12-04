@@ -13,7 +13,7 @@ Nenhum progresso perdido: qualquer sessão retoma do último estado validado len
 
 ## Procedimento
 **Salvar**
-1. `node .claude/cpf/scripts/cpf.mjs checkpoint save <id>`: cria/atualiza o arquivo com bloco automático (branch, HEAD, git status).
+1. `cpf checkpoint save <id>`: cria/atualiza o arquivo com bloco automático (branch, HEAD, git status).
 2. Preencha as seções com Edit: Objetivo original · Estado atual · Etapas concluídas · Etapas pendentes · Decisões tomadas · Testes realizados · Problemas conhecidos · **Próxima ação exata** (comando ou arquivo:linha, não "continuar").
 3. `cpf checkpoint check <id>` deve dizer "completo". `cpf task update <id> --next "<mesma próxima ação>"`.
 4. Na nuvem: commit (código + `.claude/cpf/`) para o estado sobreviver ao container.
