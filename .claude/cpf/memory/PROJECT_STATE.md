@@ -18,5 +18,5 @@ Plataforma de "ambientes de pensamentos" (minhamente.space). App Expo (`mobile/`
 - `tests/e2e/` gasta créditos de API: só com pedido explícito.
 
 ## Infra do assistente
-- CPF instalado em `.claude/` (2026-12-04, PR #7). Tarefas: `cpf task list`.
+- CPF instalado em `.claude/` (PR #7) e global em toda sessão da nuvem (PR #9, script de inicialização nos ambientes mente e Default). Tarefas: `cpf task list`.
 - Build não depende mais de `DATABASE_URL` (PR #8): o cliente Prisma nasce na 1ª consulta.
