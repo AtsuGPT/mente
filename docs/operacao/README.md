@@ -1,6 +1,7 @@
 # Operação: backup, restauração e monitor (Tarefa 10)
 
-Serve para abrir a lista de espera sabendo quando algo quebra e conseguindo voltar atrás. O código fica em `scripts/operacao/`
+Serve para abrir a lista de espera sabendo quando algo quebra e conseguindo voltar atrás. Também nesta pasta: o [plano de incidente](plano-de-incidente.md)
+e o [teste de carga](carga.md). O código fica em `scripts/operacao/`
 e a rota de saúde em `src/app/api/saude/route.ts`. A configuração com os segredos fica **fora** do repositório, em
 `C:\Users\satan\minha-mente-servicos\operacao.json`.
 
