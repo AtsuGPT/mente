@@ -1,0 +1,480 @@
+#!/usr/bin/env node
+// CPF — Claude Productivity Framework: CLI e hooks.
+// Sem dependências: só Node (já obrigatório no projeto). Uso: node .claude/cpf/scripts/cpf.mjs help
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { execSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const CPF = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const ROOT = path.resolve(CPF, '..', '..');
+const P = {
+  config: path.join(CPF, 'config.json'),
+  tasks: path.join(CPF, 'tasks', 'tasks.json'),
+  checkpoints: path.join(CPF, 'checkpoints'),
+  logs: path.join(CPF, 'reports', 'session-logs'),
+  state: process.env.CPF_STATE_DIR || path.join(CPF, '.state'),
+};
+const STATES = ['pendente', 'planejada', 'em-andamento', 'bloqueada', 'em-validacao', 'concluida', 'cancelada'];
+const OPEN = new Set(['pendente', 'planejada', 'em-andamento', 'bloqueada', 'em-validacao']);
+const CLASSES = ['rapida', 'normal', 'complexa', 'critica'];
+const CP_SECTIONS = ['Objetivo original', 'Estado atual', 'Etapas concluídas', 'Etapas pendentes',
+  'Decisões tomadas', 'Testes realizados', 'Problemas conhecidos', 'Próxima ação exata'];
+
+// ---------- utilidades ----------
+const readJSON = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return d; } };
+const writeJSON = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(v, null, 2) + '\n'); };
+const now = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+const sh = (cmd) => { try { return execSync(cmd, { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return ''; } };
+const die = (msg) => { console.error(`cpf: ${msg}`); process.exit(1); };
+const config = () => ({ contextWindow: 200000, thresholds: { attention: 50, consolidate: 70, preserve: 85 }, statusFreshSeconds: 600, ...readJSON(P.config, {}) });
+
+function parseArgs(argv) {
+  const pos = [], opt = {};
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a.startsWith('--')) {
+      const k = a.slice(2), v = argv[i + 1];
+      if (v === undefined || v.startsWith('--')) opt[k] = true; else { (opt[k] = opt[k] === undefined ? v : [].concat(opt[k], v)); i++; }
+    } else pos.push(a);
+  }
+  return { pos, opt };
+}
+const list = (v) => (v === undefined ? [] : [].concat(v));
+
+function readStdin() {
+  if (process.stdin.isTTY) return {};
+  try { const s = fs.readFileSync(0, 'utf8'); return s.trim() ? JSON.parse(s) : {}; } catch { return {}; }
+}
+
+// ---------- tarefas ----------
+const loadTasks = () => readJSON(P.tasks, { version: 1, tasks: [] });
+const saveTasks = (db) => writeJSON(P.tasks, db);
+function nextId(db) {
+  const n = db.tasks.reduce((m, t) => Math.max(m, Number(t.id.slice(2)) || 0), 0) + 1;
+  return `T-${String(n).padStart(3, '0')}`;
+}
+function findTask(db, id) {
+  const t = db.tasks.find((x) => x.id.toLowerCase() === String(id).toLowerCase());
+  if (!t) die(`tarefa ${id} não existe (veja: cpf task list --all)`);
+  return t;
+}
+function taskLine(t) {
+  const steps = t.steps.length ? ` [${t.steps.filter((s) => s.done).length}/${t.steps.length}]` : '';
+  return `${t.id} (${t.state}, ${t.priority}, ${t.class})${steps} ${t.title}${t.next ? `\n    → próxima: ${t.next}` : ''}${t.blocker ? `\n    ⛔ bloqueio: ${t.blocker}` : ''}`;
+}
+
+function cmdTask([sub, ...rest]) {
+  const { pos, opt } = parseArgs(rest);
+  const db = loadTasks();
+  switch (sub) {
+    case 'add': {
+      const title = pos.join(' ').trim();
+      if (!title) die('uso: task add "<título>" [--priority alta|media|baixa] [--class normal|complexa|critica] [--goal ..] [--expected ..] [--step ..]... [--dep T-001] [--next ..]');
+      const cls = opt.class || 'normal';
+      if (!CLASSES.includes(cls)) die(`classe inválida: ${cls} (${CLASSES.join('|')})`);
+      const t = {
+        id: nextId(db), title, goal: opt.goal || title, priority: opt.priority || 'media', class: cls,
+        state: opt.state || 'pendente', expected: opt.expected || '', deps: list(opt.dep),
+        steps: list(opt.step).map((text) => ({ text, done: false })), next: opt.next || '', blocker: '',
+        created: now(), updated: now(),
+      };
+      if (!STATES.includes(t.state)) die(`estado inválido: ${t.state}`);
+      db.tasks.push(t); saveTasks(db);
+      console.log(`criada ${t.id}: ${t.title}`); break;
+    }
+    case 'update': {
+      const t = findTask(db, pos[0] || die('uso: task update <id> [--state ..] [--next ..] [--done N] [--step ..] [--blocker ..] [--note ..]'));
+      if (opt.state) { if (!STATES.includes(opt.state)) die(`estado inválido: ${opt.state} (${STATES.join('|')})`); t.state = opt.state; }
+      for (const k of ['next', 'priority', 'expected', 'goal', 'title']) if (typeof opt[k] === 'string') t[k] = opt[k];
+      if (opt.class) { if (!CLASSES.includes(opt.class)) die(`classe inválida: ${opt.class}`); t.class = opt.class; }
+      if (typeof opt.blocker === 'string') t.blocker = opt.blocker;
+      if (t.state !== 'bloqueada' && opt.state) t.blocker = opt.blocker || '';
+      for (const s of list(opt.step)) t.steps.push({ text: s, done: false });
+      for (const n of list(opt.done)) { const s = t.steps[Number(n) - 1]; if (!s) die(`etapa ${n} não existe`); s.done = true; }
+      for (const d of list(opt.dep)) if (!t.deps.includes(d)) t.deps.push(d);
+      if (opt.note) (t.notes ||= []).push(`${now()} ${opt.note}`);
+      t.updated = now(); saveTasks(db);
+      console.log(taskLine(t)); break;
+    }
+    case 'show': {
+      const t = findTask(db, pos[0] || die('uso: task show <id>'));
+      console.log(taskLine(t));
+      console.log(`  objetivo: ${t.goal}\n  resultado esperado: ${t.expected || '—'}\n  dependências: ${t.deps.join(', ') || '—'}`);
+      t.steps.forEach((s, i) => console.log(`  ${i + 1}. [${s.done ? 'x' : ' '}] ${s.text}`));
+      (t.notes || []).forEach((n) => console.log(`  nota: ${n}`));
+      const cp = path.join(P.checkpoints, `${t.id}.md`);
+      if (fs.existsSync(cp)) console.log(`  checkpoint: ${path.relative(ROOT, cp)}`);
+      break;
+    }
+    case 'list': case undefined: {
+      const ts = db.tasks.filter((t) => opt.all || OPEN.has(t.state));
+      console.log(ts.length ? ts.map(taskLine).join('\n') : '(nenhuma tarefa aberta)'); break;
+    }
+    default: die(`task ${sub}: subcomando desconhecido (add|update|show|list)`);
+  }
+}
+
+// ---------- checkpoints ----------
+function gitState() {
+  const branch = sh('git rev-parse --abbrev-ref HEAD');
+  const head = sh('git log -1 --format="%h %s"').slice(0, 120);
+  const status = sh('git status --porcelain').split('\n').filter(Boolean).slice(0, 40);
+  return { branch, head, status };
+}
+function autoBlock(extra = {}) {
+  const g = gitState();
+  return ['<!-- cpf:auto (regenerado pelo script; não editar à mão) -->',
+    `- Atualizado: ${now()}`, `- Branch: ${g.branch || '?'} · HEAD: ${g.head || '?'}`,
+    ...(extra.context ? [`- Contexto: ${extra.context}`] : []),
+    '- Arquivos modificados (git status):', ...(g.status.length ? g.status.map((l) => `  - \`${l}\``) : ['  - (árvore limpa)']),
+    '<!-- /cpf:auto -->'].join('\n');
+}
+function cmdCheckpoint([sub, ...rest]) {
+  const { pos } = parseArgs(rest);
+  fs.mkdirSync(P.checkpoints, { recursive: true });
+  switch (sub) {
+    case 'save': case 'new': {
+      const id = pos[0] || die('uso: checkpoint save <id-da-tarefa>');
+      const t = findTask(loadTasks(), id);
+      const f = path.join(P.checkpoints, `${t.id}.md`);
+      if (fs.existsSync(f)) {
+        const txt = fs.readFileSync(f, 'utf8').replace(/<!-- cpf:auto[\s\S]*?<!-- \/cpf:auto -->/, autoBlock());
+        fs.writeFileSync(f, txt);
+        console.log(`atualizado bloco automático de ${path.relative(ROOT, f)}; revise as seções e rode: cpf checkpoint check ${t.id}`);
+      } else {
+        const body = [`# Checkpoint ${t.id} — ${t.title}`, '', autoBlock(), '',
+          ...CP_SECTIONS.flatMap((s) => [`## ${s}`, s === 'Objetivo original' ? t.goal : 'TODO', ''])].join('\n');
+        fs.writeFileSync(f, body);
+        console.log(`criado ${path.relative(ROOT, f)}: preencha os TODO e rode: cpf checkpoint check ${t.id}`);
+      }
+      break;
+    }
+    case 'check': {
+      const id = pos[0] || die('uso: checkpoint check <id>');
+      const f = path.join(P.checkpoints, `${id.toUpperCase()}.md`);
+      if (!fs.existsSync(f)) die(`sem checkpoint para ${id}`);
+      const missing = checkpointGaps(fs.readFileSync(f, 'utf8'));
+      if (missing.length) { console.log(`incompleto: ${missing.join(', ')}`); process.exit(2); }
+      console.log('checkpoint completo'); break;
+    }
+    case 'show': {
+      const f = pos[0] ? path.join(P.checkpoints, `${pos[0].toUpperCase()}.md`) : latestCheckpoint();
+      if (!f || !fs.existsSync(f)) die('nenhum checkpoint');
+      console.log(fs.readFileSync(f, 'utf8')); break;
+    }
+    default: die('checkpoint save|check|show');
+  }
+}
+function checkpointGaps(txt) {
+  return CP_SECTIONS.filter((s) => {
+    const m = txt.match(new RegExp(`## ${s}\\n([\\s\\S]*?)(?=\\n## |$)`));
+    return !m || !m[1].trim() || /^TODO\s*$/m.test(m[1].trim());
+  });
+}
+function latestCheckpoint() {
+  if (!fs.existsSync(P.checkpoints)) return null;
+  const fs_ = fs.readdirSync(P.checkpoints).filter((f) => /^T-\d+\.md$/.test(f))
+    .map((f) => path.join(P.checkpoints, f)).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
+  return fs_[0] || null;
+}
+const section = (txt, name) => (txt.match(new RegExp(`## ${name}\\n([\\s\\S]*?)(?=\\n## |$)`)) || [])[1]?.trim() || '';
+
+// ---------- transcrição e métricas ----------
+function findTranscript(given) {
+  if (given && fs.existsSync(given)) return given;
+  const dir = path.join(os.homedir(), '.claude', 'projects', ROOT.replace(/[^A-Za-z0-9]/g, '-'));
+  if (!fs.existsSync(dir)) return null;
+  const files = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl')).map((f) => path.join(dir, f))
+    .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
+  return files[0] || null;
+}
+function* entries(file) {
+  for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+    if (!line.trim()) continue;
+    try { yield JSON.parse(line); } catch { /* linha parcial */ }
+  }
+}
+const ctxTokens = (u) => (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.output_tokens || 0);
+
+// Mede o contexto. Prioridade: (1) números oficiais da statusline gravados há pouco; (2) uso da última resposta na transcrição.
+function measureContext(transcriptPath) {
+  const cfg = config();
+  const live = readJSON(path.join(P.state, 'statusline.json'), null);
+  const fresh = live && (Date.now() - Date.parse(live.at)) / 1000 < cfg.statusFreshSeconds;
+  const out = { source: null, percent: null, tokens: null, window: null, model: null, limits: fresh ? live.rateLimits : null, estimate: false };
+  if (fresh && typeof live.usedPercentage === 'number') {
+    Object.assign(out, { source: 'statusline (oficial)', percent: live.usedPercentage, window: live.windowSize, tokens: live.tokens, model: live.model });
+    return out;
+  }
+  const f = findTranscript(transcriptPath);
+  if (!f) return out;
+  let last = null;
+  for (const e of entries(f)) if (e.type === 'assistant' && !e.isSidechain && e.message?.usage) last = e;
+  if (!last) return out;
+  const model = last.message.model || '';
+  const envWin = Number(process.env.CPF_CONTEXT_WINDOW);
+  const window = envWin || (/\[1m\]/i.test(model) ? 1_000_000 : cfg.contextWindow);
+  out.source = 'transcrição (tokens reais; janela ' + (envWin ? 'de CPF_CONTEXT_WINDOW' : 'assumida em config.json') + ')';
+  out.tokens = ctxTokens(last.message.usage); out.window = window; out.model = model;
+  out.percent = Math.round((out.tokens / window) * 1000) / 10; out.estimate = !envWin;
+  return out;
+}
+function level(percent) {
+  const t = config().thresholds;
+  if (percent == null) return { key: 'desconhecido', msg: 'sem métrica de contexto' };
+  if (percent >= t.preserve) return { key: 'preservar', msg: 'PRESERVAR ESTADO: salve checkpoint agora, não comece trabalho longo, prepare a continuidade' };
+  if (percent >= t.consolidate) return { key: 'consolidar', msg: 'CONSOLIDAR: salve checkpoint das tarefas abertas e evite leituras grandes' };
+  if (percent >= t.attention) return { key: 'atencao', msg: 'ATENÇÃO À EFICIÊNCIA: leia trechos, não arquivos inteiros; respostas enxutas' };
+  return { key: 'normal', msg: 'operação normal' };
+}
+function fmtContext(c) {
+  if (c.percent == null) return 'Contexto: sem métrica disponível (nenhuma transcrição/statusline encontrada).';
+  const lv = level(c.percent);
+  let s = `Contexto: ${c.percent}%${c.estimate ? ' (estimado)' : ''} — ${c.tokens?.toLocaleString('pt-BR') ?? '?'} / ${c.window?.toLocaleString('pt-BR') ?? '?'} tokens · fonte: ${c.source} · nível: ${lv.key}`;
+  if (c.limits) s += `\nLimites de uso (oficial): 5h ${c.limits.fiveHour ?? '?'}% · 7 dias ${c.limits.sevenDay ?? '?'}%`;
+  else s += '\nLimites de uso da conta: indisponíveis nesta sessão (só a statusline do CLI recebe rate_limits).';
+  return s;
+}
+
+function sessionUsage(file) {
+  const tot = { turns: 0, input: 0, cacheRead: 0, cacheWrite: 0, output: 0, sideTurns: 0 };
+  const tools = {}; const reads = {}; const cmds = {}; const big = []; const edited = new Set();
+  const pending = new Map(); let redundantReads = 0;
+  for (const e of entries(file)) {
+    if (e.type === 'assistant' && e.message?.usage) {
+      const u = e.message.usage;
+      if (e.isSidechain) { tot.sideTurns++; continue; }
+      tot.turns++; tot.input += u.input_tokens || 0; tot.cacheRead += u.cache_read_input_tokens || 0;
+      tot.cacheWrite += u.cache_creation_input_tokens || 0; tot.output += u.output_tokens || 0;
+      for (const c of e.message.content || []) {
+        if (c.type !== 'tool_use') continue;
+        tools[c.name] = (tools[c.name] || 0) + 1;
+        pending.set(c.id, c);
+        const fp = c.input?.file_path;
+        if (c.name === 'Read' && fp) {
+          const key = `${fp}#${c.input.offset || 0}:${c.input.limit || ''}`;
+          if (reads[key] && !edited.has(fp)) redundantReads++;
+          reads[key] = (reads[key] || 0) + 1; edited.delete(fp);
+        }
+        if (['Edit', 'Write', 'NotebookEdit'].includes(c.name) && fp) edited.add(fp);
+        if (c.name === 'Bash' && c.input?.command) cmds[c.input.command] = (cmds[c.input.command] || 0) + 1;
+      }
+    }
+    if (e.type === 'user' && Array.isArray(e.message?.content)) {
+      for (const c of e.message.content) {
+        if (c.type !== 'tool_result') continue;
+        const len = typeof c.content === 'string' ? c.content.length : JSON.stringify(c.content || '').length;
+        const use = pending.get(c.tool_use_id);
+        big.push({ chars: len, tool: use?.name || '?', what: (use?.input?.file_path || use?.input?.command || use?.input?.pattern || '').toString().slice(0, 90) });
+      }
+    }
+  }
+  big.sort((a, b) => b.chars - a.chars);
+  const repeatedReads = Object.entries(reads).filter(([, n]) => n > 1);
+  const repeatedCmds = Object.entries(cmds).filter(([, n]) => n > 1);
+  return { tot, tools, big: big.slice(0, 5), repeatedReads, repeatedCmds, redundantReads };
+}
+
+function cmdAudit(opt) {
+  const f = findTranscript(opt.transcript);
+  if (!f) die('transcrição não encontrada (use --transcript <arquivo.jsonl>)');
+  const u = sessionUsage(f); const c = measureContext(f);
+  const lines = [`# Auditoria de desperdício — ${now()}`, '', `Transcrição: \`${path.basename(f)}\``, '',
+    '## Consumo (tokens reais da API, sessão principal)',
+    `- Respostas: ${u.tot.turns} (+${u.tot.sideTurns} de subagentes na mesma transcrição)`,
+    `- Entrada nova: ${u.tot.input.toLocaleString('pt-BR')} · cache lido: ${u.tot.cacheRead.toLocaleString('pt-BR')} · cache gravado: ${u.tot.cacheWrite.toLocaleString('pt-BR')} · saída: ${u.tot.output.toLocaleString('pt-BR')}`,
+    `- ${fmtContext(c).split('\n')[0]}`, '',
+    '## Ferramentas', ...Object.entries(u.tools).sort((a, b) => b[1] - a[1]).map(([k, n]) => `- ${k}: ${n}`), '',
+    '## Sinais de desperdício',
+    `- Releituras sem edição no meio: ${u.redundantReads}`,
+    ...u.repeatedReads.map(([k, n]) => `  - ${n}× ${k.replace(ROOT + '/', '')}`),
+    `- Comandos Bash repetidos idênticos: ${u.repeatedCmds.length}`,
+    ...u.repeatedCmds.slice(0, 8).map(([k, n]) => `  - ${n}× \`${k.slice(0, 100).replace(/\n/g, ' ')}\``),
+    '- Maiores resultados de ferramenta (caracteres que entraram no contexto):',
+    ...u.big.map((b) => `  - ${b.chars.toLocaleString('pt-BR')} · ${b.tool} · ${b.what}`), '',
+    '## Leitura', '- Releituras e comandos repetidos são candidatos a cortar. Resultados gigantes pedem `offset/limit`, `head` ou `grep` focado.',
+    '- Cache lido é barato; entrada nova e cache gravado são os que pesam. Compare entre sessões, não em absoluto.'];
+  const txt = lines.join('\n');
+  if (opt.save) {
+    fs.mkdirSync(P.logs, { recursive: true });
+    const out = path.join(P.logs, `${now().slice(0, 10)}-auditoria.md`);
+    fs.writeFileSync(out, txt + '\n'); console.log(`salvo em ${path.relative(ROOT, out)}`);
+  } else console.log(txt);
+}
+
+// ---------- doctor ----------
+function cmdDoctor() {
+  const problems = [], notes = [];
+  const must = ['.claude/CLAUDE.md', '.claude/settings.json', '.claude/cpf/README.md', '.claude/cpf/config.json',
+    '.claude/cpf/memory/USER_PREFERENCES.md', '.claude/cpf/memory/PROJECT_STATE.md', '.claude/cpf/memory/DECISIONS.md', '.claude/cpf/memory/KNOWLEDGE.md'];
+  for (const m of must) if (!fs.existsSync(path.join(ROOT, m))) problems.push(`falta ${m}`);
+  const settings = readJSON(path.join(ROOT, '.claude/settings.json'), null);
+  if (!settings) problems.push('.claude/settings.json inválido');
+  else for (const ev of ['SessionStart', 'UserPromptSubmit', 'PreCompact', 'Stop'])
+    if (!JSON.stringify(settings.hooks?.[ev] || '').includes('cpf.mjs')) problems.push(`hook ${ev} não aponta para cpf.mjs`);
+  if (fs.existsSync(P.tasks) && !readJSON(P.tasks, null)) problems.push('tasks.json inválido');
+  const skillsDir = path.join(ROOT, '.claude/skills');
+  const skills = fs.existsSync(skillsDir) ? fs.readdirSync(skillsDir).filter((d) => d.startsWith('cpf-')) : [];
+  for (const s of skills) {
+    const f = path.join(skillsDir, s, 'SKILL.md');
+    const txt = fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '';
+    const fm = txt.match(/^---\n([\s\S]*?)\n---/);
+    if (!fm) { problems.push(`skill ${s}: sem frontmatter`); continue; }
+    if (!/^description:\s*\S/m.test(fm[1])) problems.push(`skill ${s}: sem description`);
+    if (!new RegExp(`^name:\\s*${s}\\s*$`, 'm').test(fm[1])) problems.push(`skill ${s}: name ≠ pasta`);
+    for (const h of ['## Objetivo', '## Quando usar', '## Procedimento', '## Ferramentas', '## Critérios de qualidade', '## Evitar'])
+      if (!txt.includes(h)) problems.push(`skill ${s}: falta seção "${h}"`);
+  }
+  // Orçamentos de tamanho: o núcleo carrega sempre, então precisa ficar pequeno.
+  const budgets = { '.claude/CLAUDE.md': 120, '.claude/cpf/memory/USER_PREFERENCES.md': 60, '.claude/cpf/memory/PROJECT_STATE.md': 80,
+    '.claude/cpf/memory/DECISIONS.md': 150, '.claude/cpf/memory/KNOWLEDGE.md': 150 };
+  for (const [f, max] of Object.entries(budgets)) {
+    const p = path.join(ROOT, f); if (!fs.existsSync(p)) continue;
+    const n = fs.readFileSync(p, 'utf8').split('\n').length;
+    if (n > max) problems.push(`${f}: ${n} linhas (orçamento ${max}) — consolide`);
+  }
+  const db = loadTasks();
+  for (const t of db.tasks) {
+    if (OPEN.has(t.state) && !t.next) notes.push(`${t.id} aberta sem próxima ação`);
+    if (t.state === 'bloqueada' && !t.blocker) notes.push(`${t.id} bloqueada sem motivo`);
+    for (const d of t.deps) if (!db.tasks.some((x) => x.id === d)) problems.push(`${t.id}: dependência ${d} inexistente`);
+    const cp = path.join(P.checkpoints, `${t.id}.md`);
+    if (OPEN.has(t.state) && fs.existsSync(cp)) { const g = checkpointGaps(fs.readFileSync(cp, 'utf8')); if (g.length) notes.push(`${t.id}: checkpoint incompleto (${g.join(', ')})`); }
+  }
+  console.log(`skills cpf: ${skills.length} · tarefas: ${db.tasks.length} (${db.tasks.filter((t) => OPEN.has(t.state)).length} abertas)`);
+  notes.forEach((n) => console.log(`aviso: ${n}`));
+  if (problems.length) { problems.forEach((p) => console.log(`ERRO: ${p}`)); process.exit(1); }
+  console.log('doctor: ok');
+}
+
+// ---------- briefing ----------
+function briefing({ source, transcript } = {}) {
+  const db = loadTasks();
+  const open = db.tasks.filter((t) => OPEN.has(t.state))
+    .sort((a, b) => ['alta', 'media', 'baixa'].indexOf(a.priority) - ['alta', 'media', 'baixa'].indexOf(b.priority));
+  const out = [`[CPF] Sessão (${source || 'manual'}). Núcleo em .claude/CLAUDE.md; memória e procedimentos sob demanda em .claude/cpf/.`];
+  if (open.length) {
+    out.push(`Tarefas abertas (${open.length}):`);
+    for (const t of open.slice(0, 5)) out.push('- ' + taskLine(t).replace(/\n/g, '\n  '));
+    if (open.length > 5) out.push(`- … e mais ${open.length - 5} (cpf task list)`);
+  } else out.push('Nenhuma tarefa aberta no registro.');
+  const lc = latestCheckpoint();
+  if (lc) {
+    const txt = fs.readFileSync(lc, 'utf8'); const id = path.basename(lc, '.md');
+    const t = db.tasks.find((x) => x.id === id);
+    if (t && OPEN.has(t.state)) {
+      out.push(`Último checkpoint: ${path.relative(ROOT, lc)} (${t.state})`);
+      const next = section(txt, 'Próxima ação exata'); if (next && next !== 'TODO') out.push(`  Próxima ação exata: ${next.split('\n')[0].slice(0, 300)}`);
+      const probs = section(txt, 'Problemas conhecidos'); if (probs && !/^(TODO|nenhum\.?|—)$/i.test(probs)) out.push(`  Problemas conhecidos: ${probs.split('\n')[0].slice(0, 200)}`);
+    }
+  }
+  const auto = path.join(P.state, 'pre-compact.md');
+  if (source === 'compact' && fs.existsSync(auto)) out.push(`Antes da compactação foi salvo um retrato mecânico em ${path.relative(ROOT, auto)} (git status, tarefas, último pedido).`);
+  if (source === 'resume' || source === 'compact' || open.length) out.push('Retome do último estado validado: leia só o checkpoint da tarefa em foco, não o histórico inteiro.');
+  const c = measureContext(transcript);
+  if (c.percent != null && c.percent >= config().thresholds.attention) out.push(fmtContext(c) + ' → ' + level(c.percent).msg);
+  return out.join('\n');
+}
+
+// ---------- hooks ----------
+function alertOnce(session, key) {
+  const f = path.join(P.state, 'alerts.json'); const s = readJSON(f, {});
+  if (s[session] === key) return false;
+  s[session] = key; writeJSON(f, s); return true;
+}
+function cmdHook([event]) {
+  const input = readStdin();
+  const session = input.session_id || 'sem-sessao';
+  try {
+    switch (event) {
+      case 'session-start':
+        console.log(briefing({ source: input.source, transcript: input.transcript_path })); break;
+      case 'user-prompt': {
+        // Só fala quando há algo a dizer: abaixo de 50% não gasta nenhum token.
+        const c = measureContext(input.transcript_path); const lv = level(c.percent);
+        if (lv.key !== 'normal' && lv.key !== 'desconhecido') console.log(`[CPF] ${fmtContext(c)}\n→ ${lv.msg}`);
+        break;
+      }
+      case 'pre-compact': {
+        const db = loadTasks(); let lastPrompt = '';
+        const f = findTranscript(input.transcript_path);
+        if (f) for (const e of entries(f)) if (e.type === 'user' && !e.isSidechain && typeof e.message?.content === 'string') lastPrompt = e.message.content;
+        const txt = ['# Retrato automático antes da compactação', '', `- Gatilho: ${input.trigger || '?'} · sessão: ${session}`,
+          autoBlock({ context: fmtContext(measureContext(input.transcript_path)).split('\n')[0] }), '', '## Tarefas abertas',
+          ...db.tasks.filter((t) => OPEN.has(t.state)).map((t) => '- ' + taskLine(t).replace(/\n/g, ' ')), '',
+          '## Último pedido do usuário', '```', lastPrompt.slice(0, 2000), '```'].join('\n');
+        fs.mkdirSync(P.state, { recursive: true });
+        fs.writeFileSync(path.join(P.state, 'pre-compact.md'), txt + '\n');
+        // A saída do PreCompact vira instrução para o resumo da compactação.
+        console.log('Preserve no resumo: IDs das tarefas do CPF em andamento, a próxima ação exata de cada uma, arquivos modificados ainda não commitados, decisões tomadas nesta sessão e testes já executados com o resultado.');
+        break;
+      }
+      case 'stop': {
+        if (input.stop_hook_active) break;
+        const c = measureContext(input.transcript_path); const lv = level(c.percent);
+        const open = loadTasks().tasks.filter((t) => t.state === 'em-andamento');
+        if ((lv.key === 'consolidar' || lv.key === 'preservar') && open.length && alertOnce(session, lv.key)) {
+          const stale = open.filter((t) => { const cp = path.join(P.checkpoints, `${t.id}.md`); return !fs.existsSync(cp) || Date.now() - fs.statSync(cp).mtimeMs > 15 * 60e3; });
+          if (stale.length) {
+            console.error(`[CPF] ${fmtContext(c).split('\n')[0]}. Tarefas em andamento sem checkpoint recente: ${stale.map((t) => t.id).join(', ')}. ` +
+              `Salve agora (node .claude/cpf/scripts/cpf.mjs checkpoint save <id>, preencha as seções e rode checkpoint check) antes de encerrar o turno.`);
+            process.exit(2);
+          }
+        }
+        break;
+      }
+      default: break;
+    }
+  } catch (err) {
+    // Hook nunca deve travar a sessão: registra e sai limpo.
+    try { fs.mkdirSync(P.state, { recursive: true }); fs.appendFileSync(path.join(P.state, 'hook-errors.log'), `${now()} ${event} ${err.stack}\n`); } catch { /* nada */ }
+  }
+}
+
+// ---------- statusline ----------
+function cmdStatusline() {
+  const input = readStdin(); const cw = input.context_window || {};
+  const rl = input.rate_limits || {};
+  const snap = {
+    at: new Date().toISOString(), model: input.model?.id, usedPercentage: cw.used_percentage, windowSize: cw.context_window_size,
+    tokens: cw.current_usage ? ctxTokens(cw.current_usage) : null,
+    rateLimits: (rl.five_hour || rl.seven_day) ? { fiveHour: rl.five_hour?.used_percentage, sevenDay: rl.seven_day?.used_percentage } : null,
+  };
+  try { writeJSON(path.join(P.state, 'statusline.json'), snap); } catch { /* sem disco: só exibe */ }
+  const open = loadTasks().tasks.filter((t) => t.state === 'em-andamento').map((t) => t.id);
+  const parts = [input.model?.display_name || input.model?.id || 'Claude'];
+  if (typeof cw.used_percentage === 'number') parts.push(`ctx ${Math.round(cw.used_percentage)}% (${level(cw.used_percentage).key})`);
+  if (snap.rateLimits) parts.push(`5h ${snap.rateLimits.fiveHour ?? '?'}% · 7d ${snap.rateLimits.sevenDay ?? '?'}%`);
+  if (open.length) parts.push(`▶ ${open.join(',')}`);
+  console.log(parts.join(' │ '));
+}
+
+// ---------- principal ----------
+const HELP = `CPF — Claude Productivity Framework
+  status                         tarefas abertas, último checkpoint e contexto
+  task add "<título>" [--priority alta|media|baixa] [--class normal|complexa|critica] [--goal ..] [--expected ..] [--step ..]... [--dep T-001] [--next ..]
+  task update <id> [--state ${STATES.join('|')}] [--next ..] [--done N]... [--step ..]... [--blocker ..] [--note ..]
+  task show <id> | task list [--all]
+  checkpoint save <id>           cria/atualiza checkpoints/<id>.md (bloco mecânico automático)
+  checkpoint check <id>          confere se todas as seções estão preenchidas (sai 2 se faltar)
+  checkpoint show [id]           mostra o checkpoint (o mais recente sem id)
+  context [--transcript f]       ocupação do contexto (métrica real; janela de config.json se a statusline não rodou)
+  audit [--save] [--transcript f]  auditoria de desperdício da sessão (releituras, comandos repetidos, maiores saídas)
+  doctor                         valida estrutura, hooks, skills, orçamentos de tamanho e tarefas
+  hook <session-start|user-prompt|pre-compact|stop>   (usado pelos hooks; lê JSON do stdin)
+  statusline                     (usado pela statusline; grava métricas oficiais em .state/)`;
+
+const [cmd, ...args] = process.argv.slice(2);
+switch (cmd) {
+  case 'task': cmdTask(args); break;
+  case 'checkpoint': cmdCheckpoint(args); break;
+  case 'context': console.log(fmtContext(measureContext(parseArgs(args).opt.transcript))); break;
+  case 'audit': cmdAudit(parseArgs(args).opt); break;
+  case 'doctor': cmdDoctor(); break;
+  case 'hook': cmdHook(args); break;
+  case 'statusline': cmdStatusline(); break;
+  case 'status': console.log(briefing({ source: 'status' }) + '\n' + fmtContext(measureContext())); break;
+  default: console.log(HELP);
+}

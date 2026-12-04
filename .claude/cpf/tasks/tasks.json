@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "tasks": [
+    {
+      "id": "T-001",
+      "title": "Implementar o Claude Productivity Framework (CPF)",
+      "goal": "Infraestrutura real de produtividade: memória, tarefas, checkpoints, skills, hooks, monitoramento, documentação",
+      "priority": "alta",
+      "class": "complexa",
+      "state": "concluida",
+      "expected": "Framework versionado em .claude/, testado, documentado e enviado à branch",
+      "deps": [],
+      "steps": [
+        {
+          "text": "Auditoria do ambiente",
+          "done": true
+        },
+        {
+          "text": "CLI cpf.mjs + hooks",
+          "done": true
+        },
+        {
+          "text": "CLAUDE.md, memória e padrões",
+          "done": true
+        },
+        {
+          "text": "Skills",
+          "done": true
+        },
+        {
+          "text": "Testes (inclui interrupção simulada)",
+          "done": true
+        },
+        {
+          "text": "Documentação e relatório",
+          "done": true
+        },
+        {
+          "text": "Commit e push",
+          "done": true
+        }
+      ],
+      "next": "",
+      "blocker": "",
+      "created": "2026-12-04T16:24:46Z",
+      "updated": "2026-12-04T16:29:02Z"
+    }
+  ]
+}
