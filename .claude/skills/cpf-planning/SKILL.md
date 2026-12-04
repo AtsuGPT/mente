@@ -1,6 +1,6 @@
 ---
 name: cpf-planning
-description: Planejar trabalho complexo ou crítico no Mente (várias etapas, arquitetura, migração, redesign, algo que continua em outra sessão). Decompõe em etapas commitáveis, registra a tarefa no CPF e define validação e riscos. Use antes de começar qualquer pedido classificado como Complexo ou Crítico.
+description: Planejar trabalho complexo ou crítico em qualquer projeto (várias etapas, arquitetura, migração, redesign, algo que continua em outra sessão). Decompõe em etapas commitáveis, registra a tarefa no CPF e define validação e riscos. Use antes de começar qualquer pedido classificado como Complexo ou Crítico.
 ---
 # cpf-planning
 
@@ -8,7 +8,7 @@ description: Planejar trabalho complexo ou crítico no Mente (várias etapas, ar
 Transformar um pedido grande em etapas pequenas, verificáveis e retomáveis, sem planejar além do necessário.
 
 ## Quando usar
-- Pedido Complexo ou Crítico (ver triagem no `.claude/CLAUDE.md`), decisão de arquitetura, ou trabalho que provavelmente não cabe numa sessão.
+- Pedido Complexo ou Crítico (ver triagem no núcleo do CPF), decisão de arquitetura, ou trabalho que provavelmente não cabe numa sessão.
 - Não use para pedido Rápido/Normal: planeje de cabeça e execute.
 
 ## Procedimento

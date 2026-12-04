@@ -13,7 +13,7 @@ Fim de sessão com trabalho relevante (não para perguntas rápidas).
 ## Procedimento
 1. **Tarefas:** `cpf task list`; atualize estado e próxima ação. Trabalho aberto → skill `cpf-checkpoint`.
 2. **Memória (só o que mudou, sem duplicar):** preferência recorrente → USER_PREFERENCES (≥2 ocorrências ou dita); decisão → DECISIONS; fato caro → KNOWLEDGE; frente concluída → PROJECT_STATE.
-3. **Auditoria:** `node .claude/cpf/scripts/cpf.mjs audit` (métricas reais: tokens, releituras, comandos repetidos, maiores saídas). Leia e anote 1–3 desperdícios concretos e a causa.
+3. **Auditoria:** `cpf audit` (métricas reais: tokens, releituras, comandos repetidos, maiores saídas). Leia e anote 1–3 desperdícios concretos e a causa.
 4. **Log:** `.claude/cpf/reports/session-logs/AAAA-MM-DD-<tema>.md` com: pedido, solução, arquivos, decisões, testes/resultados, limitações, próximos passos e o resumo da auditoria. Curto.
 5. **Melhorar o framework:** se um desperdício se repete entre logs, proponha a correção (skill, script, regra) e registre em `.claude/cpf/CHANGELOG.md` quando aplicar.
 6. `cpf doctor` → commit (na nuvem, obrigatório para persistir).

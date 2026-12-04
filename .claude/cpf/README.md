@@ -77,6 +77,13 @@ Eles convivem com os hooks globais do ambiente (a checagem de git no Stop, por e
 - **Limites de alerta:** `config.json → thresholds` (50/70/85 por padrão).
 - **Repositório público:** nada pessoal em nenhum arquivo daqui.
 
+## Alcance global (todas as sessões, qualquer projeto)
+- `cpf install-global` (rodado de um clone deste repositório) instala em `~/.claude`: o motor (`cpf-engine/cpf.mjs`), o núcleo genérico (`cpf/global/CLAUDE.md`, entre marcadores `CPF:BEGIN/END` no `CLAUDE.md` pessoal), os 4 hooks e a statusline (acrescentados ao `settings.json` sem remover nada) e as skills genéricas (planning, debugging, research, checkpoint, wrapup). É idempotente.
+- Na nuvem o `~/.claude` some com o container, então o **script de inicialização** (`cpf/global/setup-ambiente.sh`, colado nas configurações de cada ambiente) de cada ambiente baixa este repositório (público) e roda `install-global` no começo de toda sessão. Falha de rede não impede a sessão de abrir.
+- Em outro projeto, o motor usa `<projeto>/.claude/cpf/` para memória, tarefas e checkpoints (`cpf init` cria; `.state/` fica ignorado por um `.gitignore` próprio).
+- Projeto com CPF próprio (como este): os hooks globais cedem a vez aos do projeto, sem briefing duplicado.
+- Chat do claude.ai (fora do Claude Code) não executa hooks nem scripts.
+
 ## Adoção obrigatória
 - Toda sessão aberta neste repositório carrega `.claude/CLAUDE.md` (memória de projeto) e recebe do SessionStart a linha do protocolo, mesmo sem tarefas abertas.
 - Sessões na nuvem clonam a branch padrão: o CPF só vale para **todas** depois de estar na `main`.

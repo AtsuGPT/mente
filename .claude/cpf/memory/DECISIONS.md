@@ -24,3 +24,6 @@ Decisão: revisão usa `/code-review` e `/security-review`; o CPF não cria `cpf
 ### 2026-12-04 — 100% do contexto = ponto da compactação automática, medido
 Decisão: calibrar por modelo quando a compactação automática dispara (e pela statusline), gravando em `calibration.json` versionado. Motivo: único dado real de limite acessível na nuvem; mesma base da statusline oficial.
 
+### 2026-12-04 — CPF global via script de inicialização dos ambientes
+Decisão: motor em `~/.claude`, instalado a cada sessão na nuvem pelo setup script, que clona este repositório público e roda `install-global`; dados por projeto em `<repo>/.claude/cpf/`. Motivo: `~/.claude` é efêmero na nuvem; o repositório público dispensa credencial; projetos não compartilham memória.
+

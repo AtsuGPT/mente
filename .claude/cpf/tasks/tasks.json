@@ -129,6 +129,46 @@
         "2026-12-04T16:44:43Z Causa: src/lib/db.ts lançava na importação sem DATABASE_URL; cliente Prisma agora preguiçoso (Proxy)",
         "2026-12-04T16:46:14Z PR #8 mesclado (035c7a6); Vercel verde"
       ]
+    },
+    {
+      "id": "T-004",
+      "title": "CPF global: valer em qualquer sessão na nuvem",
+      "goal": "Motor do CPF em ~/.claude (núcleo, hooks, skills genéricas) instalado pelo script de inicialização dos ambientes mente e Default; dados por projeto em <repo>/.claude/cpf",
+      "priority": "alta",
+      "class": "complexa",
+      "state": "em-andamento",
+      "expected": "",
+      "deps": [],
+      "steps": [
+        {
+          "text": "Motor: raiz = projeto da sessão; hook global cede ao do projeto",
+          "done": true
+        },
+        {
+          "text": "install-global (mescla ~/.claude sem apagar)",
+          "done": true
+        },
+        {
+          "text": "Skills genéricas",
+          "done": true
+        },
+        {
+          "text": "Testes (HOME falso, pasta sem CPF)",
+          "done": true
+        },
+        {
+          "text": "PR e merge na main",
+          "done": false
+        },
+        {
+          "text": "Script de inicialização nos 2 ambientes",
+          "done": false
+        }
+      ],
+      "next": "Push; testar o setup script clonando a branch; PR/merge; aplicar nos ambientes",
+      "blocker": "",
+      "created": "2026-12-04T17:11:45Z",
+      "updated": "2026-12-04T17:14:19Z"
     }
   ]
 }

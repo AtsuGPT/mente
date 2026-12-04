@@ -151,6 +151,37 @@ test('statusline: janela informada vira calibração', () => {
   assert.match(cpf(['context', '--transcript', transcript('tsl.jsonl', 320000)]).out, /50% — .*informado pela statusline/);
 });
 
+test('global: install-global preserva o que é pessoal, é idempotente e o motor serve qualquer projeto', () => {
+  const H = path.join(TMP, 'home'); fs.mkdirSync(path.join(H, '.claude'), { recursive: true });
+  fs.writeFileSync(path.join(H, '.claude/CLAUDE.md'), '# Minhas regras\n- responder curto\n');
+  fs.writeFileSync(path.join(H, '.claude/settings.json'), JSON.stringify({ theme: 'dark', hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo meu-hook' }] }] } }));
+  const genv = { HOME: H, USERPROFILE: H };
+  for (let i = 0; i < 2; i++) assert.equal(cpf(['install-global'], { extraEnv: genv }).code, 0);
+  const md = fs.readFileSync(path.join(H, '.claude/CLAUDE.md'), 'utf8');
+  assert.match(md, /# Minhas regras/); assert.equal((md.match(/<!-- CPF:BEGIN/g) || []).length, 1);
+  const st = JSON.parse(fs.readFileSync(path.join(H, '.claude/settings.json'), 'utf8'));
+  assert.equal(st.theme, 'dark'); assert.match(JSON.stringify(st.hooks.Stop), /meu-hook/);
+  assert.equal((JSON.stringify(st.hooks).match(/cpf-engine\/cpf\.mjs/g) || []).length, 4, 'um hook por evento, sem duplicar');
+  assert.ok(fs.existsSync(path.join(H, '.claude/skills/cpf-checkpoint/SKILL.md')));
+  assert.ok(!fs.existsSync(path.join(H, '.claude/skills/cpf-implement')), 'skill específica do projeto não vai para o global');
+
+  const G = path.join(H, '.claude/cpf-engine/cpf.mjs');
+  const outro = path.join(TMP, 'outro'); fs.mkdirSync(outro); execSync('git init -q', { cwd: outro });
+  const g = (args, input) => spawnSync('node', [G, ...args], { cwd: outro, input: JSON.stringify(input || {}), env: { ...env, ...genv, CLAUDE_PROJECT_DIR: outro }, encoding: 'utf8' });
+  let r = g(['hook', 'session-start'], { source: 'startup' });
+  assert.match(r.stdout, /segue o CPF/); assert.match(r.stdout, /cpf-engine\/cpf\.mjs init/);
+  assert.equal(g(['init']).status, 0);
+  assert.ok(fs.existsSync(path.join(outro, '.claude/cpf/memory/DECISIONS.md'))); assert.ok(fs.existsSync(path.join(outro, '.claude/cpf/.gitignore')));
+  g(['task', 'add', 'Tarefa do outro projeto', '--state', 'em-andamento', '--next', 'rodar os testes']);
+  r = g(['hook', 'session-start'], { source: 'resume' });
+  assert.match(r.stdout, /Tarefa do outro projeto/); assert.doesNotMatch(r.stdout, /cpf-engine\/cpf\.mjs init/);
+  assert.equal(g(['doctor']).status, 0, g(['doctor']).stdout);
+
+  // No projeto com CPF próprio, o hook global fica calado (os hooks do projeto já rodam).
+  const own = spawnSync('node', [G, 'hook', 'session-start'], { cwd: TMP, input: '{}', env: { ...env, ...genv, CLAUDE_PROJECT_DIR: TMP }, encoding: 'utf8' });
+  assert.equal(own.status, 0); assert.equal(own.stdout, '');
+});
+
 test('doctor: estrutura real do repositório passa', () => {
   const r = spawnSync('node', [path.join(SRC, 'cpf/scripts/cpf.mjs'), 'doctor'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stdout + r.stderr);
