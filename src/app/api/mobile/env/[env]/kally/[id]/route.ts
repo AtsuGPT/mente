@@ -14,7 +14,7 @@ export async function GET(_request: Request, context: Context) {
   if (!access.userId) return error("Entre com sua conta para conversar com a Kally.", 401);
   const conversation = await getConversation(access.environment.id, access.userId, (await context.params).id, access.platformDev);
   // generating: a Kally ainda está escrevendo uma resposta desta conversa (a pessoa saiu antes do fim).
-  return conversation ? json({ ...conversation, generating: isRunning(conversation.id) }) : error("Conversa não encontrada.", 404);
+  return conversation ? json({ ...conversation, generating: await isRunning(conversation.id) }) : error("Conversa não encontrada.", 404);
 }
 
 export async function DELETE(_request: Request, context: Context) {
@@ -23,7 +23,7 @@ export async function DELETE(_request: Request, context: Context) {
   if (!access.userId) return error("Entre com sua conta para conversar com a Kally.", 401);
   const id = (await context.params).id;
   // Conversa excluída com resposta em andamento: a geração para junto (nada de gastar modelo à toa).
-  if (await getConversation(access.environment.id, access.userId, id)) stopRunning(id);
+  if (await getConversation(access.environment.id, access.userId, id)) await stopRunning(id);
   const deleted = await deleteConversation(access.environment.id, access.userId, id);
   return deleted ? json({ ok: true }) : error("Conversa não encontrada.", 404);
 }

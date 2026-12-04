@@ -1,0 +1,68 @@
+# Postgres (com pgvector) e Redis do Minha Mente, rodando no Docker Desktop do PC (Tarefa 7, decisão de 28/11/2026).
+#
+# Um conjunto por ambiente: MM_STAGE escolhe o nome (mm-pg-dev, mm-pg-prod...) e MM_PG_PORT / MM_REDIS_PORT as portas.
+# Senhas e portas vêm do .env de cada checkout; nada de segredo neste arquivo. Portas só em 127.0.0.1: nada fica
+# exposto na rede, o site fala com eles pelo próprio PC.
+#
+#   docker compose -f infra/docker-compose.yml --env-file .env -p mm-dev up -d
+#
+# Dev: portas 5440 e 6390 (a 5433 já é de um Postgres 18 nativo do Windows, que não é do projeto). Produção (na troca,
+# feita pela coordenadora): MM_STAGE=prod, portas 5432 e 6379.
+
+name: mm-${MM_STAGE:-dev}
+
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg17-trixie
+    container_name: mm-pg-${MM_STAGE:-dev}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: mente
+      POSTGRES_DB: mente
+      POSTGRES_PASSWORD: ${MM_PG_PASSWORD:?defina MM_PG_PASSWORD no .env}
+    ports:
+      - "127.0.0.1:${MM_PG_PORT:-5440}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # O banco hoje tem 8 MB; 512 MB sobram e protegem a RAM do PC (Kally, Ollama dos embeddings).
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mente -d mente"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  redis:
+    image: redis:8.8.4-alpine
+    container_name: mm-redis-${MM_STAGE:-dev}
+    restart: unless-stopped
+    # appendonly: o gasto do dia sobrevive a um reinício do container (grava no disco a cada segundo).
+    # noeviction: com memória cheia o Redis recusa escrita em vez de apagar chaves (o código cai para a memória).
+    command:
+      - redis-server
+      - --requirepass
+      - ${MM_REDIS_PASSWORD:?defina MM_REDIS_PASSWORD no .env}
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --maxmemory
+      - 96mb
+      - --maxmemory-policy
+      - noeviction
+    ports:
+      - "127.0.0.1:${MM_REDIS_PORT:-6390}:6379"
+    volumes:
+      - redisdata:/data
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    environment:
+      REDIS_PASSWORD: ${MM_REDIS_PASSWORD}
+
+volumes:
+  pgdata:
+  redisdata:

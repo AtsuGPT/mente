@@ -123,7 +123,7 @@ export async function POST(request: Request, context: EnvContext) {
   const platformAdmin = me?.legacyKind === "ADMIN";
   const dev = platformAdmin ? parseDevSettings(body.dev) : null;
   // Administrador da plataforma e proprietários do ambiente usam a Kally sem o limite por pessoa.
-  if (!platformAdmin && access.role !== "OWNER" && !allowed(userId)) return error("Muitas mensagens em pouco tempo. Tente de novo em alguns minutos.", 429);
+  if (!platformAdmin && access.role !== "OWNER" && !(await allowed(userId))) return error("Muitas mensagens em pouco tempo. Tente de novo em alguns minutos.", 429);
 
   // Conversa nova aberta pela pasta (conversa derivada): nasce salva e já na pasta, então nunca pergunta a pasta.
   if (!conversation && typeof body.categoryId === "string") {

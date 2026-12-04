@@ -49,10 +49,10 @@ test("continuação e retomada", () => {
   assert.match(resumedNote(new Date(Date.now() - 3 * 86_400_000)) ?? "", /3 dias/);
 });
 
-test("limite por pessoa: 40 mensagens na janela", () => {
+test("limite por pessoa: 40 mensagens na janela", async () => {
   const id = `teste-${Date.now()}`;
-  for (let i = 0; i < 40; i++) assert.ok(allowed(id));
-  assert.ok(!allowed(id));
+  for (let i = 0; i < 40; i++) assert.ok(await allowed(id));
+  assert.ok(!(await allowed(id)));
 });
 
 test("questões sem problema: nada é refeito e nenhum evento sai", async () => {
