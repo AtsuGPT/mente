@@ -12,5 +12,8 @@ Atualize a linha existente em vez de duplicar. Orçamento: 60 linhas (`cpf docto
 - **Economia de tokens sem perder qualidade:** cortar desperdício (releitura, repetição, saída grande), não profundidade. *Pedido do CPF.*
 - **Privacidade no repositório público:** arquivos de assistentes eram mantidos fora do Git; o CPF foi versionado por escolha dele, sem dados pessoais. *Escolha em 2026-12-04.*
 
+- **Merge só com pedido explícito:** cada merge veio de um pedido dele ("faz o merge do #N"). Não mesclar por conta própria; abrir o PR e perguntar. *PRs #7, #8, #9, #10, #11.*
+- **Fechamento com pendências:** ao fim de cada bloco pergunta "mais alguma pendência?". Termine trabalhos relevantes com a lista do que falta e de quem depende. *2 vezes em 2026-12-04.*
+
 ## Observar (ainda não confirmadas)
 - Documentação em linguagem de produto, explicando o efeito para quem usa (README e docs/kally).
