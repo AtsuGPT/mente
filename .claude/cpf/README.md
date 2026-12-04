@@ -84,6 +84,14 @@ Eles convivem com os hooks globais do ambiente (a checagem de git no Stop, por e
 - Projeto com CPF próprio (como este): os hooks globais cedem a vez aos do projeto, sem briefing duplicado.
 - Chat do claude.ai (fora do Claude Code) não executa hooks nem scripts.
 
+## Cobertura: onde cada sessão recebe o CPF
+| Tipo de sessão | Como recebe | O que funciona |
+| --- | --- | --- |
+| Claude Code na nuvem, **com ou sem repositório** (ambientes `mente` e `Default`) | script de inicialização do ambiente → `install-global` | tudo: núcleo, hooks, métricas, skills. Sem repositório, tarefas e memória ficam no container e somem no fim (não há onde commitar) |
+| Claude Code no PC | `node .claude/cpf/scripts/cpf.mjs install-global` uma vez | tudo |
+| Ambiente de nuvem novo que for criado | colar `cpf/global/setup-ambiente.sh` no script dele | tudo |
+| Conversas do claude.ai (web, desktop, celular) | colar `cpf/global/CPF-chat.md` em Configurações → Your Claude → Instructions (vale para todas as conversas) | só o protocolo, como instrução: sem hooks, scripts, métricas de tokens ou checkpoints em arquivo (o checkpoint vira um bloco na resposta) |
+
 ## Adoção obrigatória
 - Toda sessão aberta neste repositório carrega `.claude/CLAUDE.md` (memória de projeto) e recebe do SessionStart a linha do protocolo, mesmo sem tarefas abertas.
 - Sessões na nuvem clonam a branch padrão: o CPF só vale para **todas** depois de estar na `main`.
