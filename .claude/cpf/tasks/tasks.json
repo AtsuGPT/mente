@@ -51,7 +51,7 @@
       "goal": "Ajustar limitações do CPF e garantir adoção em todas as sessões",
       "priority": "alta",
       "class": "complexa",
-      "state": "em-validacao",
+      "state": "concluida",
       "expected": "",
       "deps": [],
       "steps": [
@@ -84,13 +84,14 @@
           "done": true
         }
       ],
-      "next": "Usuário revisar e fazer merge do PR #7 (https://github.com/AtsuGPT/mente/pull/7); depois abrir uma sessão nova na main e conferir o briefing",
+      "next": "",
       "blocker": "",
       "created": "2026-12-04T16:37:09Z",
-      "updated": "2026-12-04T16:41:26Z",
+      "updated": "2026-12-04T16:46:14Z",
       "notes": [
         "2026-12-04T16:39:58Z PR #7 aberto",
-        "2026-12-04T16:41:26Z PR #7 sob acompanhamento (eventos do GitHub chegam na sessão)"
+        "2026-12-04T16:41:26Z PR #7 sob acompanhamento (eventos do GitHub chegam na sessão)",
+        "2026-12-04T16:46:14Z PR #7 mesclado na main; validar o briefing numa sessão nova da main"
       ]
     },
     {
@@ -99,7 +100,7 @@
       "goal": "Corrigir deploy da Vercel (PR separado)",
       "priority": "media",
       "class": "normal",
-      "state": "em-validacao",
+      "state": "concluida",
       "expected": "",
       "deps": [],
       "steps": [
@@ -120,12 +121,13 @@
           "done": true
         }
       ],
-      "next": "Aguardar build da Vercel no PR #8 (https://github.com/AtsuGPT/mente/pull/8) e o merge",
+      "next": "",
       "blocker": "",
       "created": "2026-12-04T16:42:38Z",
-      "updated": "2026-12-04T16:44:43Z",
+      "updated": "2026-12-04T16:46:14Z",
       "notes": [
-        "2026-12-04T16:44:43Z Causa: src/lib/db.ts lançava na importação sem DATABASE_URL; cliente Prisma agora preguiçoso (Proxy)"
+        "2026-12-04T16:44:43Z Causa: src/lib/db.ts lançava na importação sem DATABASE_URL; cliente Prisma agora preguiçoso (Proxy)",
+        "2026-12-04T16:46:14Z PR #8 mesclado (035c7a6); Vercel verde"
       ]
     }
   ]
