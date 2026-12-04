@@ -180,7 +180,7 @@
       "goal": "CPF no PC se atualiza sozinho",
       "priority": "media",
       "class": "normal",
-      "state": "em-validacao",
+      "state": "concluida",
       "expected": "",
       "deps": [],
       "steps": [
@@ -200,9 +200,10 @@
       "next": "Usuário pedir o merge do PR #13; no PC: git pull + install-global (uma vez)",
       "blocker": "",
       "created": "2026-12-04T17:42:46Z",
-      "updated": "2026-12-04T18:27:10Z",
+      "updated": "2026-12-04T18:33:42Z",
       "notes": [
-        "2026-12-04T18:27:10Z Limite 400k por modelo incluído no PR #13"
+        "2026-12-04T18:27:10Z Limite 400k por modelo incluído no PR #13",
+        "2026-12-04T18:33:42Z PR #13 mesclado (6feec8d). PC: rodar git pull + install-global uma última vez para ativar a atualização automática"
       ]
     }
   ]
