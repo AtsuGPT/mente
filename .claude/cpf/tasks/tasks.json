@@ -92,6 +92,41 @@
         "2026-12-04T16:39:58Z PR #7 aberto",
         "2026-12-04T16:41:26Z PR #7 sob acompanhamento (eventos do GitHub chegam na sessão)"
       ]
+    },
+    {
+      "id": "T-003",
+      "title": "Corrigir deploy da Vercel (PR separado)",
+      "goal": "Corrigir deploy da Vercel (PR separado)",
+      "priority": "media",
+      "class": "normal",
+      "state": "em-validacao",
+      "expected": "",
+      "deps": [],
+      "steps": [
+        {
+          "text": "Reproduzir build",
+          "done": true
+        },
+        {
+          "text": "Corrigir causa",
+          "done": true
+        },
+        {
+          "text": "Validar build",
+          "done": true
+        },
+        {
+          "text": "PR",
+          "done": true
+        }
+      ],
+      "next": "Aguardar build da Vercel no PR #8 (https://github.com/AtsuGPT/mente/pull/8) e o merge",
+      "blocker": "",
+      "created": "2026-12-04T16:42:38Z",
+      "updated": "2026-12-04T16:44:43Z",
+      "notes": [
+        "2026-12-04T16:44:43Z Causa: src/lib/db.ts lançava na importação sem DATABASE_URL; cliente Prisma agora preguiçoso (Proxy)"
+      ]
     }
   ]
 }
