@@ -52,7 +52,7 @@ async function login(base) {
 
 async function ask(base, token, c) {
   const t0 = Date.now();
-  const r = await fetch(`${base}/env/${ENV}/kally`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify({ message: c.msg, history: c.history ?? [] }) });
+  const r = await fetch(`${base}/env/${ENV}/kally`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}`, "x-consentimento-ia": "1" }, body: JSON.stringify({ message: c.msg, history: c.history ?? [] }) });
   if (!r.ok) return { erro: `${r.status} ${(await r.text()).slice(0, 200)}`, text: "", ms: Date.now() - t0 };
   const reader = r.body.getReader();
   const dec = new TextDecoder();

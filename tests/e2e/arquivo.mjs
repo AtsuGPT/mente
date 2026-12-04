@@ -11,7 +11,7 @@ const login = async (u) => (await (await fetch(`${BASE}/auth/login`, { method: "
 const doc = "# Lei de Ohm — resumo\n\nA tensão (U), a corrente (i) e a resistência (R) se relacionam por **U = R · i**. Ação, coração, ênfase: acentos têm que sair certos.\n\n| Grandeza | Unidade | Símbolo |\n| --- | --- | --- |\n| Tensão | volt | V |\n| Corrente | ampère | A |\n| Resistência | ohm | Ω |\n\n```js\nconst corrente = (u, r) => u / r; // 12 V em 20 Ω → 0,6 A\n```\n\n## Exemplo\n\nUm chuveiro de 220 V com resistência de 11 Ω puxa 20 A.\n";
 const a = await login("bench.kally");
 const t0 = Date.now();
-const r = await fetch(`${BASE}/env/${ENV}/kally`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${a}` }, body: JSON.stringify({ message: "transforma isso em PDF", history: [], artifact: { title: "Lei de Ohm — resumo", kind: "documento", format: "markdown", source: doc } }) });
+const r = await fetch(`${BASE}/env/${ENV}/kally`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${a}`, "x-consentimento-ia": "1" }, body: JSON.stringify({ message: "transforma isso em PDF", history: [], artifact: { title: "Lei de Ohm — resumo", kind: "documento", format: "markdown", source: doc } }) });
 let text = "", file = null;
 for (const block of (await r.text()).split("\n\n")) {
   if (!block.startsWith("data: ")) continue;

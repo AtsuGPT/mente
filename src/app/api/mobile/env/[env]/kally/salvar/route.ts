@@ -2,6 +2,7 @@ import { addMessage, createConversation, KALLY_MODES, MAX_MESSAGE_LENGTH, type K
 import { rememberFrom } from "@/server/kally/memory";
 import { latexToText } from "@/server/kally/math-text";
 import { envAccess, error, json, readJson, type EnvContext } from "../../../../_lib/http";
+import { exigirConsentimentoIa } from "../../../../_lib/consentimento";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,6 +17,8 @@ export async function POST(request: Request, context: EnvContext) {
   const access = await envAccess(context);
   if (access instanceof Response) return access;
   if (!access.userId) return error("Entre com sua conta para salvar a conversa.", 401);
+  const semConsentimento = exigirConsentimentoIa(request);
+  if (semConsentimento) return semConsentimento;
   const userId = access.userId;
   const body = await readJson(request, 400_000);
   if (body instanceof Response) return body;

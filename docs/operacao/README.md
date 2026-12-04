@@ -102,11 +102,43 @@ Diretrizes de revisão da Apple (developer.apple.com/app-store/review/guidelines
 
 - **1.2, conteúdo entre pessoas:** filtro do que é publicado, botão de denunciar com resposta rápida, bloquear quem abusa e
   um contato publicado. A parte de denúncias e moderação já nasce com esses quatro itens.
-- **5.1.1(v):** quem cria conta no app precisa conseguir **apagar a conta dentro do app**. Hoje não há isso; fica como pendência.
+- **5.1.1(v):** quem cria conta no app precisa conseguir **apagar a conta dentro do app**. Feito (veja abaixo).
 - **5.1.2(i):** dizer com clareza quando dados pessoais vão para um serviço de IA de terceiros (a Kally usa o OpenRouter) e
-  pedir permissão explícita antes. Também fica como pendência.
+  pedir permissão explícita antes. Feito (veja abaixo).
+- **5.1.1(i):** link para a política de privacidade dentro do app e na ficha da loja. Fica com a Tarefa 5 (termos e LGPD).
 - **Rótulo de privacidade:** os erros que o app envia ao servidor precisam ser declarados como "Diagnóstico › Dados de
   falha", não ligados à identidade. Por isso o registro não leva conta, IP, texto das pessoas nem e-mail.
+
+## Apagar a conta e permissão da IA (App Store 5.1.1(v) e 5.1.2(i))
+
+**Apagar a conta.** Em Conta › "Apagar minha conta". A folha diz o que some e pede a senha de novo (um celular
+destravado na mão de outra pessoa não basta). Rota `POST /api/mobile/me/apagar`, lógica em `src/server/conta.ts`:
+
+- Some: a conta, as participações, os pensamentos e artefatos que a pessoa criou, as conversas, memórias e progresso
+  da Kally, a base de documentos, o perfil "Como a Kally te conhece", os favoritos, os trechos indexados para a busca e
+  os arquivos gerados que ainda estavam para baixar (`logs/kally-arquivos`).
+- Os ambientes que ela criou: se só ela participa, somem com tudo; se há outras pessoas, passam para a de papel mais alto
+  e, no empate, a que entrou primeiro (`destinoDosAmbientes`, testada em `tests/conta.test.ts`).
+- Ficam, sem o nome dela: as versões que ela escreveu em artefatos de outras pessoas e os convites que criou.
+- Tudo numa transação só. Senha errada: 403 (o app trata 401 como sessão expirada e desconectaria a pessoa), com limite
+  de 5 tentativas a cada 15 minutos por conta.
+- As contas do `.env` (administrador e leitor do site) não se apagam pelo app; o botão nem aparece para elas.
+- **Backups:** a conta apagada continua nos backups até eles saírem da retenção (no máximo 3 meses). Isso é normal e a
+  LGPD aceita, mas restaurar um backup traz a conta de volta: depois de uma restauração, apagar de novo quem tinha pedido.
+
+**Permissão da IA.** Antes do primeiro envio à Kally (pergunta, anexo, salvar a conversa, resumo de um pensamento), o
+app mostra um aviso: o que vai, para quem (OpenRouter, nos EUA, e os provedores dos modelos) e que sem permissão nada
+sai. "Permitir" ou "Agora não". A resposta fica no aparelho, por conta, e muda em Conta › "Kally e IA de outras
+empresas". Código em `mobile/src/lib/consentimento-ia.ts`.
+
+- O servidor também confere: as rotas que mandam dados à IA (`kally` POST, `kally/anexo`, `kally/salvar`) recusam com
+  **428** sem o cabeçalho `x-consentimento-ia: 1` (`src/app/api/mobile/_lib/consentimento.ts`). Um app antigo ou um
+  caminho esquecido não manda nada sem a permissão. Os scripts de teste (`tests/e2e/*.mjs`, `carga.ts`) mandam o cabeçalho.
+- A rota do resumo de um pensamento (`/api/thoughts/[slug]/insight`) é do site também e não tem a trava no servidor; no
+  app, ela passa pelo mesmo aviso.
+- Mudou o provedor, o país ou o uso? Suba a versão nos dois arquivos (app e servidor): todo mundo é perguntado de novo.
+- Quando a Tarefa 7 abrir o schema, vale guardar a permissão também no banco (quando e qual versão), como prova.
+- Na ficha da App Store, declarar os dados enviados à IA (conteúdo do usuário, ligado à conta) no rótulo de privacidade.
 
 ## O que aprender aqui
 
@@ -139,3 +171,13 @@ Diretrizes de revisão da Apple (developer.apple.com/app-store/review/guidelines
   `limpar()` roda antes de gravar, mesmo custando um pouco de informação para depurar.
 - **Função pura para a lógica, casca fina para o mundo.** `avaliar()` recebe o estado e os resultados e devolve mensagens,
   sem rede nem relógio; por isso o teste (`tests/operacao.test.ts`) consegue simular "6 h fora do ar" em microssegundos.
+- **Apagar de verdade é mais difícil que parece.** O banco apaga em cascata o que está ligado à conta, mas não o que foi
+  ligado "por segurança" de outro jeito: pensamentos e pastas não somem com o ambiente, e os trechos da busca da Kally
+  guardam o `userId` sem chave estrangeira. Por isso `apagarConta` lista o que sobraria e apaga na mão, e o teste de ponta a
+  ponta procura linhas órfãs depois. A alternativa, "marcar como apagada", é mais simples e reversível, mas não atende o
+  pedido da pessoa (LGPD) nem a Apple, que exige apagar, não desativar.
+- **Status HTTP é contrato.** Responder 401 a uma senha errada parecia natural, mas o app entende 401 como "sessão
+  expirada" e desloga. 403 diz "você está logado, mas isto não pode". Antes de escolher o código, veja como o cliente reage.
+- **Permissão no cliente e trava no servidor.** O aviso no app é o que a pessoa vê; a trava no servidor é o que garante.
+  Só o aviso falha com um app antigo ou uma tela nova que esqueceu de perguntar; só a trava daria um erro seco sem explicar.
+
