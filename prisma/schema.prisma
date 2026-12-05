@@ -56,6 +56,7 @@ model User {
   artifacts          Artifact[]
   artifactVersions   ArtifactVersion[]
   artifactFavorites  ArtifactFavorite[]
+  integrationKeys    IntegrationKey[]
 }
 
 /// "Como a Kally te conhece" (Tarefa 3, 27/11/2026): o que a pessoa conta de si na tela Conta para a Kally calibrar
@@ -106,6 +107,7 @@ model Environment {
   kallyLearning      KallyLearningTopic[]
   artifacts          Artifact[]
   kallyDocuments     KallyDocument[]
+  integrationKeys    IntegrationKey[]
 }
 
 model Membership {
@@ -514,4 +516,27 @@ model KallyLpfScore {
   updatedAt DateTime @updatedAt
 
   @@id([model, taskClass])
+}
+
+// ------------------------------ Integrações -----------------------------
+/// Chave de integração (MCP, 05/12/2026): deixa um cliente externo (Claude Code, por exemplo) agir em nome da pessoa
+/// num ambiente, só nas ferramentas do /api/mcp. Guarda só o hash SHA-256; a chave aparece uma vez, ao criar.
+/// Revogar não apaga (fica o registro de uso).
+model IntegrationKey {
+  id            String    @id @default(cuid())
+  userId        String
+  environmentId String
+  /// Nome dado pela pessoa ("Claude Code no PC").
+  name          String
+  /// Começo da chave, para a pessoa reconhecer qual é (ex.: "mm_a1b2c3").
+  prefix        String
+  hash          String    @unique
+  lastUsedAt    DateTime?
+  revokedAt     DateTime?
+  createdAt     DateTime  @default(now())
+
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  environment Environment @relation(fields: [environmentId], references: [id], onDelete: Cascade)
+
+  @@index([userId, environmentId])
 }
