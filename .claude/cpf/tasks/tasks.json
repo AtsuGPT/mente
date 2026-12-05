@@ -210,16 +210,17 @@
         },
         {
           "text": "MCP, etapa 7: deploy (migrate deploy em produção) com confirmação do usuário",
-          "done": false
+          "done": true
         }
       ],
-      "next": "Usuário cria a chave no app (Conta → Integrações); eu gravo em ~/.claude.json (mcpServers globais, 'mente', type http) e testo numa sessão nova. Push da main: perguntar.",
+      "next": "Abrir sessão nova do Claude Code e conferir as ferramentas do 'mente' (tools/list já ok via curl com a chave real); depois fechar a T-005. Push da main: perguntar.",
       "blocker": "",
       "created": "2026-12-05T11:45:55Z",
-      "updated": "2026-12-05T12:14:48Z",
+      "updated": "2026-12-05T12:17:00Z",
       "notes": [
         "2026-12-05T12:05:22Z 05/12: e2e 21/21 em mente_dev (next build --webpack + next start :3101, Redis índice 5); suíte 107/110 ok (3 pulados), typecheck e lint ok",
-        "2026-12-05T12:14:48Z 05/12 09:12: publicado 86b694d em .next-a; migração aplicada (migrate status ok); /api/mcp sem chave → 401; app do celular atualizado; backup mente.pg.backup-20261205-0912-publicar.dump"
+        "2026-12-05T12:14:48Z 05/12 09:12: publicado 86b694d em .next-a; migração aplicada (migrate status ok); /api/mcp sem chave → 401; app do celular atualizado; backup mente.pg.backup-20261205-0912-publicar.dump",
+        "2026-12-05T12:17:00Z 05/12: chave real testada (tools/list 5 ferramentas); 'mente' gravado nos mcpServers globais do ~/.claude.json (backup .claude.json.bak-antes-mcp-mente)"
       ]
     }
   ]
