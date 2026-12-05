@@ -11,6 +11,7 @@ Orçamento: 150 linhas.
 - `tests/e2e/*` rodam contra um site de teste e gastam créditos de API (`tests/e2e/LEIA.md`).
 - O status "Vercel" falhava em todo commit porque `src/lib/db.ts` lançava erro ao ser importado sem `DATABASE_URL` (o `next build` importa as rotas). Corrigido no PR #8 (cliente criado na 1ª consulta). Mesmo com build verde, a Vercel não roda o app de verdade (SQLite local); a publicação real é pelo servidor próprio. *(2026-12-04)*
 
+- **Prisma na build do Next: um cliente por módulo em produção.** A build leva uma cópia do runtime do Prisma por pacote de rotas; cliente compartilhado em `globalThis` + fragmento `Prisma.sql` de outra cópia = fragmento vai como JSON (erro 42804 "argument of AND must be type boolean, not type jsonb"). Em tsx/dev não aparece (uma cópia só). Correção em `src/lib/db.ts`. *(2026-12-05)*
 ## Claude Code (verificado na documentação oficial em 2026-12-04)
 - Hooks: `SessionStart` (source: startup|resume|clear|compact|fork) e `UserPromptSubmit` injetam o stdout no contexto. A saída do `PreCompact` (manual|auto) vira instrução para o resumo da compactação. `Stop` com exit 2 impede a parada e devolve o stderr ao Claude.
 - Todo hook recebe `session_id`, `transcript_path`, `cwd` e `hook_event_name` no stdin. `$CLAUDE_PROJECT_DIR` = raiz do projeto.
