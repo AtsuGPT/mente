@@ -10,9 +10,16 @@ function createClient() {
   return new PrismaClient();
 }
 
+// Em produção, um cliente por módulo, nunca em globalThis: a build do Next leva uma cópia do runtime do Prisma
+// para cada pacote de rotas, e um fragmento `Prisma.sql` só é reconhecido pelo cliente da mesma cópia. Com o
+// cliente compartilhado, a rota que abria o banco depois recebia o fragmento de outra cópia, e ele ia ao Postgres
+// como parâmetro JSON ("argument of AND must be type boolean, not type jsonb" na memória da Kally, 05/12/2026).
+// O globalThis fica só no dev, onde evita abrir um cliente novo a cada recarga.
+let local: PrismaClient | undefined;
+
 function client(): PrismaClient {
-  if (!globalForPrisma.prisma) globalForPrisma.prisma = createClient();
-  return globalForPrisma.prisma;
+  if (process.env.NODE_ENV === "production") return (local ??= createClient());
+  return (globalForPrisma.prisma ??= createClient());
 }
 
 // O cliente nasce na primeira consulta, não ao importar o módulo: o `next build` importa as rotas
