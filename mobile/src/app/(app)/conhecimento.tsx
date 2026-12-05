@@ -26,6 +26,7 @@ export default function KnowledgeScreen() {
     // Estudar um tópico: conversa nova na pasta (a mesma ação da tela da pasta).
     if (link.kind === "estudo") router.push({ pathname: "/perguntar", params: { pasta: link.categoryId, pastaNome: link.folderName, topico: link.topic } });
     else if (link.kind === "pasta") router.push({ pathname: "/categoria/[slug]", params: { slug: link.slug } });
+    else if (link.kind === "pensamento" && link.draft && link.id) router.push({ pathname: "/editor/[id]", params: { id: link.id } });
     else if (link.kind === "pensamento") router.push({ pathname: "/post/[slug]", params: { slug: link.slug } });
     else if (link.kind === "conversa") router.push({ pathname: "/perguntar", params: { conversa: link.id } });
     else router.push({ pathname: "/artefato/[id]", params: { id: link.id } });

@@ -82,3 +82,11 @@ test("nada privado entra se não veio nos dados (a filtragem é de quem chama)",
   assert.ok(!ids(g).has("p:p2"));
   assert.ok(!g.edges.some((e) => e.target === "p:p2" || e.source === "p:p2"));
 });
+
+test("rascunho leva id e draft no link (abre no editor); publicado leva só o slug", () => {
+  const input = base();
+  input.posts[1] = { ...input.posts[1], draft: true, publishedAt: null };
+  const nodes = new Map(buildKnowledgeGraph(input).nodes.map((n) => [n.id, n]));
+  assert.deepEqual(nodes.get("p:p2")?.link, { kind: "pensamento", slug: "vida", id: "p2", draft: true });
+  assert.deepEqual(nodes.get("p:p1")?.link, { kind: "pensamento", slug: "resistores" });
+});

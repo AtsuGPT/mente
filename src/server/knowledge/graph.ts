@@ -17,7 +17,8 @@ export type KnowledgeNodeType = "THEME" | "TOPIC" | "SUBTOPIC" | "DOCUMENT" | "N
 export type KnowledgeEdgeType = "CONTAINS" | "HAS_RESOURCE" | "RELATED_TO" | "PREREQUISITE";
 export type Mastery = "estudando" | "dificuldade" | "dominado";
 
-export type KnowledgeLink = { kind: "pasta"; slug: string } | { kind: "pensamento"; slug: string } | { kind: "conversa"; id: string } | { kind: "artefato"; id: string };
+// Pensamento em rascunho leva `id` e `draft`: a leitura só serve publicados, então o app abre o rascunho no editor.
+export type KnowledgeLink = { kind: "pasta"; slug: string } | { kind: "pensamento"; slug: string; id?: string; draft?: boolean } | { kind: "conversa"; id: string } | { kind: "artefato"; id: string };
 
 export type KnowledgeNode = {
   id: string;
@@ -98,7 +99,7 @@ export function buildKnowledgeGraph(input: GraphInput): KnowledgeGraph {
     const themes = p.categoryIds.filter((id) => theme.has(id)).map((id) => `t:${id}`);
     if (!themes.length) ensureNoTheme();
     const themeId = themes[0] ?? NO_THEME;
-    nodes.set(`p:${p.id}`, { id: `p:${p.id}`, type: "POST", label: p.title, themeId, color: colorOf(themeId), link: { kind: "pensamento", slug: p.slug }, draft: p.draft, private: p.private, excerpt: p.excerpt, date: iso(p.publishedAt) });
+    nodes.set(`p:${p.id}`, { id: `p:${p.id}`, type: "POST", label: p.title, themeId, color: colorOf(themeId), link: p.draft ? { kind: "pensamento", slug: p.slug, id: p.id, draft: true } : { kind: "pensamento", slug: p.slug }, draft: p.draft, private: p.private, excerpt: p.excerpt, date: iso(p.publishedAt) });
     for (const t of themes.length ? themes : [NO_THEME]) edge(t, `p:${p.id}`, "HAS_RESOURCE");
   }
 
