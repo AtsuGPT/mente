@@ -1,0 +1,105 @@
+# CPF — Claude Productivity Framework
+
+Documento de referência para manter e evoluir o framework sem reconstruir o processo.
+O núcleo que o Claude lê em toda sessão é `.claude/CLAUDE.md`; este arquivo é para quem mantém (humano ou sessão).
+
+## O que é
+Um conjunto de arquivos, scripts e hooks do Claude Code que faz cada sessão: (1) começar sabendo o que está aberto, (2) carregar só o contexto necessário, (3) medir a ocupação de contexto com números reais, (4) salvar o estado antes de perdê-lo e (5) terminar deixando memória e registro melhores.
+
+## Mapa
+
+```
+.claude/
+├── CLAUDE.md                 núcleo (sempre carregado; ≤120 linhas) + @import das preferências
+├── settings.json             hooks (SessionStart, UserPromptSubmit, PreCompact, Stop) e statusline
+├── rules/coding.md           padrões e checagens de código — carrega só ao tocar src/, mobile/src/, tests/, prisma/, scripts/
+├── skills/cpf-*/SKILL.md     7 procedimentos sob demanda (só a descrição fica no contexto)
+└── cpf/
+    ├── README.md             este documento
+    ├── CHANGELOG.md          mudanças do próprio framework, com motivo
+    ├── config.json           janela de contexto presumida e limites de alerta
+    ├── memory/               USER_PREFERENCES · PROJECT_STATE · DECISIONS · KNOWLEDGE (permanente)
+    ├── tasks/tasks.json      registro de tarefas (temporário, gerido pelo CLI)
+    ├── checkpoints/T-NNN.md  um checkpoint por tarefa (o Git guarda o histórico)
+    ├── reports/session-logs/ logs de sessão e auditorias de desperdício
+    ├── scripts/cpf.mjs       CLI + hooks + statusline (Node puro, sem dependências)
+    ├── tests/run.mjs         bateria de testes em cópia isolada
+    └── .state/               local, fora do Git: alertas já dados, retrato pré-compactação, métricas da statusline
+```
+
+Permanente × temporário: `memory/` guarda o que vale para sempre (preferências, decisões, fatos); `tasks/` e `checkpoints/` guardam o trabalho em curso; `.state/` é cache da máquina.
+
+## Comandos (`node .claude/cpf/scripts/cpf.mjs …`)
+
+| Comando | Para quê |
+| --- | --- |
+| `status` | tarefas abertas, último checkpoint, contexto |
+| `task add "<título>" --class complexa --priority alta --step .. --next ..` | registrar trabalho de várias etapas |
+| `task update T-001 --state em-andamento --done 2 --next ".."` | avançar; estados: pendente, planejada, em-andamento, bloqueada, em-validacao, concluida, cancelada |
+| `task list [--all]` · `task show T-001` | consultar |
+| `checkpoint save T-001` → editar → `checkpoint check T-001` | salvar estado (check sai com 2 se faltar seção) |
+| `checkpoint show [T-001]` | retomar |
+| `context` | ocupação do contexto agora |
+| `audit [--save]` | auditoria de desperdício da sessão |
+| `doctor` | valida estrutura, hooks, skills, orçamentos de tamanho e tarefas |
+
+Testes: `node .claude/cpf/tests/run.mjs` (10 cenários, incluindo interrupção e compactação simuladas).
+
+## Hooks
+
+| Evento | O que faz | Custo de contexto |
+| --- | --- | --- |
+| SessionStart (startup, resume, clear, compact) | briefing: tarefas abertas, próxima ação do último checkpoint, aviso de contexto | ~5–15 linhas, só quando há algo |
+| UserPromptSubmit | mede o contexto; **só fala acima de 50%** | zero abaixo de 50% |
+| PreCompact | grava `.state/pre-compact.md` (git status, tarefas, último pedido) e diz ao resumo o que preservar | 1 linha para o resumo |
+| Stop | contexto ≥70% + tarefa em andamento sem checkpoint há 15 min → impede o fim do turno uma vez e pede o checkpoint | só quando dispara |
+| statusline | mostra modelo, contexto, limites 5h/7d e tarefa ativa; grava esses números oficiais em `.state/` | nenhum (fica fora do contexto) |
+
+Os hooks nunca derrubam a sessão: erros vão para `.state/hook-errors.log` e o script sai limpo.
+Eles convivem com os hooks globais do ambiente (a checagem de git no Stop, por exemplo); o Claude Code roda todos.
+
+## Métricas: o que é real e o que é estimado
+"100%" = ponto da **compactação automática**, a mesma base que a statusline usa. O limite vem da primeira fonte disponível:
+1. `CPF_CONTEXT_WINDOW` (manual).
+2. **Calibração medida** (`cpf/calibration.json`, versionado): quando uma compactação *automática* dispara, o hook PreCompact grava os tokens daquele momento para o modelo. A partir daí o percentual deixa de ser estimado, também nas próximas sessões.
+3. Janela informada pela statusline (`context_window_size`, CLI local), também gravada em `calibration.json`.
+4. `config.json → models` (valores conhecidos, se você quiser fixar).
+5. Presumido (`contextWindow`, 200 mil), marcado "(estimado)". Se os tokens passarem do presumido sem compactar, o CPF não mostra um percentual falso: diz "janela real maior, ainda não calibrada" e trata como CONSOLIDAR por precaução.
+- Os **tokens** são sempre reais: `message.usage` da última resposta, ou `current_usage` da statusline.
+- **Usage Limits (5h/7d):** só via statusline do CLI (`rate_limits`). Foi conferido que a transcrição da nuvem não traz eventos de limite; na web o CPF declara "indisponível".
+- **Session Continuity:** checkpoints + tarefas + retrato pré-compactação (próximas ações, arquivos editados, último pedido, trecho da última resposta), reinjetado automaticamente no SessionStart após a compactação.
+
+## Manutenção
+- **Antes de commitar mudança no CPF:** `node .claude/cpf/tests/run.mjs` e `cpf doctor`, e uma linha no `CHANGELOG.md` dizendo o quê e por quê.
+- **Orçamentos (o doctor reprova):** CLAUDE.md 120 linhas, USER_PREFERENCES 60, PROJECT_STATE 80, DECISIONS e KNOWLEDGE 150. Estourou? Consolide entradas antigas, não aumente o limite.
+- **Nova skill:** só quando o mesmo procedimento se repetiu e ganhou passos próprios. Pasta `.claude/skills/cpf-<nome>/SKILL.md` com `name` igual à pasta, `description` dizendo quando usar e as seções Objetivo, Quando usar, Procedimento, Ferramentas, Critérios de qualidade e Evitar (o doctor confere). Liste no item 8 do CLAUDE.md.
+- **Novo padrão por pasta:** `.claude/rules/<tema>.md` com `paths:`, para carregar só quando for preciso.
+- **Limites de alerta:** `config.json → thresholds` (50/70/85 por padrão).
+- **Repositório público:** nada pessoal em nenhum arquivo daqui.
+
+## Alcance global (todas as sessões, qualquer projeto)
+- `cpf install-global` (rodado de um clone deste repositório) instala em `~/.claude`: o motor (`cpf-engine/cpf.mjs`), o núcleo genérico (`cpf/global/CLAUDE.md`, entre marcadores `CPF:BEGIN/END` no `CLAUDE.md` pessoal), os 4 hooks e a statusline (acrescentados ao `settings.json` sem remover nada) e as skills genéricas (planning, debugging, research, checkpoint, wrapup). É idempotente.
+- Na nuvem o `~/.claude` some com o container, então o **script de inicialização** (`cpf/global/setup-ambiente.sh`, colado nas configurações de cada ambiente) de cada ambiente baixa este repositório (público) e roda `install-global` no começo de toda sessão. Falha de rede não impede a sessão de abrir.
+- Em outro projeto, o motor usa `<projeto>/.claude/cpf/` para memória, tarefas e checkpoints (`cpf init` cria; `.state/` fica ignorado por um `.gitignore` próprio).
+- Projeto com CPF próprio (como este): os hooks globais cedem a vez aos do projeto, sem briefing duplicado.
+- Chat do claude.ai (fora do Claude Code) não executa hooks nem scripts.
+
+## Cobertura: onde cada sessão recebe o CPF
+| Tipo de sessão | Como recebe | O que funciona |
+| --- | --- | --- |
+| Claude Code na nuvem, **com ou sem repositório** (ambientes `mente` e `Default`) | script de inicialização do ambiente → `install-global` | tudo: núcleo, hooks, métricas, skills. Sem repositório, tarefas e memória ficam no container e somem no fim (não há onde commitar) |
+| Claude Code no PC | `node .claude/cpf/scripts/cpf.mjs install-global` uma vez | tudo |
+| Ambiente de nuvem novo que for criado | colar `cpf/global/setup-ambiente.sh` no script dele | tudo |
+| Conversas do claude.ai (web, desktop, celular) | colar `cpf/global/CPF-chat.md` em Configurações → Your Claude → Instructions (vale para todas as conversas) | só o protocolo, como instrução: sem hooks, scripts, métricas de tokens ou checkpoints em arquivo (o checkpoint vira um bloco na resposta) |
+
+## Adoção obrigatória
+- Toda sessão aberta neste repositório carrega `.claude/CLAUDE.md` (memória de projeto) e recebe do SessionStart a linha do protocolo, mesmo sem tarefas abertas.
+- Sessões na nuvem clonam a branch padrão: o CPF só vale para **todas** depois de estar na `main`.
+
+## Limitações conhecidas
+- Limites da conta (5h/7d) não existem na interface web/nuvem: nenhuma fonte acessível.
+- Até a primeira compactação automática de cada modelo (ou uma statusline local), o percentual é estimado.
+- Na nuvem, o que não for commitado some com o container. O Stop hook global do ambiente já cobra commit + push de mudanças pendentes; o CPF não duplica isso.
+- O retrato pré-compactação é mecânico; o resumo com sentido é o checkpoint.
+- Arquivos locais não versionados nos mesmos caminhos (ex.: `.claude/settings.json` no seu PC) fazem o `git pull` reclamar: mova-os para `.claude/settings.local.json` antes.
+- A statusline do projeto substitui a pessoal; para manter a sua, defina `statusLine` em `.claude/settings.local.json`.

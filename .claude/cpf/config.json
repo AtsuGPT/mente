@@ -1,0 +1,9 @@
+{
+  "contextWindow": 200000,
+  "thresholds": {
+    "attention": 50,
+    "consolidate": 70,
+    "preserve": 85
+  },
+  "statusFreshSeconds": 600
+}
