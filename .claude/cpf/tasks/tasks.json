@@ -173,6 +173,53 @@
         "2026-12-04T17:17:16Z PR #9 mesclado (5009bf0); ambiente mente com setup script",
         "2026-12-04T17:18:05Z Default: github.com liberado + setup script; testado pela rede do Default (instalado, doctor ok)"
       ]
+    },
+    {
+      "id": "T-005",
+      "title": "MCP do Mente: Claude Code grava memórias e pensamentos privados",
+      "goal": "Qualquer sessão do Claude Code grava e busca memórias da Kally e pensamentos privados no Mente, via MCP no próprio app",
+      "priority": "alta",
+      "class": "critica",
+      "state": "em-validacao",
+      "expected": "Endpoint /api/mcp autenticado por chave de integração revogável (por pessoa e ambiente); ferramentas guardar/buscar memória e criar/buscar/ler pensamento; tela para criar/revogar a chave; Claude Code conectado",
+      "deps": [],
+      "steps": [
+        {
+          "text": "MCP, etapa 1: modelo IntegrationKey + migração + DECISIONS",
+          "done": true
+        },
+        {
+          "text": "MCP, etapa 2: src/server/integrations (gerar/verificar/revogar chave, hash SHA-256) + testes",
+          "done": true
+        },
+        {
+          "text": "MCP, etapa 3: rotas /api/mobile/env/[env]/integracoes (criar, listar, revogar)",
+          "done": true
+        },
+        {
+          "text": "MCP, etapa 4: /api/mcp (JSON-RPC streamable HTTP, stateless) com as ferramentas",
+          "done": true
+        },
+        {
+          "text": "MCP, etapa 5: tela Integrações no app (Ambiente)",
+          "done": true
+        },
+        {
+          "text": "MCP, etapa 6: teste local ponta a ponta + claude mcp add",
+          "done": true
+        },
+        {
+          "text": "MCP, etapa 7: deploy (migrate deploy em produção) com confirmação do usuário",
+          "done": false
+        }
+      ],
+      "next": "Etapa 7: publicar (merge de claude/mcp-mente na main, migrate deploy em produção, build, reiniciar) — aguardando confirmação do usuário nesta sessão",
+      "blocker": "",
+      "created": "2026-12-05T11:45:55Z",
+      "updated": "2026-12-05T12:05:22Z",
+      "notes": [
+        "2026-12-05T12:05:22Z 05/12: e2e 21/21 em mente_dev (next build --webpack + next start :3101, Redis índice 5); suíte 107/110 ok (3 pulados), typecheck e lint ok"
+      ]
     }
   ]
 }
