@@ -164,6 +164,7 @@ export default function EnvironmentTab() {
         <Row glass="mapas" label="Mapa de conhecimento" hint="Temas, tópicos e materiais ligados" href="/conhecimento" />
         <Row glass="pensamentos" label={environment.id === "mente" ? "Sobre a Mente" : `Sobre ${environment.name}`} hint="A página de apresentação" href="/sobre" />
         {role !== "GUEST" ? <Row glass="participantes" label="Participantes" hint={permissions.manageMembers ? "Convites, papéis e permissões" : stats.people !== null ? `${stats.people} ${stats.people === 1 ? "pessoa" : "pessoas"}` : undefined} href="/painel/participantes" /> : null}
+        {role !== "GUEST" && role !== "DEV" ? <Row icon="link" label="Integrações" hint="Conectar o Claude e outros apps às suas notas" href="/painel/integracoes" /> : null}
       </Section>
 
       {canWrite || permissions.manageSettings ? (

@@ -27,6 +27,7 @@ import type {
   KallyLearningTopic,
   KallyImage,
   KallyMemoryItem,
+  IntegrationKey,
   KallyMessage,
   KallyPerf,
   PostFull,
@@ -233,6 +234,9 @@ export function envApi(environmentId: string) {
     kallyMemories: () => request<{ enabled: boolean; memories: KallyMemoryItem[] }>(`${base}/kally/memoria`),
     deleteKallyMemory: (id: string) => request<{ ok: true; deleted: number }>(`${base}/kally/memoria${query({ id })}`, { method: "DELETE" }),
     clearKallyMemories: () => request<{ ok: true; deleted: number }>(`${base}/kally/memoria`, { method: "DELETE" }),
+    integrationKeys: () => request<{ keys: IntegrationKey[] }>(`${base}/integracoes`),
+    createIntegrationKey: (name: string) => request<{ key: string; row: IntegrationKey }>(`${base}/integracoes`, { method: "POST", json: { name } }),
+    revokeIntegrationKey: (id: string) => request<{ ok: true }>(`${base}/integracoes/${encodeURIComponent(id)}`, { method: "DELETE" }),
     transcribe: (form: FormData) => request<{ text: string }>(`${base}/kally/transcribe`, { method: "POST", form, timeoutMs: 6 * 60_000 }),
     kallyAttachment: (form: FormData) => request<KallyAttachment>(`${base}/kally/anexo`, { method: "POST", form, timeoutMs: 4 * 60_000, ia: true }),
     /** Salva o pensamento preparado no chat: rascunho, ou publicado (publish) depois da confirmação da pessoa. */

@@ -231,3 +231,6 @@ export type ArtifactFull = ArtifactCard & { source: string; config: string; sour
 export type ArtifactVersionMeta = { number: number; note: string; origin: string; createdAt: string; author: string | null };
 
 export type ArtifactInput = { title: string; kind: string; description?: string; category?: string; format?: string; source: string; private?: boolean; note?: string; origin?: "kally" | "manual"; conversationId?: string | null };
+
+/** Chave de integração (MCP): a chave inteira só vem na criação; depois, só o começo (prefix). */
+export type IntegrationKey = { id: string; name: string; prefix: string; lastUsedAt: string | null; revokedAt: string | null; createdAt: string };

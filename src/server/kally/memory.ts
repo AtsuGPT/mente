@@ -142,6 +142,19 @@ export async function rememberFrom(input: { environmentId: string; userId: strin
 }
 
 /**
+ * Guarda itens ditados diretamente pela pessoa por uma integração (MCP, 05/12/2026), sem modelo extrator: o texto
+ * já chega pronto. Mesmas regras de tamanho, tipo, deduplicação e limite por pessoa. Lança se o embedder falhar.
+ */
+export async function rememberDirect(environmentId: string, userId: string, items: { text: string; kind?: string }[]): Promise<string[]> {
+  if (!memoryEnabled()) return [];
+  const clean = items
+    .map((m) => ({ text: m.text.trim().replace(/\s+/g, " ").slice(0, MAX_TEXT), kind: KINDS.includes(m.kind as MemoryKind) ? (m.kind as MemoryKind) : "fato" }))
+    .filter((m) => m.text.length >= 8)
+    .slice(0, 10);
+  return clean.length ? saveItems(environmentId, userId, null, clean) : [];
+}
+
+/**
  * A pessoa está corrigindo a resposta anterior da Kally? Filtro barato antes de chamar o modelo (Tarefa 4: aprender com
  * os erros). Só "não entendi" (esclarecimento) não conta: aí a resposta não estava errada.
  */
