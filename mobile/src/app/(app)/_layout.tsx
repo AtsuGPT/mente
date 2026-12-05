@@ -24,6 +24,7 @@ export default function EnvironmentStack() {
       {/* Artefato: ver vale para quem vê o ambiente; criar, editar e apagar são conferidos na tela e no servidor. */}
       <Stack.Screen name="artefato/[id]" options={{ title: "Artefato" }} />
       <Stack.Screen name="painel/participantes" options={{ title: "Participantes" }} />
+      <Stack.Screen name="painel/integracoes" options={{ title: "Integrações" }} />
       <Stack.Protected guard={canWrite}>
         <Stack.Screen name="painel/index" options={{ title: "Pensamentos" }} />
         {/* O editor sobe de baixo (como uma folha para escrever) e desce ao voltar; o rascunho vindo da Kally entra junto. */}
