@@ -25,6 +25,7 @@ Orçamento: 150 linhas.
 - Sessão na nuvem: **apagar branch é bloqueado** (API `git/refs` → 403 do proxy; `git push --delete` → conexão encerrada), inclusive a da própria sessão. O usuário apaga no GitHub. *(2026-12-04)*
 - Ambiente `Default` só é editável de dentro de uma sessão rodando nele: `switch_environment` (network_only) e depois `update_environment`. Ele não libera github.com por padrão. *(2026-12-04)*
 - Pasta `minha-mente` do PC (Remote Control) não é oferecida a sessões na nuvem (motivo não informado; provável versão do app no Windows). *(2026-12-04)*
+- Limite real de contexto (Opus/Haiku 5.5, janela 1M): compactação automática perto de 400 mil, pela configuração `/autocompact` do usuário; gravado em `KNOWN_MODELS` no cpf.mjs. *(2026-12-04)*
 - **Squash de PRs saindo da mesma branch longa dá conflito a cada PR seguinte.** Resolver com `git merge -X ours origin/main` só quando a main não tem nada além do que a branch já tem; melhor: branch nova a partir da main para cada PR de acompanhamento. *(2026-12-04)*
 - Notificações do bot da Vercel são grandes (~2–3 mil caracteres cada; 20 mil numa sessão). Com o PR só aguardando merge, mesclar ou parar de acompanhar logo reduz o ruído. *(2026-12-04)*
 

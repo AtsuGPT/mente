@@ -223,6 +223,37 @@
         "2026-12-05T12:17:00Z 05/12: chave real testada (tools/list 5 ferramentas); 'mente' gravado nos mcpServers globais do ~/.claude.json (backup .claude.json.bak-antes-mcp-mente)",
         "2026-12-05T12:52:01Z 05/12: guardar_memoria e buscar_memorias falhavam em produção (cliente do Prisma compartilhado em globalThis entre cópias do runtime, erro 42804). Corrigido em src/lib/db.ts (7ded51f), publicado em 03511e6; 8 fatos gravados e busca conferida."
       ]
+    },
+    {
+      "id": "T-006",
+      "title": "CPF no PC se atualiza sozinho",
+      "goal": "CPF no PC se atualiza sozinho",
+      "priority": "media",
+      "class": "normal",
+      "state": "em-validacao",
+      "expected": "",
+      "deps": [],
+      "steps": [
+        {
+          "text": "self-update + checagem diária em segundo plano",
+          "done": true
+        },
+        {
+          "text": "Testes",
+          "done": true
+        },
+        {
+          "text": "Docs + PR",
+          "done": true
+        }
+      ],
+      "next": "Usuário pedir o merge do PR #13; no PC: git pull + install-global (uma vez)",
+      "blocker": "",
+      "created": "2026-12-04T17:42:46Z",
+      "updated": "2026-12-04T18:27:10Z",
+      "notes": [
+        "2026-12-04T18:27:10Z Limite 400k por modelo incluído no PR #13"
+      ]
     }
   ]
 }

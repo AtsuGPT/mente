@@ -88,9 +88,15 @@ Eles convivem com os hooks globais do ambiente (a checagem de git no Stop, por e
 | Tipo de sessão | Como recebe | O que funciona |
 | --- | --- | --- |
 | Claude Code na nuvem, **com ou sem repositório** (ambientes `mente` e `Default`) | script de inicialização do ambiente → `install-global` | tudo: núcleo, hooks, métricas, skills. Sem repositório, tarefas e memória ficam no container e somem no fim (não há onde commitar) |
-| Claude Code no PC | `node .claude/cpf/scripts/cpf.mjs install-global` uma vez | tudo |
+| Claude Code no PC | `node .claude/cpf/scripts/cpf.mjs install-global` uma vez; depois **se atualiza sozinho** (abaixo) | tudo |
 | Ambiente de nuvem novo que for criado | colar `cpf/global/setup-ambiente.sh` no script dele | tudo |
 | Conversas do claude.ai (web, desktop, celular) | colar `cpf/global/CPF-chat.md` em Configurações → Your Claude → Instructions (vale para todas as conversas) | só o protocolo, como instrução: sem hooks, scripts, métricas de tokens ou checkpoints em arquivo (o checkpoint vira um bloco na resposta) |
+
+## Atualização automática (PC)
+- O `install-global` grava em `~/.claude/cpf-engine/install.json` a origem (o `origin` do clone) e a versão (commit).
+- No início de uma sessão, no máximo **1 vez a cada 24 h**, o hook dispara `self-update` em segundo plano (não atrasa a abertura): baixa a `.claude/` da origem, compara a versão e, se mudou, roda o `install-global` da versão nova. Resultado em `~/.claude/cpf-engine/update.json`; a sessão seguinte mostra uma vez "[CPF] Atualizado automaticamente: X → Y".
+- Sem rede ou sem `git`, nada quebra: tenta de novo em 24 h. Desligar: variável `CPF_AUTO_UPDATE=0`. Forçar agora: `node ~/.claude/cpf-engine/cpf.mjs self-update`.
+- Na nuvem não roda (o script do ambiente já instala a versão nova em cada sessão; instalação recente pula a checagem).
 
 ## Adoção obrigatória
 - Toda sessão aberta neste repositório carrega `.claude/CLAUDE.md` (memória de projeto) e recebe do SessionStart a linha do protocolo, mesmo sem tarefas abertas.
