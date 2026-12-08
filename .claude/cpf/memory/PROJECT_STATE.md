@@ -1,7 +1,7 @@
 # Estado do projeto — Mente
 
 Retrato curto para orientar a sessão. Detalhe está no README, em `docs/` e no `git log`; aqui só o que não se acha rápido. Orçamento: 80 linhas.
-Atualizado: 2026-12-04 (HEAD 622dc6a).
+Atualizado: 2026-12-08 (produção migrada do Windows para o Kubuntu; ver KNOWLEDGE "Produção no Kubuntu").
 
 ## Produto
 Plataforma de "ambientes de pensamentos" (minhamente.space). App Expo (`mobile/`, celular e web exportada para `public/`) + backend Next.js (`src/`) + SQLite via Prisma. A IA do produto é a **Kally** (`src/server/kally/`, docs em `docs/kally/`).

@@ -29,3 +29,10 @@ Orçamento: 150 linhas.
 - **Squash de PRs saindo da mesma branch longa dá conflito a cada PR seguinte.** Resolver com `git merge -X ours origin/main` só quando a main não tem nada além do que a branch já tem; melhor: branch nova a partir da main para cada PR de acompanhamento. *(2026-12-04)*
 - Notificações do bot da Vercel são grandes (~2–3 mil caracteres cada; 20 mil numa sessão). Com o PR só aguardando merge, mesclar ou parar de acompanhar logo reduz o ruído. *(2026-12-04)*
 
+
+## Produção no Kubuntu (desde 2026-12-08)
+- O site roda no PC com Linux: serviço systemd `minha-mente-site` (next start em 127.0.0.1:3000; a pasta no ar vem de `NEXT_DIST_DIR` num arquivo de ambiente fora do repositório). Postgres e Redis pelo `infra/docker-compose.yml` (`-p mm-prod`, restart unless-stopped). Túnel: serviço `cloudflared` com token (rotas no painel da Cloudflare). Whisper: serviço `minha-mente-whisper`.
+- Operação (Tarefa 10) em timers do systemd: `minha-mente-backup` (03:00), `minha-mente-restauracao` (domingo 04:00), `minha-mente-monitor` (5 min); config via `MM_OPERACAO_CONFIG`. *(2026-12-08)*
+- Publicação no Linux: script fora do repositório (porte do `publicar.ps1`), mesma lógica de pastas `.next-a/.next-b` com volta automática. *(2026-12-08)*
+- **Armadilha:** o instalador oficial do Ollama, numa máquina com GPU NVIDIA sem driver, adiciona o repositório CUDA e instala o driver por DKMS; com Secure Boot ligado, para pedindo cadastro de chave MOK. Instale o driver antes (ubuntu-drivers, módulo assinado) ou desfaça. *(2026-12-08)*
+- Checkout copiado do Windows vem com CRLF (`core.autocrlf=true` lá): `git config core.autocrlf input` + checkout dos arquivos deixa limpo. *(2026-12-08)*
