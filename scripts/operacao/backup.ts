@@ -2,7 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameS
 import path from "node:path";
 import { motorPara, type Contagens } from "./banco";
 import { chaveDe, cifrar, sha256Arquivo } from "./cifra";
-import { urlDoBanco, type Config } from "./config";
+import { foraConectada, urlDoBanco, type Config } from "./config";
 import { carimbo, escolherGuardados, nomeDoBackup } from "./retencao";
 import { gravarJson, lerJson, registrar } from "./avisos";
 
@@ -58,7 +58,7 @@ export function fazerBackup(config: Config, agora = new Date()): Ficha {
   };
   writeFileSync(path.join(config.pastaBackups, `${nome}.json`), JSON.stringify(ficha, null, 2), "utf8");
 
-  if (config.pastaFora) {
+  if (foraConectada(config)) {
     if (!config.chave) throw new Error("pastaFora definida sem chave: a cópia fora do PC precisa ser cifrada");
     mkdirSync(config.pastaFora, { recursive: true });
     const fora = path.join(config.pastaFora, `${arquivo}.cifrado`);
@@ -67,7 +67,7 @@ export function fazerBackup(config: Config, agora = new Date()): Ficha {
     copyFileSync(path.join(config.pastaBackups, `${nome}.json`), path.join(config.pastaFora, `${nome}.json`));
   }
 
-  for (const pasta of [config.pastaBackups, config.pastaFora].filter(Boolean)) aplicarRetencao(pasta);
+  for (const pasta of [config.pastaBackups, foraConectada(config) ? config.pastaFora : ""].filter(Boolean)) aplicarRetencao(pasta);
   return ficha;
 }
 
@@ -94,7 +94,7 @@ export function rodarBackup(config: Config, agora = new Date()) {
   try {
     const ficha = fazerBackup(config, agora);
     const linhas = Object.values(ficha.tabelas).reduce((a, b) => a + b, 0);
-    const detalhe = `${ficha.arquivo}: ${(ficha.bytes / 1_048_576).toFixed(1)} MB, ${Object.keys(ficha.tabelas).length} tabelas, ${linhas} linhas${config.pastaFora ? ", cópia cifrada no OneDrive" : ", SEM cópia fora do PC"}`;
+    const detalhe = `${ficha.arquivo}: ${(ficha.bytes / 1_048_576).toFixed(1)} MB, ${Object.keys(ficha.tabelas).length} tabelas, ${linhas} linhas${!config.pastaFora ? ", SEM cópia fora do PC" : foraConectada(config) ? ", cópia cifrada fora do PC" : ", pasta fora do PC desconectada (sem cópia hoje)"}`;
     registrar(config, `backup ok: ${detalhe}`);
     gravarJson(arquivoEstadoBackup(config), { quando: agora.toISOString(), ok: true, detalhe, ultimoOk: agora.toISOString() } satisfies EstadoBackup);
     return true;
