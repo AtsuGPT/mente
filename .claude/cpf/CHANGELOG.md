@@ -2,6 +2,10 @@
 
 Toda mudança no framework (núcleo, hooks, scripts, skills, orçamentos) com o motivo. Mais recente em cima.
 
+## 2026-12-10 — T-007, módulo 3: dica de roteamento no hook `user-prompt`
+- O hook passa o pedido pelo classificador e fala só em dois casos, no máximo 1 vez por sessão cada: pedido de leitura/documentação numa sessão Opus → delegar ao `cpf-pesquisador`/`cpf-documentador` **se a leitura for grande**; pedido de nível alta numa sessão Sonnet/Haiku → `/model opus` antes de começar. Calado no resto, com `routing.enabled=false` e em comandos de barra.
+- Motivo: plano da T-007. A dica custa ~60 tokens e aparece raramente; delegar tarefa curta sairia mais caro (partida a frio de 55–160 mil tokens de cache), por isso a ressalva. Testes: 18.
+
 ## 2026-12-10 — T-007, módulo 1/2: `routing` na config e `cpf route`
 - `config.json → routing`: liga/desliga, modelo por nível (baixa/média/alta) e por papel de agente, nível mínimo para Opus, orçamento diário, tabela de preços com data e fonte, classificador local (Ollama). O motor tem o mesmo padrão embutido para o modo global; a config do projeto sobrescreve só as chaves que citar.
 - `cpf route "<pedido>"`: classifica por regras (sem IA, custo zero) e mostra os sinais usados, o modelo indicado para a conversa e o agente `cpf-*` para delegar. `--local` consulta o Ollama e, sem ele, avisa e usa as regras; `--model` força; `--json` para os hooks.

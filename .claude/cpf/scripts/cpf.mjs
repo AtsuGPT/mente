@@ -426,6 +426,22 @@ async function classifyLocal(text) {
     return level ? { ok: true, level } : { ok: false, why: `resposta sem nível: "${out.slice(0, 60)}"` };
   } catch (e) { return { ok: false, why: `Ollama indisponível em ${lc.url} (${e.name === 'TimeoutError' ? 'tempo esgotado' : e.cause?.code || e.message})` }; }
 }
+// Dica de roteamento para o hook user-prompt. Calada no caso comum; cada tipo de dica sai no máximo 1 vez por sessão.
+// Não troca o modelo (nenhum hook consegue): só recomenda, e nunca recomenda trocar quando já há trabalho em curso.
+function routeHint(prompt, sessionModel, session) {
+  const r = config().routing;
+  if (!r.enabled || !prompt || /^\s*[/!]/.test(prompt)) return '';
+  const fam = modelFamily(sessionModel); if (!fam) return '';
+  const d = routeDecision(prompt);
+  const want = modelFamily(d.model);
+  // Pedido de leitura/documentação numa sessão Opus: delegar só compensa se a leitura for grande (partida a frio de 55–160 mil tokens).
+  if (fam === 'opus' && d.level === 'baixa' && ['pesquisador', 'documentador'].includes(d.role) && alertOnce(`${session}:route`, 'delegar'))
+    return `Roteamento: pedido de ${d.role === 'pesquisador' ? 'leitura/busca' : 'documentação'} (nível baixa). Se exigir ler muitos arquivos ou páginas, delegue ao agente ${d.agent} (${d.agentModel}) e traga só o resumo; se for 1–2 buscas, faça direto.`;
+  // Pedido alto numa sessão mais leve: recomendar Opus antes de começar.
+  if (d.level === 'alta' && want === 'opus' && fam !== 'opus' && alertOnce(`${session}:route-up`, 'subir'))
+    return `Roteamento: pedido de nível alta (${d.signals.join('; ')}) numa sessão ${fam}. Considere /model opus antes de começar (trocar no meio do trabalho perde o cache) ou planeje com o agente cpf-arquiteto.`;
+  return '';
+}
 async function cmdRoute(args) {
   const { pos, opt } = parseArgs(args);
   const text = pos.join(' ') || (process.stdin.isTTY ? '' : fs.readFileSync(0, 'utf8'));
@@ -556,6 +572,8 @@ function cmdHook([event]) {
         // Só fala quando há algo a dizer: abaixo de 50% não gasta nenhum token.
         const c = measureContext(input.transcript_path); const lv = level(c.percent, c);
         if (lv.key !== 'normal' && lv.key !== 'desconhecido') console.log(`[CPF] ${fmtContext(c)}\n→ ${lv.msg}`);
+        const tip = routeHint(input.prompt, c.model, session);
+        if (tip) console.log(`[CPF] ${tip}`);
         break;
       }
       case 'pre-compact': {

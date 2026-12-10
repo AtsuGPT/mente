@@ -251,6 +251,24 @@ test('route --local: usa o Ollama quando responde e cai nas regras quando não',
   } finally { srv.kill(); fs.writeFileSync(cfgF, orig); }
 });
 
+test('hook user-prompt: dica de roteamento só quando muda algo, 1 vez por sessão, nunca com roteamento desligado', () => {
+  const st = path.join(TMP, 'route-state');
+  const mk = (model) => { const f = path.join(TMP, `t-${model}.jsonl`);
+    fs.writeFileSync(f, JSON.stringify({ type: 'assistant', message: { model, usage: { input_tokens: 10, cache_read_input_tokens: 1000, output_tokens: 10 }, content: [] } }) + '\n'); return f; };
+  const hook = (prompt, model, session = 's1') => cpf(['hook', 'user-prompt'], { input: { session_id: session, prompt, transcript_path: mk(model) }, extraEnv: { CPF_STATE_DIR: st, CPF_CONTEXT_WINDOW: '1000000' } }).out;
+  assert.equal(hook('corrige o botão do perfil', 'claude-opus-5-5'), '', 'pedido médio: calado');
+  assert.match(hook('onde fica o componente do feed?', 'claude-opus-5-5'), /delegue ao agente cpf-pesquisador \(haiku\)/);
+  assert.equal(hook('onde fica o serviço de memória?', 'claude-opus-5-5'), '', 'mesma dica não repete na sessão');
+  assert.equal(hook('onde fica o feed?', 'claude-sonnet-5-5', 's2'), '', 'sessão já leve: não sugere delegar');
+  assert.match(hook('refatora a arquitetura da memória', 'claude-sonnet-5-5', 's2'), /\/model opus/);
+  assert.equal(hook('refatora a arquitetura da memória', 'claude-opus-5-5', 's3'), '', 'já está em Opus');
+  assert.equal(hook('/model haiku', 'claude-opus-5-5', 's4'), '', 'comando de barra: calado');
+  const cfgF = path.join(TMP, '.claude/cpf/config.json'); const orig = fs.readFileSync(cfgF, 'utf8');
+  fs.writeFileSync(cfgF, JSON.stringify({ ...JSON.parse(orig), routing: { enabled: false } }));
+  assert.equal(hook('onde fica o feed?', 'claude-opus-5-5', 's5'), '', 'roteamento desligado');
+  fs.writeFileSync(cfgF, orig);
+});
+
 test('doctor: estrutura real do repositório passa', () => {
   const r = spawnSync('node', [path.join(SRC, 'cpf/scripts/cpf.mjs'), 'doctor'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stdout + r.stderr);
