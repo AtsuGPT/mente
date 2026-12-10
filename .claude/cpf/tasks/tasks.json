@@ -262,7 +262,7 @@
       "goal": "CPF: roteamento de modelos e economia de tokens",
       "priority": "alta",
       "class": "complexa",
-      "state": "em-andamento",
+      "state": "planejada",
       "expected": "",
       "deps": [],
       "steps": [
@@ -287,12 +287,13 @@
           "done": false
         }
       ],
-      "next": "Aguardar aprovação do plano; depois etapa 3 começando por config.routing + cpf route + cpf usage",
+      "next": "Sessão nova: git fetch origin claude/hopeful-tesla-cl0zh1 e partir dela; etapa 3 começando por config.routing + cpf route (ver checkpoint T-007)",
       "blocker": "",
       "created": "2026-12-10T12:20:24Z",
-      "updated": "2026-12-10T12:22:29Z",
+      "updated": "2026-12-10T12:24:52Z",
       "notes": [
-        "2026-12-10T12:22:29Z Auditoria + plano em reports/roteamento-auditoria-plano.md; consulta à doc custou 142 mil tokens de subagente"
+        "2026-12-10T12:22:29Z Auditoria + plano em reports/roteamento-auditoria-plano.md; consulta à doc custou 142 mil tokens de subagente",
+        "2026-12-10T12:24:52Z Plano aprovado pelo usuário em 2026-12-10; implementação numa sessão nova"
       ]
     }
   ]
