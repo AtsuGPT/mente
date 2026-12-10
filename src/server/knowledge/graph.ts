@@ -7,10 +7,13 @@
  *   POST     pensamento visível para quem pede; um nó só, mesmo em várias pastas.           THEME -HAS_RESOURCE-> POST
  *   RESOURCE conversa da pessoa com a Kally e artefato criado nela.                          TOPIC -HAS_RESOURCE-> conversa
  *                                                                                            conversa -HAS_RESOURCE-> artefato
- *   RELATED_TO  link /pensamento/<slug> de um pensamento no outro; pensamento citado como fonte numa resposta da Kally.
+ *   RELATED_TO  link /pensamento/<slug> de um pensamento no outro; pensamento citado como fonte numa resposta da Kally;
+ *               dois tópicos que a Kally viu como relacionados (KallyConceptLink "relacionado").
+ *   PREREQUISITE  TOPIC -PREREQUISITE-> TOPIC: o de origem é base para o outro (KallyConceptLink "prerequisito",
+ *               anotado pela Kally ao separar assuntos ou ao achar o conceito básico que faltou numa resposta).
  *
- * SUBTOPIC, DOCUMENT, NOTE e PREREQUISITE fazem parte do contrato e ficam vazios até haver dado de verdade (decisão de
- * 27/11: nada de banco novo agora). A visibilidade vem de quem chama: os dados já chegam filtrados (getKnowledgeGraph).
+ * SUBTOPIC, DOCUMENT e NOTE fazem parte do contrato e ficam vazios até haver dado de verdade (decisão de 27/11: nada
+ * de banco novo agora). "parte_de" entre tópicos não vira aresta: ainda não há SUBTOPIC. A visibilidade vem de quem chama: os dados já chegam filtrados (getKnowledgeGraph).
  */
 
 export type KnowledgeNodeType = "THEME" | "TOPIC" | "SUBTOPIC" | "DOCUMENT" | "NOTE" | "POST" | "RESOURCE";
@@ -54,6 +57,8 @@ export type GraphInput = {
   posts: { id: string; title: string; slug: string; content: string; categoryIds: string[]; draft: boolean; private: boolean; excerpt: string; publishedAt: Date | null }[];
   conversations: { id: string; title: string; categoryId: string | null; updatedAt: Date; citedSlugs: string[] }[];
   artifacts: { id: string; title: string; conversationId: string | null; updatedAt: Date }[];
+  /** Relações entre tópicos da própria pessoa (KallyConceptLink). Opcional: quem não tem, não desenha. */
+  conceptLinks?: { fromId: string; toId: string; kind: string }[];
 };
 
 export const NO_THEME = "t:sem-pasta";
@@ -91,6 +96,12 @@ export function buildKnowledgeGraph(input: GraphInput): KnowledgeGraph {
     if (themeId === NO_THEME) ensureNoTheme();
     nodes.set(`k:${t.id}`, { id: `k:${t.id}`, type: "TOPIC", label: t.title, themeId, color: colorOf(themeId), link: null, mastery: asMastery(t.mastery), date: iso(t.lastStudiedAt) });
     edge(themeId, `k:${t.id}`, "CONTAINS");
+  }
+
+  // Tópicos entre si: pré-requisito (com direção) e relacionado (sem direção). Só quando os dois tópicos estão no mapa.
+  for (const l of input.conceptLinks ?? []) {
+    if (l.kind === "prerequisito") edge(`k:${l.fromId}`, `k:${l.toId}`, "PREREQUISITE");
+    else if (l.kind === "relacionado") edge(`k:${l.fromId}`, `k:${l.toId}`, "RELATED_TO");
   }
 
   // Pensamentos: um nó só, ligado a cada pasta em que está.
