@@ -8,7 +8,11 @@ const securityHeaders = [
   // Caixas dos artefatos (iframe srcdoc): esta regra da página do app vale também quando o artefato tenta navegar a
   // própria caixa para outro site (location.href = ...), o único jeito de mandar dados para fora que a CSP da caixa
   // não fecha (bateria de ataques de 15/11). O app só usa iframes srcdoc; nenhum precisa de outro endereço.
-  { key: "Content-Security-Policy", value: "frame-src 'self' data: blob:" },
+  // Só diretivas que não mudam o que a página roda: as caixas dos artefatos (iframe srcdoc) herdam esta política, então
+  // um script-src aqui quebraria os artefatos e os diagramas, que dependem de scripts inline e dos CDNs.
+  { key: "Content-Security-Policy", value: "frame-src 'self' data: blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'" },
+  // HTTPS sempre (o navegador ignora este cabeçalho em http, então o desenvolvimento local não muda).
+  { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
 ];
 
 /**

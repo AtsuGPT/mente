@@ -2,6 +2,7 @@ import { getPublishedPostBySlug } from "@/server/posts";
 import { stripMarkdown } from "@/lib/text";
 import { AiError, openChatStream } from "@/server/ai";
 import { hitWindow, peekWindow } from "@/server/window-counter";
+import { clientIp } from "@/app/api/mobile/_lib/http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -45,9 +46,9 @@ function jsonError(error: string, status: number) {
 }
 
 export async function POST(request: Request, context: { params: Promise<{ slug: string }> }) {
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
-    || request.headers.get("x-real-ip")
-    || "unknown";
+  // Mesmo critério das outras rotas (cf-connecting-ip atrás da Cloudflare): o x-forwarded-for vem de quem pede e
+  // deixaria uma pessoa só trocar de "IP" a cada pedido e gastar todas as leituras do limite global.
+  const ip = clientIp(request);
   if (!(await allowed(ip))) return jsonError("Limite de leituras atingido. Tente novamente em alguns minutos.", 429);
 
   const contentLength = Number(request.headers.get("content-length") ?? 0);

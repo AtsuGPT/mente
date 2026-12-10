@@ -102,6 +102,21 @@ Quando um erro vira texto, ele ganha contorno. Deixa de ser uma sensação difus
 ];
 
 async function main() {
+  // Banco novo: o ambiente original ("mente") só existia por scripts/migrate-environments.mjs (SQLite antigo); sem
+  // ele, as pastas abaixo violavam a chave estrangeira e o seed parava. Mesmos valores daquele script.
+  await db.environment.upsert({
+    where: { id: "mente" },
+    update: {},
+    create: {
+      id: "mente",
+      slug: "minha-mente",
+      name: "Minha Mente",
+      description: "Um arquivo de pensamentos, ideias e fragmentos de uma mente em construção.",
+      color: "#7C5CE0",
+      icon: "brain",
+      guestAccess: true,
+    },
+  });
   for (const c of categories) {
     await db.category.upsert({
       // O seed sempre preenche o ambiente original ("mente").

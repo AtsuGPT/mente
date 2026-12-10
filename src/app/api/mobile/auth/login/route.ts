@@ -1,5 +1,6 @@
 import { checkCredentials } from "@/lib/auth/credentials";
-import { MOBILE_TOKEN_MAX_AGE_SECONDS, signMobileToken } from "@/lib/auth/token";
+import { issueMobileToken } from "@/lib/auth/session";
+import { MOBILE_TOKEN_MAX_AGE_SECONDS } from "@/lib/auth/token";
 import { env } from "@/lib/env";
 import { clientIp, error, json, readJson } from "../../_lib/http";
 
@@ -12,7 +13,7 @@ export async function POST(request: Request) {
   if (body instanceof Response) return body;
   const result = await checkCredentials(body.username, body.password, clientIp(request));
   if (!result.ok) return error(result.error, result.status);
-  const token = await signMobileToken({ uid: result.user.id }, env().SESSION_SECRET);
+  const token = await issueMobileToken(result.user.id, env().SESSION_SECRET);
   return json({ token, user: result.user, expiresIn: MOBILE_TOKEN_MAX_AGE_SECONDS });
 }
 
