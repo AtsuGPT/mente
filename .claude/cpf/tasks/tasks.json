@@ -290,11 +290,12 @@
       "next": "Etapa 4: testes comparativos (3 tarefas × só Opus / roteado / classificador local); precisa do usuário autorizar subagentes e do PC para o Ollama",
       "blocker": "",
       "created": "2026-12-10T12:20:24Z",
-      "updated": "2026-12-10T12:34:01Z",
+      "updated": "2026-12-10T13:56:41Z",
       "notes": [
         "2026-12-10T12:22:29Z Auditoria + plano em reports/roteamento-auditoria-plano.md; consulta à doc custou 142 mil tokens de subagente",
         "2026-12-10T12:24:52Z Plano aprovado pelo usuário em 2026-12-10; implementação numa sessão nova",
-        "2026-12-10T12:34:01Z Etapa 3 pronta em 7 commits (route, hook, agentes, usage, check, docs); 21 testes"
+        "2026-12-10T12:34:01Z Etapa 3 pronta em 7 commits (route, hook, agentes, usage, check, docs); 21 testes",
+        "2026-12-10T13:56:41Z 2026-12-10: sessão Kally (66 min, 144 respostas, só Opus, 0 subagentes): economia medida 0% (US$ 12,25 est.). Custo da versão nova ~0 (dica 1x/sessão, classificador no Ollama local). Decisão: manter; reavaliar numa sessão que delegue (cpf usage)."
       ]
     },
     {
