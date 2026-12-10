@@ -715,14 +715,17 @@ export async function POST(request: Request, context: EnvContext) {
             probePromise ? "Não termine com pergunta, exercício, desafio, oferta nem quiz, e não proponha o próximo passo: o app acrescenta uma pergunta de verificação curta logo depois da sua resposta." : null,
             probePromise && ASKS_TEST.test(message) ? "A pessoa pediu para ser testada: responda em uma ou duas frases, sem explicar o conteúdo (a pergunta vem logo depois)." : null,
           ].filter(Boolean).join("\n") || null;
+          // Turno de tutoria: há estratégia de ensino e a mensagem responde à Kally (tentativa, pista, quiz, raciocínio
+          // mostrado ou continuação), não pede uma explicação nova. A estratégia sai do guia e vai para o fim do prompt.
+          const tutoringTurn = !!pedagogy && !!proofNote && ((!!proofOutcome && proofOutcome.kind !== "recusa") || !!quizResult || !!work || understanding.kind === "continuacao");
           const learning = await learningContext(who, { message, theme, studying, lastAssistant: history.filter((m) => m.role === "assistant").at(-1)?.content ?? null }).catch(() => ({ guide: null, block: null }));
           progressCard = learning.block;
           // Contra excesso: escolhas ou quiz nas duas últimas respostas → não repetir agora, a menos que ela peça.
           const interactiveNote = recentInteractive(history) && understanding.kind !== "prova" ? "Recursos interativos: houve escolhas ou quiz há pouco nesta conversa; nesta resposta, não use bloco ```escolhas nem ```quiz, a menos que a pessoa peça." : null;
-          const guide = [interpretation ? interpretationGuide(interpretation) : null, referentGuide(understanding) || null, learning.guide, proofNote, interactiveNote, resumedNote(savedHistory.at(-1)?.createdAt), exam ? examGuide(exam, asksVerdict(message)) : null].filter(Boolean).join("\n") || null;
+          const guide = [interpretation ? interpretationGuide(interpretation) : null, referentGuide(understanding) || null, learning.guide, tutoringTurn ? null : proofNote, interactiveNote, resumedNote(savedHistory.at(-1)?.createdAt), exam ? examGuide(exam, asksVerdict(message)) : null].filter(Boolean).join("\n") || null;
           const spec = competence ? COMPETENCES[competence] : null;
           const competenceArgs = spec
-            ? { competence: spec, examples, canDraft, depth: bigPost ? ("aprofundada" as const) : shortMaterial ? ("breve" as const) : interpretation?.profundidade ?? (BRIEF.test(message) ? ("breve" as const) : undefined), thinMaterial, environmentName: access.environment.name, categories, history, message, posts, web, attachment, reviewText: review?.text ?? null, guide, documents, userName: me?.displayName, general }
+            ? { competence: spec, examples, canDraft, tutoring: tutoringTurn ? proofNote : null, depth: tutoringTurn && !bigPost ? ("breve" as const) : bigPost ? ("aprofundada" as const) : shortMaterial ? ("breve" as const) : interpretation?.profundidade ?? (BRIEF.test(message) ? ("breve" as const) : undefined), thinMaterial, environmentName: access.environment.name, categories, history, message, posts, web, attachment, reviewText: review?.text ?? null, guide, documents, userName: me?.displayName, general }
             : null;
           // Memória da pessoa (só os itens ligados a esta mensagem) logo depois das regras do sistema.
           // Memória logo antes da pergunta (e não no começo): o começo do prompt e o histórico ficam iguais entre pedidos,
