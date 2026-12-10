@@ -62,7 +62,7 @@ export default function FeedScreen() {
         key={`colunas-${columns}`}
         numColumns={columns}
         columnWrapperStyle={columns > 1 ? { gap: space.lg } : undefined}
-        ItemSeparatorComponent={() => <View style={{ height: space.lg }} />}
+        ItemSeparatorComponent={() => <View style={{ height: space.xs }} />}
         data={feed.loading ? [] : feed.posts}
         keyExtractor={(item) => item.id}
         contentContainerStyle={[{ paddingTop: insets.top + space.md, paddingBottom: space.xxxl + 40 }, container]}
