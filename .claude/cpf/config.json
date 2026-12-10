@@ -5,5 +5,52 @@
     "consolidate": 70,
     "preserve": 85
   },
-  "statusFreshSeconds": 600
+  "statusFreshSeconds": 600,
+  "routing": {
+    "enabled": true,
+    "defaultModel": "opus",
+    "byLevel": {
+      "baixa": "haiku",
+      "media": "sonnet",
+      "alta": "opus"
+    },
+    "byRole": {
+      "pesquisador": "haiku",
+      "documentador": "haiku",
+      "implementador": "sonnet",
+      "revisor": "sonnet",
+      "arquiteto": "opus"
+    },
+    "opusMinLevel": "alta",
+    "dailyBudgetUSD": null,
+    "prices": {
+      "date": "2026-11-03",
+      "source": "tabela de preços da API Anthropic (US$/milhão de tokens)",
+      "cacheWriteFactor": 1.25,
+      "models": {
+        "opus": {
+          "input": 4,
+          "output": 20,
+          "cacheRead": 0.2
+        },
+        "sonnet": {
+          "input": 2,
+          "output": 10,
+          "cacheRead": 0.1
+        },
+        "haiku": {
+          "input": 0.1,
+          "output": 0.5,
+          "cacheRead": null
+        }
+      }
+    },
+    "localClassifier": {
+      "enabled": false,
+      "provider": "ollama",
+      "url": "http://localhost:11434",
+      "model": "qwen3",
+      "timeoutMs": 8000
+    }
+  }
 }

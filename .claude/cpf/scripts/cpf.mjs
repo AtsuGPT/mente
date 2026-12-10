@@ -40,7 +40,28 @@ const die = (msg) => { console.error(`cpf: ${msg}`); process.exit(1); };
 // models: ponto da compactação automática por modelo (= 100% útil). Valor da configuração /autocompact do usuário
 // ("near 400k, for your 1M models", 2026-12-04); vale em qualquer projeto. config.json do projeto pode sobrescrever.
 const KNOWN_MODELS = { 'claude-opus-5-5': 400000, 'claude-haiku-5-5': 400000 };
-const config = () => { const c = readJSON(P.config, {}); return { contextWindow: 200000, thresholds: { attention: 50, consolidate: 70, preserve: 85 }, statusFreshSeconds: 600, ...c, models: { ...KNOWN_MODELS, ...(c.models || {}) } }; };
+// routing: roteamento de modelos (T-007). Padrão embutido para o modo global; config.json do projeto sobrescreve por chave.
+// Preços: API Anthropic, US$ por milhão de tokens, tabela de 2026-11-03 (conferida em 2026-12-10). cacheRead null = não informado.
+const ROUTING_DEFAULT = {
+  enabled: true,
+  defaultModel: 'opus',
+  byLevel: { baixa: 'haiku', media: 'sonnet', alta: 'opus' },
+  byRole: { pesquisador: 'haiku', documentador: 'haiku', implementador: 'sonnet', revisor: 'sonnet', arquiteto: 'opus' },
+  opusMinLevel: 'alta',
+  dailyBudgetUSD: null,
+  prices: {
+    date: '2026-11-03', source: 'tabela de preços da API Anthropic (US$/milhão de tokens)', cacheWriteFactor: 1.25,
+    models: { opus: { input: 4, output: 20, cacheRead: 0.2 }, sonnet: { input: 2, output: 10, cacheRead: 0.1 }, haiku: { input: 0.1, output: 0.5, cacheRead: null } },
+  },
+  localClassifier: { enabled: false, provider: 'ollama', url: 'http://localhost:11434', model: 'qwen3', timeoutMs: 8000 },
+};
+const config = () => {
+  const c = readJSON(P.config, {}); const r = c.routing || {};
+  const routing = { ...ROUTING_DEFAULT, ...r, byLevel: { ...ROUTING_DEFAULT.byLevel, ...r.byLevel }, byRole: { ...ROUTING_DEFAULT.byRole, ...r.byRole },
+    prices: { ...ROUTING_DEFAULT.prices, ...r.prices, models: { ...ROUTING_DEFAULT.prices.models, ...r.prices?.models } },
+    localClassifier: { ...ROUTING_DEFAULT.localClassifier, ...r.localClassifier } };
+  return { contextWindow: 200000, thresholds: { attention: 50, consolidate: 70, preserve: 85 }, statusFreshSeconds: 600, ...c, models: { ...KNOWN_MODELS, ...(c.models || {}) }, routing };
+};
 
 function parseArgs(argv) {
   const pos = [], opt = {};
@@ -342,6 +363,89 @@ function cmdAudit(opt) {
   } else console.log(txt);
 }
 
+// ---------- roteamento de modelos (classificador por regras, sem IA) ----------
+const LEVELS = ['baixa', 'media', 'alta'];
+// Família do modelo a partir de um ID ou apelido ("claude-opus-5-5", "opus", "claude-sonnet-5-5[1m]").
+const modelFamily = (m) => (String(m || '').toLowerCase().match(/opus|sonnet|haiku|fable/) || [''])[0];
+// [rótulo, regex]: o rótulo aparece em "Sinais" para o usuário entender (e contestar) a decisão.
+const SIGNALS = {
+  alta: [['arquitetura', /arquitetur/], ['migração', /\bmigr(a|e|ar)\b|migra[çc]/], ['refatoração', /refator/], ['redesign', /redesign/],
+    ['segurança', /seguran[çc]a/], ['produção', /produ[çc][ãa]o/], ['banco/schema', /schema|prisma/], ['planejamento', /planej/],
+    ['decisão', /decid|trade-?off|comparar abordag/], ['desempenho', /desempenho|performance/], ['concorrência', /concorr[êe]ncia|race condition/],
+    ['depuração', /depura|debug|causa raiz|n[ãa]o sei por ?qu[eê]/], ['escopo amplo', /v[áa]rios (arquivos|m[óo]dulos)|todo o (projeto|c[óo]digo)/]],
+  baixa: [['localizar', /^(onde|qual|quais|liste|lista|mostre|mostra|procure|procura|ache|encontre)\b|\bonde (fica|est[áa])/],
+    ['explicar/resumir', /resum[oa]|explique|o que (faz|[ée])/], ['ajuste trivial', /\b(typo|erro de digita|renomei|tradu[zç])/],
+    ['documentação', /documenta|readme|changelog|coment[áa]rio/]],
+};
+const ROLE_SIGNALS = [
+  ['revisor', /revis|review|confira (o|a) (diff|pr|mudan)|audite/],
+  ['arquiteto', /arquitetur|planej|desenh(e|ar) (a|o) solu|trade-?off|decid/],
+  ['documentador', /documenta|readme|changelog|docs\/|relat[óo]rio/],
+  ['pesquisador', /^(onde|qual|quais|liste|procure|ache|encontre)\b|\bonde (fica|est[áa])|pesquis|investig|levant/],
+];
+// Classifica um pedido em baixa/média/alta. Retorna também os sinais usados, para o usuário entender (e contestar) a decisão.
+function classifyPrompt(text) {
+  const t = String(text || '').toLowerCase().trim();
+  const signals = [];
+  const files = new Set(t.match(/[\w./-]+\.(?:ts|tsx|js|mjs|json|md|prisma|py|css|sql)\b/g) || []);
+  const hits = (k) => SIGNALS[k].filter(([, re]) => re.test(t)).map(([label]) => label);
+  const hi = hits('alta'), lo = hits('baixa');
+  let score = 1; // média por padrão
+  if (hi.length) { score = 2; signals.push(`alta: ${hi.join(', ')}`); }
+  if (files.size >= 4) { score = 2; signals.push(`${files.size} arquivos citados`); }
+  if (t.length > 1200) { score = 2; signals.push(`pedido longo (${t.length} caracteres)`); }
+  if (score === 1 && lo.length) { score = 0; signals.push(`baixa: ${lo.join(', ')}`); }
+  if (score === 1 && t.length < 60 && files.size <= 1 && !lo.length) signals.push('pedido curto sem sinais: média por padrão');
+  const role = (ROLE_SIGNALS.find(([, re]) => re.test(t)) || ['implementador'])[0];
+  return { level: LEVELS[score], role, signals, files: [...files] };
+}
+// Modelo do nível, com Opus só a partir do nível mínimo configurado (abaixo dele, o do nível médio, ou Sonnet).
+function modelForLevel(level, r = config().routing) {
+  const m = r.byLevel[level] || r.defaultModel;
+  if (modelFamily(m) !== 'opus' || LEVELS.indexOf(level) >= LEVELS.indexOf(r.opusMinLevel)) return m;
+  return modelFamily(r.byLevel.media) && modelFamily(r.byLevel.media) !== 'opus' ? r.byLevel.media : 'sonnet';
+}
+function routeDecision(text, { force } = {}) {
+  const r = config().routing; const c = classifyPrompt(text);
+  let model = modelForLevel(c.level, r);
+  const agentModel = r.byRole[c.role] || model;
+  if (force) { model = force; c.signals.push(`forçado: --model ${force}`); }
+  return { ...c, model, agent: `cpf-${c.role}`, agentModel: force || agentModel, enabled: r.enabled };
+}
+// Classificador local opcional (Ollama no PC). Sem servidor ou com erro, cai nas regras e diz isso.
+async function classifyLocal(text) {
+  const lc = config().routing.localClassifier;
+  if (lc.provider !== 'ollama') return { ok: false, why: `provedor ${lc.provider} não suportado` };
+  const prompt = `Classifique a complexidade deste pedido de programação como baixa, media ou alta. Responda só a palavra.\n\nPedido: ${String(text).slice(0, 2000)}`;
+  try {
+    const res = await fetch(`${lc.url.replace(/\/$/, '')}/api/generate`, { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model: lc.model, prompt, stream: false, options: { temperature: 0 } }), signal: AbortSignal.timeout(lc.timeoutMs) });
+    if (!res.ok) return { ok: false, why: `Ollama respondeu ${res.status}` };
+    const out = String((await res.json()).response || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+    const level = LEVELS.find((l) => new RegExp(`\\b${l}\\b`).test(out.replace(/<think>[\s\S]*?<\/think>/g, '')));
+    return level ? { ok: true, level } : { ok: false, why: `resposta sem nível: "${out.slice(0, 60)}"` };
+  } catch (e) { return { ok: false, why: `Ollama indisponível em ${lc.url} (${e.name === 'TimeoutError' ? 'tempo esgotado' : e.cause?.code || e.message})` }; }
+}
+async function cmdRoute(args) {
+  const { pos, opt } = parseArgs(args);
+  const text = pos.join(' ') || (process.stdin.isTTY ? '' : fs.readFileSync(0, 'utf8'));
+  if (!text.trim()) die('uso: route "<pedido>" [--local] [--model haiku|sonnet|opus|<id>] [--json]');
+  const d = routeDecision(text, { force: typeof opt.model === 'string' ? opt.model : undefined });
+  d.classifier = 'regras';
+  if (opt.local) {
+    const l = await classifyLocal(text);
+    if (l.ok) { d.classifier = `local (${config().routing.localClassifier.model})`; if (l.level !== d.level) d.signals.push(`regras diziam ${d.level}; local diz ${l.level}`); d.level = l.level;
+      if (!opt.model) d.model = modelForLevel(l.level); }
+    else d.signals.push(`classificador local: ${l.why}; usei as regras`);
+  }
+  if (opt.json) return console.log(JSON.stringify(d));
+  console.log([`Complexidade: ${d.level} (classificador: ${d.classifier})${d.enabled ? '' : ' · roteamento DESLIGADO em config.json'}`,
+    `Modelo indicado para a conversa: ${d.model}`,
+    `Agente indicado para delegar: ${d.agent} (${d.agentModel})`,
+    `Sinais: ${d.signals.join(' · ') || 'nenhum'}`,
+    'Recomendação, não troca: o modelo da conversa muda só com /model; trocar no meio de um trabalho perde o cache.'].join('\n'));
+}
+
 // ---------- doctor ----------
 function cmdDoctor() {
   const problems = [], notes = [];
@@ -639,6 +743,7 @@ const HELP = `CPF — Claude Productivity Framework
   checkpoint check <id>          confere se todas as seções estão preenchidas (sai 2 se faltar)
   checkpoint show [id]           mostra o checkpoint (o mais recente sem id)
   context [--transcript f]       ocupação do contexto (métrica real; janela de config.json se a statusline não rodou)
+  route "<pedido>" [--local] [--model m] [--json]   classifica o pedido (baixa/média/alta) e indica modelo e agente (regras; --local consulta o Ollama)
   audit [--save] [--transcript f]  auditoria de desperdício da sessão (releituras, comandos repetidos, maiores saídas)
   init                           cria .claude/cpf/ (memória, tarefas, checkpoints) no projeto atual
   self-update                    baixa a versão mais nova da origem e reinstala (o hook faz isso sozinho a cada 24 h; CPF_AUTO_UPDATE=0 desliga)
@@ -653,6 +758,7 @@ switch (cmd) {
   case 'checkpoint': cmdCheckpoint(args); break;
   case 'context': console.log(fmtContext(measureContext(parseArgs(args).opt.transcript))); break;
   case 'audit': cmdAudit(parseArgs(args).opt); break;
+  case 'route': await cmdRoute(args); break;
   case 'doctor': IS_GLOBAL ? cmdDoctorGlobal() : cmdDoctor(); break;
   case 'init': cmdInit(); break;
   case 'install-global': cmdInstallGlobal(); break;

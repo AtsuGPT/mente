@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync, execSync } from 'node:child_process';
+import { spawn, spawnSync, execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 
@@ -208,6 +208,47 @@ test('auto-update: baixa a versão nova da origem, avisa uma vez, respeita 24 h 
   setInstall(head, new Date().toISOString()); fs.writeFileSync(path.join(E, 'update.json'), JSON.stringify({ lastCheck: '2020-01-01T00:00:00Z' }));
   run(['hook', 'session-start']);
   assert.equal(JSON.parse(fs.readFileSync(path.join(E, 'update.json'), 'utf8')).lastCheck, '2020-01-01T00:00:00Z');
+});
+
+test('route: classifica por regras, respeita a config, --model força e --json sai estruturado', () => {
+  const j = (q, ...a) => JSON.parse(cpf(['route', q, '--json', ...a]).out);
+  let d = j('onde fica o componente do feed?');
+  assert.equal(d.level, 'baixa'); assert.equal(d.model, 'haiku'); assert.equal(d.agent, 'cpf-pesquisador');
+  d = j('refatora a arquitetura da memória e migra o schema do prisma');
+  assert.equal(d.level, 'alta'); assert.equal(d.model, 'opus'); assert.ok(d.signals.some((s) => /arquitetura/.test(s)));
+  d = j('corrige o botão de salvar no perfil'); assert.equal(d.level, 'media'); assert.equal(d.model, 'sonnet'); assert.equal(d.agent, 'cpf-implementador');
+  assert.equal(j('revisa o diff da PR 13').agent, 'cpf-revisor');
+  assert.equal(j('atualiza o README').agent, 'cpf-documentador');
+  assert.equal(j('mexe em a.ts b.ts c.tsx d.json').level, 'alta', '4 arquivos citados = alta');
+  d = j('corrige o botão', '--model', 'opus'); assert.equal(d.model, 'opus'); assert.ok(d.signals.some((s) => /forçado/.test(s)));
+  assert.equal(cpf(['route']).code, 1);
+  assert.match(cpf(['route', 'onde fica x']).out, /Recomendação, não troca/);
+  // Config do projeto: opusMinLevel acima de alta impede Opus; enabled=false aparece na saída.
+  const cfgF = path.join(TMP, '.claude/cpf/config.json'); const orig = fs.readFileSync(cfgF, 'utf8');
+  const cfg = JSON.parse(orig); cfg.routing = { enabled: false, byLevel: { alta: 'opus', media: 'opus' }, opusMinLevel: 'alta' };
+  fs.writeFileSync(cfgF, JSON.stringify(cfg));
+  d = j('corrige o botão'); assert.equal(d.model, 'sonnet', 'Opus barrado abaixo do nível mínimo'); assert.equal(d.enabled, false);
+  assert.equal(j('onde fica x').model, 'haiku', 'chaves não citadas mantêm o padrão');
+  fs.writeFileSync(cfgF, orig);
+});
+
+test('route --local: usa o Ollama quando responde e cai nas regras quando não', () => {
+  const cfgF = path.join(TMP, '.claude/cpf/config.json'); const orig = fs.readFileSync(cfgF, 'utf8');
+  const setUrl = (url) => { const c = JSON.parse(orig); c.routing = { ...c.routing, localClassifier: { ...c.routing?.localClassifier, url, timeoutMs: 3000 } }; fs.writeFileSync(cfgF, JSON.stringify(c)); };
+  // Porta fechada: diz que está indisponível e usa as regras.
+  setUrl('http://127.0.0.1:9');
+  let d = JSON.parse(cpf(['route', 'onde fica x', '--local', '--json']).out);
+  assert.equal(d.classifier, 'regras'); assert.equal(d.level, 'baixa'); assert.ok(d.signals.some((s) => /indisponível/.test(s)));
+  // Ollama falso num processo à parte (o spawnSync do teste bloqueia este processo).
+  const portF = path.join(TMP, 'ollama.port');
+  const srv = spawn('node', ['-e', `const h=require('http');const s=h.createServer((q,r)=>{let b='';q.on('data',c=>b+=c);q.on('end',()=>{r.setHeader('content-type','application/json');r.end(JSON.stringify({response:'<think>baixa?</think>Alta'}))})});s.listen(0,'127.0.0.1',()=>require('fs').writeFileSync(${JSON.stringify(portF)},String(s.address().port)))`], { stdio: 'ignore' });
+  try {
+    for (let i = 0; i < 100 && !fs.existsSync(portF); i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    setUrl(`http://127.0.0.1:${fs.readFileSync(portF, 'utf8')}`);
+    d = JSON.parse(cpf(['route', 'onde fica x', '--local', '--json']).out);
+    assert.match(d.classifier, /^local/); assert.equal(d.level, 'alta', 'ignora o <think> e lê a resposta'); assert.equal(d.model, 'opus');
+    assert.ok(d.signals.some((s) => /regras diziam baixa/.test(s)));
+  } finally { srv.kill(); fs.writeFileSync(cfgF, orig); }
 });
 
 test('doctor: estrutura real do repositório passa', () => {

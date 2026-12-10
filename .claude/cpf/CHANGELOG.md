@@ -2,6 +2,11 @@
 
 Toda mudança no framework (núcleo, hooks, scripts, skills, orçamentos) com o motivo. Mais recente em cima.
 
+## 2026-12-10 — T-007, módulo 1/2: `routing` na config e `cpf route`
+- `config.json → routing`: liga/desliga, modelo por nível (baixa/média/alta) e por papel de agente, nível mínimo para Opus, orçamento diário, tabela de preços com data e fonte, classificador local (Ollama). O motor tem o mesmo padrão embutido para o modo global; a config do projeto sobrescreve só as chaves que citar.
+- `cpf route "<pedido>"`: classifica por regras (sem IA, custo zero) e mostra os sinais usados, o modelo indicado para a conversa e o agente `cpf-*` para delegar. `--local` consulta o Ollama e, sem ele, avisa e usa as regras; `--model` força; `--json` para os hooks.
+- Motivo: plano aprovado da T-007 (`reports/roteamento-auditoria-plano.md`). É recomendação: o modelo da conversa só muda com `/model`. Testes: 2 cenários novos (17 no total), incluindo Ollama falso e porta fechada.
+
 ## 2026-12-05 — `doctor` aceita CRLF
 - O `doctor` lia o frontmatter das skills só com LF; no checkout do Windows (`core.autocrlf`) elas vêm com CRLF e todas davam "sem frontmatter". Agora o texto é normalizado antes.
 - Motivo: o `doctor` precisa passar antes do commit também no PC.
