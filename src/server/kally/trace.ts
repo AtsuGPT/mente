@@ -129,12 +129,12 @@ export async function saveTrace(input: { environmentId: string; userId: string; 
 }
 
 /**
- * Rastros de uma conversa, do mais novo ao mais antigo. A dona vê os dela; o dev da plataforma vê os de qualquer
- * pessoa do ambiente. Conversa de outra pessoa (sem ser o dev): null, como se não existisse.
+ * Rastros de uma conversa, do mais novo ao mais antigo. Só a dona vê os dela; conversa de outra pessoa (até para o dev
+ * da plataforma): null, como se não existisse.
  */
-export async function conversationTraces(input: { environmentId: string; userId: string; conversationId: string; platformDev: boolean; limit?: number }) {
+export async function conversationTraces(input: { environmentId: string; userId: string; conversationId: string; limit?: number }) {
   const conversation = await db.kallyConversation.findFirst({ where: { id: input.conversationId, environmentId: input.environmentId }, select: { userId: true } });
-  if (!conversation || (conversation.userId !== input.userId && !input.platformDev)) return null;
+  if (!conversation || conversation.userId !== input.userId) return null;
   return db.kallyTurnTrace.findMany({
     where: { conversationId: input.conversationId, environmentId: input.environmentId, expiresAt: { gt: new Date() } },
     select: { id: true, createdAt: true, expiresAt: true, data: true, content: true },

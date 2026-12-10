@@ -9,9 +9,21 @@ import {
   verifyAccessToken,
   verifyMobileToken,
   verifySessionToken,
+  signMobileToken,
   type MobilePayload,
   type SessionPayload,
 } from "./token";
+
+/** Token do app para a pessoa, com a versão de sessão atual dela (login e cadastro). */
+export async function issueMobileToken(userId: string, secret: string): Promise<string> {
+  const user = await db.user.findUnique({ where: { id: userId }, select: { sessionVersion: true } });
+  return signMobileToken({ uid: userId, sv: user?.sessionVersion ?? 0 }, secret);
+}
+
+/** Sair de todos os aparelhos: os tokens já emitidos para a pessoa deixam de valer. */
+export async function revokeMobileSessions(userId: string): Promise<void> {
+  await db.user.update({ where: { id: userId }, data: { sessionVersion: { increment: 1 } } });
+}
 
 /** Pessoa do app mobile ("Authorization: Bearer"). Memoizado por requisição. */
 export const getMobileUser = cache(async (): Promise<MobilePayload | null> => {
@@ -19,8 +31,9 @@ export const getMobileUser = cache(async (): Promise<MobilePayload | null> => {
   if (!authorization?.startsWith("Bearer ")) return null;
   const payload = await verifyMobileToken(authorization.slice(7).trim(), process.env.SESSION_SECRET);
   if (!payload) return null;
-  // A conta precisa continuar existindo.
-  return (await db.user.findUnique({ where: { id: payload.uid }, select: { id: true } })) ? payload : null;
+  // A conta precisa continuar existindo, e o token precisa ser da versão de sessão atual (sair revoga os anteriores).
+  const user = await db.user.findUnique({ where: { id: payload.uid }, select: { sessionVersion: true } });
+  return user && user.sessionVersion === (payload.sv ?? 0) ? payload : null;
 });
 
 /**
