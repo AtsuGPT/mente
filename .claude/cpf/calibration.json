@@ -2,8 +2,8 @@
   "note": "Gerado pelo CPF. autoCompactAt: tokens no momento da compactação automática (= 100% útil). windowSize: janela informada pela statusline.",
   "autoCompactAt": {
     "claude-opus-5-5": {
-      "tokens": 366852,
-      "at": "2026-12-04T18:27:13Z"
+      "tokens": 320338,
+      "at": "2026-12-10T13:45:34Z"
     }
   },
   "windowSize": {
