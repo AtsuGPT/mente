@@ -317,7 +317,7 @@
         },
         {
           "text": "Sondas e correção com rubrica + bancada de calibração do avaliador",
-          "done": false
+          "done": true
         },
         {
           "text": "Dimensões com incerteza, Learning Gate e revisão espaçada nova",
@@ -340,10 +340,10 @@
           "done": false
         }
       ],
-      "next": "Etapa 1: subir Postgres de avaliação (porta separada) e site de teste",
+      "next": "Rodar a bancada de tutoria na versão nova (3210) e comparar com a base; depois inspetor de contexto e grafo no mapa",
       "blocker": "",
       "created": "2026-12-10T13:16:13Z",
-      "updated": "2026-12-10T13:16:13Z"
+      "updated": "2026-12-10T13:49:45Z"
     }
   ]
 }
