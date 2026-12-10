@@ -210,6 +210,9 @@ export type KallyMessage = { id: string; role: "user" | "assistant"; content: st
 
 /* ------------------------------- Artefatos ------------------------------- */
 
+/** Imagem da biblioteca da Kally (/kally/biblioteca): src relativo ao site; ratio quando o editor salvou as dimensões. */
+export type LibraryImage = { file: string; src: string; alt: string; ratio: number | null; post: { title: string; slug: string } };
+
 export type ArtifactCard = {
   id: string;
   title: string;

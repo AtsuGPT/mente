@@ -58,6 +58,8 @@ export const spring = {
   camera: { duration: 460, dampingRatio: 1, ...system },
   /** Destaque de um nó selecionado: discreto, sem balanço. */
   pop: { duration: 260, dampingRatio: 0.95, ...system },
+  /** Ícone que troca ou volta do toque: um assentar perceptível, sem balançar (aparência 4). */
+  icon: { duration: 420, dampingRatio: 0.72, ...system },
   /** Mudanças de estado contínuas (órbita da Kally): lentas e criticamente amortecidas. */
   state: { duration: 1100, dampingRatio: 1, ...system },
 } satisfies Record<string, WithSpringConfig>;

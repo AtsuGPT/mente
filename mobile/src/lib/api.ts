@@ -22,6 +22,7 @@ import type {
   PostCard,
   KallyAttachment,
   KallyConversation,
+  LibraryImage,
   KallyDocument,
   KallyFolderChoice,
   KallyLearningTopic,
@@ -221,6 +222,8 @@ export function envApi(environmentId: string) {
     kallyFolderConversations: (categoryId: string) =>
       request<{ conversations: (KallyConversation & { topics?: number })[] }>(`${base}/kally${query({ pasta: categoryId })}`),
     /** Progresso de estudo da pessoa; com categoryId, só os tópicos da pasta. */
+    /** Biblioteca da Kally: imagens dos pensamentos que a pessoa pode ler. */
+    kallyLibraryImages: () => request<{ images: LibraryImage[] }>(`${base}/kally/biblioteca`),
     kallyProgress: (categoryId?: string) => request<{ topics: KallyLearningTopic[] }>(`${base}/kally/progresso${categoryId ? query({ pasta: categoryId }) : ""}`),
     kallyConversation: (id: string) =>
       request<KallyConversation & { messages: KallyMessage[]; generating?: boolean }>(`${base}/kally/${encodeURIComponent(id)}`),

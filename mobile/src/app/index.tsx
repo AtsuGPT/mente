@@ -14,7 +14,7 @@ import { AppText, Button, SectionLabel, StateView, TextField, Touchable } from "
 import { Icon } from "@/components/ui/icon";
 import { LinearGradient } from "expo-linear-gradient";
 import { formatHandle } from "@/lib/format";
-import { colors, elevation, fonts, radius, space } from "@/theme/tokens";
+import { alpha, colors, elevation, fonts, radius, space } from "@/theme/tokens";
 import { Sheet } from "@/components/ui/sheet";
 import { enter as appear, exit } from "@/theme/motion";
 import { useContainer } from "@/theme/layout";
@@ -399,7 +399,7 @@ const styles = StyleSheet.create({
   centered: { flexGrow: 1, justifyContent: "center", paddingTop: 72, paddingBottom: 96 },
   heroWide: { fontSize: 64, lineHeight: 70, letterSpacing: -1.2 },
   account: { flexDirection: "row", alignItems: "center", gap: space.md, marginTop: space.xl, padding: space.md, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.glass, ...elevation.card },
-  avatar: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center", backgroundColor: colors.violet950, borderWidth: 1, borderColor: "rgba(165,139,247,0.35)" },
+  avatar: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center", backgroundColor: colors.violet950, borderWidth: 1, borderColor: alpha(colors.violet400, 0.35) },
   accountAction: { width: 38, height: 38, alignItems: "center", justifyContent: "center", borderRadius: radius.md },
   tile: { flexDirection: "row", alignItems: "center", gap: space.md, padding: space.lg, paddingVertical: space.lg + 2, borderRadius: radius.xl, borderWidth: 1, backgroundColor: colors.glass, ...elevation.card },
   tileWash: { ...StyleSheet.absoluteFill, borderRadius: radius.xl - 1 },

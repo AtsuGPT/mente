@@ -10,7 +10,10 @@ import { CardsTile, ExamTile, FoldersArt, GrillTile, GroupArt, MapArt, ProfileAr
  * ilustração e um exemplo cada, e os três primeiros passos. No computador, ilustração e texto lado a lado, alternando.
  * Cada exemplo é um recurso que o app já tem — não prometer aqui o que ainda não existe.
  */
-export function WelcomePost({ large = false, actions }: { large?: boolean; actions: ReactNode }) {
+/** Onde cada parte fica na página (meio da parte, relativo ao post) e de que lado está a ilustração. */
+export type PostAnchor = { index: number; y: number; side: "left" | "right" };
+
+export function WelcomePost({ large = false, actions, onAnchor }: { large?: boolean; actions: ReactNode; onAnchor?: (anchor: PostAnchor) => void }) {
   const p = [styles.p, large && styles.pLarge];
   return (
     <View style={[styles.post, large ? styles.postLarge : styles.postNarrow]}>
@@ -26,18 +29,17 @@ export function WelcomePost({ large = false, actions }: { large?: boolean; actio
         </AppText>
       </View>
 
-      <Feature large={large} art={<Art><FoldersArt /></Art>} num="01 · Guarde" title="Tudo num lugar só.">
+      <Feature index={0} onAnchor={onAnchor} large={large} art={<Art><FoldersArt /></Art>} num="01 · Guarde" title="Tudo num lugar só.">
         <AppText style={p}>Uma pasta por matéria. Nota, resumo, PDF, Word. Escreve do jeito que escreveria no caderno.</AppText>
         <Example large={large}>o PDF da aula 4 de Bio fica na pasta de Bio. Perguntou de divisão celular, é ali que a Kally procura primeiro.</Example>
       </Feature>
 
-      <Feature large={large} flip art={<Art><SourcesArt /></Art>} num="02 · Pergunte" title="Resposta com o seu material, e com fonte.">
+      <Feature index={1} onAnchor={onAnchor} large={large} flip art={<Art><SourcesArt /></Art>} num="02 · Pergunte" title="Resposta com o seu material, e com fonte.">
         <AppText style={p}>Pergunta como perguntaria pra um colega. A Kally responde com as suas notas e marca de onde tirou cada parte. Toca no número e vê o trecho.</AppText>
         <AppText style={p}>Se não tiver no seu material, ela fala. Não inventa. E confere a resposta antes de te mandar.</AppText>
       </Feature>
 
-      <Feature
-        large={large}
+      <Feature index={2} onAnchor={onAnchor} large={large}
         art={
           <View style={[styles.train, large && { gap: space.md + 2 }]}>
             <Tile art={<QuizTile />} title="Quiz com conta conferida" text="Toda conta é refeita à parte antes de você ver a questão." large={large} />
@@ -53,17 +55,17 @@ export function WelcomePost({ large = false, actions }: { large?: boolean; actio
         <Example large={large}>na prova de física, cada alternativa certa é recalculada. Se a conta não bate, a questão é refeita antes de chegar em você.</Example>
       </Feature>
 
-      <Feature large={large} flip art={<Art><MapArt /></Art>} num="04 · Avance" title="O que você já sabe, e o que falta.">
+      <Feature index={3} onAnchor={onAnchor} large={large} flip art={<Art><MapArt /></Art>} num="04 · Avance" title="O que você já sabe, e o que falta.">
         <AppText style={p}>Cada assunto entra no seu mapa, ligado à pasta da matéria. Dá pra ver o que já domina, o que tá estudando e onde tá travado, antes da prova.</AppText>
         <Example large={large}>foi mal no quiz de herança? O tópico fica marcado e a revisão volta no dia seguinte. O que você já domina só volta depois de uma semana.</Example>
       </Feature>
 
-      <Feature large={large} art={<Art><ProfileArt /></Art>} num="05 · Personalize" title="Ela aprende com você.">
+      <Feature index={4} onAnchor={onAnchor} large={large} art={<Art><ProfileArt /></Art>} num="05 · Personalize" title="Ela aprende com você.">
         <AppText style={p}>Conta seu curso, sua rotina, como gosta de estudar. A Kally ajusta nível, exemplo e tamanho da resposta. E você vê tudo o que ela sabe de você.</AppText>
         <Example large={large}>corrigiu a Kally uma vez ("a prova é dia 12, não 15")? Ela guarda e não erra de novo.</Example>
       </Feature>
 
-      <Feature large={large} flip art={<Art><GroupArt /></Art>} num="06 · Juntos" title="Sozinho ou com a turma.">
+      <Feature index={5} onAnchor={onAnchor} large={large} flip art={<Art><GroupArt /></Art>} num="06 · Juntos" title="Sozinho ou com a turma.">
         <AppText style={p}>O ambiente pode ser só seu ou da turma. Chama os colegas por link ou código, divide as pastas e cada um estuda com a Kally do seu jeito.</AppText>
       </Feature>
 
@@ -93,7 +95,25 @@ export function WelcomePost({ large = false, actions }: { large?: boolean; actio
   );
 }
 
-function Feature({ large, flip, art, num, title, children }: { large: boolean; flip?: boolean; art: ReactNode; num: string; title: string; children: ReactNode }) {
+function Feature({
+  index,
+  onAnchor,
+  large,
+  flip,
+  art,
+  num,
+  title,
+  children,
+}: {
+  index: number;
+  onAnchor?: (anchor: PostAnchor) => void;
+  large: boolean;
+  flip?: boolean;
+  art: ReactNode;
+  num: string;
+  title: string;
+  children: ReactNode;
+}) {
   const text = (
     <View key="texto" style={[styles.txt, large && { flex: 1 }]}>
       <AppText variant="label" color={colors.violet400} style={{ fontFamily: fonts.sansSemibold }}>{num}</AppText>
@@ -107,7 +127,16 @@ function Feature({ large, flip, art, num, title, children }: { large: boolean; f
     </View>
   );
   // No computador, ilustração e texto lado a lado, trocando de lado a cada parte; no celular, a ilustração vem antes.
-  return <View style={[styles.feat, large && styles.featLarge]}>{large && flip ? [text, picture] : [picture, text]}</View>;
+  // A cauda de partículas da Kally passa pelo lado da ilustração; no celular, os lados só alternam.
+  const side: PostAnchor["side"] = large ? (flip ? "right" : "left") : index % 2 === 0 ? "left" : "right";
+  return (
+    <View
+      style={[styles.feat, large && styles.featLarge]}
+      onLayout={onAnchor ? (event) => onAnchor({ index, y: event.nativeEvent.layout.y + event.nativeEvent.layout.height / 2, side }) : undefined}
+    >
+      {large && flip ? [text, picture] : [picture, text]}
+    </View>
+  );
 }
 
 function Art({ children }: { children: ReactNode }) {

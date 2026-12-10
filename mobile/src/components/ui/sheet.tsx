@@ -8,7 +8,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { useDialogKeyboard } from "@/lib/use-dialog-keyboard";
 import { useLayout } from "@/theme/layout";
 import { spring, timing } from "@/theme/motion";
-import { colors, gradients, radius, space } from "@/theme/tokens";
+import { alpha, colors, gradients, radius, space } from "@/theme/tokens";
 
 /**
  * Folha (celular) ou diálogo centralizado (telas largas), com o mesmo comportamento em
@@ -114,7 +114,7 @@ export function Sheet({
       ]}
     >
       <LinearGradient pointerEvents="none" colors={gradients.surfaceRaised} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
-      <LinearGradient pointerEvents="none" colors={["rgba(199,183,250,0)", "rgba(199,183,250,0.45)", "rgba(199,183,250,0)"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.sheen} />
+      <LinearGradient pointerEvents="none" colors={[alpha(colors.violet300, 0), alpha(colors.violet300, 0.45), alpha(colors.violet300, 0)]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.sheen} />
       {dialog ? null : (
         <GestureDetector gesture={pan}>
           <View style={styles.handleArea} accessibilityLabel="Arraste para baixo para fechar">

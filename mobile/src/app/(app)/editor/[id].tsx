@@ -11,7 +11,7 @@ import type { Category, FieldErrors, PostStatus } from "@/lib/types";
 import { pickImage, uploadablePart } from "@/lib/upload";
 import { Markdown } from "@/components/markdown/markdown";
 import { AppText, Button, Chip, SectionLabel, TextField, Touchable } from "@/components/ui/primitives";
-import { colors, fonts, radius, space } from "@/theme/tokens";
+import { alpha, colors, fonts, radius, space } from "@/theme/tokens";
 import { useContainer, useLayout } from "@/theme/layout";
 import { takeDraft } from "@/lib/draft-handoff";
 import { feedback } from "@/lib/feedback";
@@ -498,11 +498,11 @@ const styles = StyleSheet.create({
   titleInput: { fontFamily: fonts.serif, fontSize: 26, lineHeight: 32, minHeight: 56 },
   tabs: { flexDirection: "row", alignSelf: "flex-start", gap: 4, padding: 4, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.glass },
   tab: { paddingVertical: space.sm, paddingHorizontal: space.lg, borderRadius: radius.pill, borderWidth: 1, borderColor: "transparent" },
-  tabActive: { backgroundColor: "rgba(132,97,240,0.16)", borderColor: "rgba(165,139,247,0.38)" },
+  tabActive: { backgroundColor: alpha(colors.violet500, 0.16), borderColor: alpha(colors.violet400, 0.38) },
   toolbar: { gap: space.xs },
   tool: { minWidth: 44, height: 44, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.glass, alignItems: "center", justifyContent: "center" },
   toolRow: { flexDirection: "row", gap: 6 },
-  toolAccent: { borderColor: "rgba(165,139,247,0.38)", backgroundColor: "rgba(132,97,240,0.16)" },
+  toolAccent: { borderColor: alpha(colors.violet400, 0.38), backgroundColor: alpha(colors.violet500, 0.16) },
   contentInput: {
     fontFamily: fonts.serif,
     fontSize: 17,

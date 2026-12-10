@@ -24,7 +24,7 @@ import { EnvironmentHeader, goToEnvironments, ROLE_LABEL } from "@/components/en
 import { VoiceButton } from "@/components/voice-button";
 import { AppText, Button, Chip, IconButton, StateView, Touchable } from "@/components/ui/primitives";
 import { Icon, type IconName } from "@/components/ui/icon";
-import { colors, gradients, space } from "@/theme/tokens";
+import { colors, fonts, gradients, space } from "@/theme/tokens";
 import { KeyboardScreen } from "@/components/keyboard-screen";
 import { KallyOrbital, useKallyActivity, type KallyOrbitalState } from "@/components/kally/orbital";
 import { PresenceBand, PresenceLayer, phraseIn, phraseOut, useKallyPresence, usePresenceDim } from "@/components/kally/orbit-dock";
@@ -942,7 +942,8 @@ function Kally() {
           <AppText variant="small" color={colors.faint} numberOfLines={1}>{subtitle}</AppText>
         </Animated.View>
         <IconButton name="brain" label="Painel da Kally (conversas, memória e base)" onPress={() => router.push("/kally-painel")} />
-        <IconButton name="clock" label="Conversas salvas" onPress={() => { setShowHistory(true); void loadHistory(); }} />
+        {/* Conversas em tela inteira (Espaço da Kally, 10/12): com tópicos, projetos, artefatos e biblioteca. */}
+        <IconButton name="conversas" label="Conversas, tópicos, projetos, artefatos e biblioteca" onPress={() => router.push("/kally-espaco")} />
         {started ? <IconButton name="plus" label="Nova conversa" onPress={startNew} /> : null}
       </View>
 
@@ -986,7 +987,7 @@ function Kally() {
             <View style={[styles.greetingSlot, { marginTop: -Math.round(orbSize * 0.1) }]}>
               {phrase || greeting ? (
                 <Animated.View key={phrase || greeting} entering={phraseIn} exiting={phraseOut} style={styles.greetingLine}>
-                  <AppText variant={phrase ? "ui" : "title"} color={phrase ? colors.muted : colors.text} style={[styles.greeting, !phrase && wide && styles.greetingWide]}>
+                  <AppText variant={phrase ? "ui" : "title"} color={phrase ? colors.muted : colors.text} style={[styles.greeting, !phrase && wide && styles.greetingWide, !!phrase && { fontFamily: fonts.serifItalic, fontSize: 16 }]}>
                     {phrase || greeting}
                   </AppText>
                 </Animated.View>
