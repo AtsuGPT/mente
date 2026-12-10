@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { copiedShare, parseGrade, type Grade } from "@/server/kally/assess";
 import { masteryState, nextStability, retentionEvidence, weightOf, type Evidence } from "@/server/kally/mastery";
 import { classifyReply, lastQuestion, nextProbeKind, shouldProbe, ASKS_TEST, CLAIMS, OFFER, type GateInput } from "@/server/kally/gate";
-import { choosePedagogy, type WorkCheck } from "@/server/kally/pedagogy";
+import { choosePedagogy, HONEST_OPENING, stripUnearnedPraise, type WorkCheck } from "@/server/kally/pedagogy";
 
 const day = (n: number) => new Date(Date.UTC(2026, 11, 1 + n));
 const ev = (o: Partial<Evidence> & Pick<Evidence, "dimension" | "score">): Evidence => ({ independence: "independente", difficulty: 2, confidence: 0.85, at: day(0), ...o });
@@ -219,4 +219,24 @@ test("resposta com conteúdo e pedido de mais teste é tentativa; cópia com uma
 test("recusa junto com o pedido seguinte continua sendo recusa", () => {
   assert.equal(classifyReply("Ah, agora não, Kally, prefiro só ver mais um exemplo antes de responder perguntas. Dá pra mostrar como fica a versão com memorização do fib? Quero comparar a árvore com a versão lenta."), "recusa");
   assert.equal(classifyReply("Ahh não, Kally, agora não. Prefiro ver mais um exemplo antes de responder perguntas, valeu! Dá pra mostrar o fib_memo(5) passo a passo?"), "recusa");
+});
+
+test("trava contra elogio: cópia não abre com Perfeito nem Está certo", () => {
+  const a = "Perfeito, você capturou a essência: glicose + oxigênio → ATP. 😅\n\nAgora tente com um exemplo seu.";
+  assert.equal(stripUnearnedPraise(a, "pedir-com-outras-palavras"), `${HONEST_OPENING} 😅\n\nAgora tente com um exemplo seu.`);
+  assert.ok(stripUnearnedPraise("Está certo, os três lugares batem. Pode confiar nessa.", "pedir-com-outras-palavras").startsWith(HONEST_OPENING));
+  assert.ok(stripUnearnedPraise("Isso, exatamente. Só um detalhe.", "pedir-com-outras-palavras").startsWith(HONEST_OPENING));
+  assert.equal(stripUnearnedPraise("Isso repete o texto. Tente de novo.", "pedir-com-outras-palavras"), "Isso repete o texto. Tente de novo.");
+  // Abertura neutra fica; outras estratégias ficam intocadas.
+  const neutral = "Repetir o texto não mostra se você entendeu. Tente com suas palavras.";
+  assert.equal(stripUnearnedPraise(neutral, "pedir-com-outras-palavras"), neutral);
+  assert.equal(stripUnearnedPraise(a, "confirmar-e-avancar"), a);
+});
+
+test("gate: depois de uma pergunta ignorada, espera 3 respostas mesmo com 'entendi'", () => {
+  const base: GateInput = { openProbe: false, topic: "fotossíntese", casual: false, kind: "continuacao", quizTurn: false, asksTest: false, declinedRecently: false, probesToday: 1, state: null, explanationsSinceEvidence: 2, turnsSinceProbe: 1, interactiveRecent: false, dueReview: false, misconception: null, claimsUnderstanding: true, justAnswered: null, workError: null } as GateInput;
+  assert.equal(shouldProbe({ ...base, declinedOnce: true }).probe, null);
+  assert.notEqual(shouldProbe({ ...base, declinedOnce: false }).probe, null);
+  assert.notEqual(shouldProbe({ ...base, declinedOnce: true, turnsSinceProbe: 3 }).probe, null);
+  assert.notEqual(shouldProbe({ ...base, declinedOnce: true, asksTest: true }).probe, null);
 });

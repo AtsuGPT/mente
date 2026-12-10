@@ -259,3 +259,18 @@ export function choosePedagogy(p: PedagogyInput): Pedagogy | null {
   }
   return null;
 }
+
+/**
+ * Trava contra elogio sem mérito (T-008, 10/12/2026): quando a estratégia é pedir de outro jeito (resposta repetida das
+ * explicações da Kally, ou "entendi tudo" sem prova), a abertura não pode confirmar nem elogiar. Medido na bancada: o modelo
+ * recebia a instrução e mesmo assim abria com "Perfeito, você capturou a essência" ou "Está certo… pode confiar". Troca só
+ * a primeira frase, se ela elogia ou confirma; o resto da resposta fica como veio.
+ */
+const PRAISE = /^\s*(\*\*)?\s*isso\s*[,!.]|^\s*(\*\*)?\s*isso\s+(exatamente|mesmo|a[ií])\b|^\s*(\*\*)?\s*(perfeito|exato|exatamente|isso mesmo|isso aí|correto|certo|est[aá] certo|est[aá] corret[oa]|muito bem|[oó]timo|excelente|mandou bem|boa|show|acertou)\b|voc[eê] (capturou|acertou|mandou bem|pegou a ideia)|pode confiar|formulou melhor/i;
+export const HONEST_OPENING = "Isso repete bastante o que eu escrevi antes, então ainda não mostra se você entendeu com as suas palavras.";
+export function stripUnearnedPraise(answer: string, strategy: Strategy | null | undefined): string {
+  if (strategy !== "pedir-com-outras-palavras") return answer;
+  const lead = answer.match(/^\s*[^\n]*?[.!?…](?=\s|$)/);
+  if (!lead || !PRAISE.test(lead[0])) return answer;
+  return `${HONEST_OPENING}${answer.slice(lead[0].length)}`;
+}

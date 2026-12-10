@@ -29,6 +29,8 @@ export type GateInput = {
   probesToday: number;
   /** recusou uma sonda deste assunto nas últimas 24 h, ou duas nesta conversa */
   declinedRecently: boolean;
+  /** recusou ou ignorou uma sonda nesta conversa (uma vez já basta para espaçar as próximas) */
+  declinedOnce?: boolean;
   /** a pessoa pediu para ser testada */
   asksTest: boolean;
   openProbe: boolean;
@@ -89,6 +91,9 @@ export function shouldProbe(g: GateInput): GateDecision {
   const kind = () => nextProbeKind(g.state, g.explanationsSinceEvidence, g.misconception);
   if (g.asksTest) return { probe: kind(), reason: "a pessoa pediu para ser testada" };
   if (g.declinedRecently) return { probe: null, reason: "recusou há pouco: só oferecer depois" };
+  // Recusou ou ignorou uma pergunta nesta conversa (T-008): as próximas esperam 3 respostas, inclusive nos atalhos de
+  // "disse que entendeu" e "erro no raciocínio" (na bancada, a curiosa recebia pergunta nova logo depois de ignorar uma).
+  if (g.declinedOnce && g.turnsSinceProbe < 3) return { probe: null, reason: "recusou ou ignorou uma pergunta: esperar" };
   if (g.probesToday >= MAX_PER_DAY) return { probe: null, reason: "limite do dia" };
   if (!STUDY_KINDS.has(g.kind)) return { probe: null, reason: `tipo ${g.kind}` };
   const demonstrated = g.state?.stage === "demonstrado" && !g.dueReview;

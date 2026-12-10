@@ -55,7 +55,7 @@ import { copiedShare, diagnoseWork, SHOWS_WORK, type WorkDiagnosis } from "@/ser
 import { activeMisconception, createProbe, expireOpen, gateFacts, handleProbeReply, noteWork, openProbe, recordGrillQuestion, type ReplyOutcome } from "@/server/kally/proof";
 import { ASKS_TEST, CLAIMS, classifyReply, lastQuestion, OFFER, shouldProbe, type GateDecision } from "@/server/kally/gate";
 import { saveTrace, type TraceInput } from "@/server/kally/trace";
-import { choosePedagogy, type Pedagogy } from "@/server/kally/pedagogy";
+import { choosePedagogy, stripUnearnedPraise, type Pedagogy } from "@/server/kally/pedagogy";
 
 /** Pedido de assunto novo no começo da mensagem ("agora me explica mitose", "quero aprender juros"). */
 const NEW_SUBJECT = /^\s*(e )?(agora )?(me )?(explica|ensina|quero (aprender|entender|estudar)|vamos (para|pra)|muda(ndo)? de assunto)\b/i;
@@ -676,6 +676,7 @@ export async function POST(request: Request, context: EnvContext) {
               turnsSinceProbe: facts?.turnsSinceProbe ?? Infinity,
               probesToday: facts?.probesToday ?? 0,
               declinedRecently: (facts?.declinedRecently ?? false) || proofOutcome?.kind === "recusa",
+              declinedOnce: facts?.declinedOnce ?? false,
               asksTest: ASKS_TEST.test(message),
               openProbe: !!stillOpen,
               interactiveRecent: recentInteractive(history),
@@ -864,7 +865,9 @@ export async function POST(request: Request, context: EnvContext) {
             // Correções que a pessoa já fez: o verificador também confere contra elas.
             ...memories.filter((m) => m.kind === "correcao").map((m, i) => `[Correção ${i + 1} da pessoa] ${m.text}`),
           ].join("\n\n");
-          if (vMode !== "desligado" && !grill && remoteConfig().enabled && !cancel.signal.aborted && worthVerifying({ casual, kind: understanding.kind, post: competence === "post", answerChars: t.answer.length, materialChars: usedMaterial.length })) {
+          // Turno de tutoria sem o verificador (T-008): ~24 s por turno com o deepseek e troca em só 19 de 76 respostas; a
+          // tutoria é curta e a correção do que a pessoa escreveu já veio do corretor (assess.ts).
+          if (vMode !== "desligado" && !tutoringTurn && !grill && remoteConfig().enabled && !cancel.signal.aborted && worthVerifying({ casual, kind: understanding.kind, post: competence === "post", answerChars: t.answer.length, materialChars: usedMaterial.length })) {
             send({ status: "Conferindo se a resposta atende o que você pediu.", step: "conferindo" });
             const lpfRemote = t.lpfApplied && t.lpf && t.lpf.tier !== "economica" ? t.lpf.model : null;
             verifyReport = await verifyAnswer({
@@ -898,6 +901,14 @@ export async function POST(request: Request, context: EnvContext) {
             send({ status: verifyReport.applied ? `Conferi e corrigi ${verifyReport.applied === 1 ? "um trecho" : `${verifyReport.applied} trechos`}.` : "", step: "conferido" });
             // O app mostra a linha "Conferi a resposta com as fontes" (ou "…e corrigi N trechos") embaixo da resposta.
             if (vMode === "ligado" && !verifyReport.error) send({ verified: { applied: verifyReport.applied, sources: usedMaterial.length > 0 } });
+          }
+          // Trava contra elogio sem mérito (pedagogy.ts): resposta repetida ou "entendi" sem prova não abre com "Perfeito".
+          {
+            const honest = stripUnearnedPraise(t.answer, pedagogy?.strategy);
+            if (honest !== t.answer && !cancel.signal.aborted) {
+              t.answer = honest;
+              send({ replace: t.answer });
+            }
           }
           // Pergunta de verificação (gate.ts): gerada em paralelo com a resposta; entra no fim, com o convite a recusar.
           if (probePromise && !cancel.signal.aborted && t.answer.trim()) {

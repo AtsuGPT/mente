@@ -327,6 +327,7 @@ export async function gateFacts(who: Who, conversationId: string | null, topicId
   return {
     turnsSinceProbe,
     probesToday: today,
+    declinedOnce: declinedHere >= 1,
     declinedRecently: declinedHere >= 2 || !!(topic?.declinedAt && Date.now() - topic.declinedAt.getTime() < DAY),
     dueReview: !!(topic?.nextReviewAt && topic.nextReviewAt.getTime() <= Date.now() && topic.stage !== "exploracao"),
     sinceEvidence: topic?.sinceEvidence ?? 0,
