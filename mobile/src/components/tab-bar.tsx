@@ -173,6 +173,7 @@ function TabItem({
 }) {
   const on = useSharedValue(focused ? 1 : 0);
   const hover = useSharedValue(0);
+  const press = useSharedValue(0);
   // Segue a aba ativa na UI thread: o ícone muda junto com a pílula, já no toque.
   useAnimatedReaction(
     () => active.value === index,
@@ -181,8 +182,12 @@ function TabItem({
     },
   );
 
-  // Troca cruzada com escala curta (sem "pulo" do ícone).
-  const activeIcon = useAnimatedStyle(() => ({ opacity: on.value, transform: [{ scale: interpolate(on.value, [0, 1], [0.92, 1]) }] }));
+  // Troca cruzada: o ícone escolhido sobe um fio e cresce até o lugar; o toque aperta só o ícone (aparência 4).
+  const activeIcon = useAnimatedStyle(() => ({
+    opacity: on.value,
+    transform: [{ translateY: interpolate(on.value, [0, 1], [3, 0]) }, { scale: interpolate(on.value, [0, 1], [0.78, 1]) }],
+  }));
+  const squeeze = useAnimatedStyle(() => ({ transform: [{ scale: interpolate(press.value, [0, 1], [1, 0.86]) }] }));
   const idleIcon = useAnimatedStyle(() => ({ opacity: 1 - on.value, transform: [{ scale: interpolate(on.value, [0, 1], [1, 0.92]) }] }));
   const text = useAnimatedStyle(() => ({ color: interpolateColor(Math.max(on.value, hover.value * 0.45), [0, 1], [colors.faint, variant === "side" ? colors.text : colors.violet200]) }));
   const surface = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(hover.value * (1 - on.value), [0, 1], ["rgba(255,255,255,0)", "rgba(255,255,255,0.05)"]) }));
@@ -214,19 +219,20 @@ function TabItem({
       onLongPress={onLongPress}
       onLayout={(event) => onLayout(event.nativeEvent.layout)}
       hover={hover}
-      pressScale={0.95}
+      press={press}
+      pressScale={0.97}
       haptic={!focused}
       style={[styles.item, variant === "bottom" ? styles.itemBottom : variant === "rail" ? styles.itemRail : styles.itemSide, surface]}
     >
       <Animated.View style={[styles.depth, variant === "side" && styles.depthSide, depth]}>
-      <View style={iconBox}>
+      <Animated.View style={[iconBox, squeeze]}>
         <Animated.View style={[StyleSheet.absoluteFill, styles.center, idleIcon]}>
           <Icon name={icon} size={22} color={colors.faint} strokeWidth={1.5} />
         </Animated.View>
         <Animated.View style={[StyleSheet.absoluteFill, styles.center, activeIcon]}>
           <Icon name={icon} size={22} color={colors.violet300} strokeWidth={1.8} />
         </Animated.View>
-      </View>
+      </Animated.View>
       <Animated.Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} maxFontSizeMultiplier={1.3} style={[styles.label, variant === "side" ? styles.labelSide : null, text]}>
         {label}
       </Animated.Text>

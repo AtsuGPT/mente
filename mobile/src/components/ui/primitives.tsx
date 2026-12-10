@@ -31,6 +31,7 @@ import Animated, {
   type WithTimingConfig,
 } from "react-native-reanimated";
 import * as Haptics from "expo-haptics";
+import { MotionIcon } from "@/components/ui/motion-icon";
 import { LinearGradient } from "expo-linear-gradient";
 import { alpha, colors, elevation, fonts, gradients, radius, space, tint, type } from "@/theme/tokens";
 import { Surface } from "./surface";
@@ -246,7 +247,7 @@ export function Button({
         </View>
       ) : null}
       <Animated.View style={[styles.buttonContent, content]}>
-        {icon ? <Icon name={icon} size={18} color={palette.fg} /> : null}
+        {icon ? <MotionIcon name={icon} size={18} color={palette.fg} press={press} /> : null}
         <Text style={[type.uiMedium, { color: palette.fg }]}>{label}</Text>
       </Animated.View>
       {variant === "primary" ? <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.clip, styles.shade, shade]} /> : null}
@@ -282,11 +283,11 @@ export function IconButton({ name, onPress, label, color = colors.text, active }
       }}
       press={press}
       hover={hover}
-      pressScale={0.9}
+      pressScale={0.94}
       style={[styles.iconButton, surface]}
     >
       {ripple.layer(styles.iconButtonClip)}
-      <Icon name={name} size={20} color={active ? colors.violet300 : color} />
+      <MotionIcon name={name} size={20} color={active ? colors.violet300 : color} press={press} />
     </Touchable>
   );
 }
