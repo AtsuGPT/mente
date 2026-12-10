@@ -304,17 +304,17 @@
       "goal": "A Kally só registra domínio com evidência independente, mede dimensões com incerteza, escolhe a estratégia de ensino, detecta concepções equivocadas e mostra o contexto que usou",
       "priority": "alta",
       "class": "complexa",
-      "state": "pendente",
+      "state": "bloqueada",
       "expected": "Etapas commitadas no ramo claude/kally-inteligente, PR aberto, bancadas antes/depois com números reais",
       "deps": [],
       "steps": [
         {
           "text": "Ambiente de avaliação (banco separado, site de teste) e bancadas de base (medição antes)",
-          "done": false
+          "done": true
         },
         {
           "text": "Dados confiáveis: nota do quiz no servidor, conceito identificado por vetor, sabatina grava",
-          "done": false
+          "done": true
         },
         {
           "text": "Sondas e correção com rubrica + bancada de calibração do avaliador",
@@ -322,29 +322,29 @@
         },
         {
           "text": "Dimensões com incerteza, Learning Gate e revisão espaçada nova",
-          "done": false
+          "done": true
         },
         {
           "text": "Motor pedagógico e concepções equivocadas",
-          "done": false
+          "done": true
         },
         {
           "text": "Grafo de conceitos com pré-requisitos moles",
-          "done": false
+          "done": true
         },
         {
           "text": "Inspetor de contexto (rastro do turno)",
-          "done": false
+          "done": true
         },
         {
           "text": "Medição final antes/depois, documentação e PR",
           "done": false
         }
       ],
-      "next": "Corrigir correção/sonda que voltam vazias no servidor (ver checkpoint); depois bancada depois×antes",
-      "blocker": "",
+      "next": "Com crédito: reiniciar nada; rodar tutor.ts --label depois2 --rep 2 --offset 56 --parallel 4 (contas aluno-57..72) e comparar com antes-a/antes-b; atualizar PR #16 e docs",
+      "blocker": "Chave do OpenRouter usada pelos sites de teste e pela bancada atingiu o limite total (US$ 3,00, não renova): falta medir a versão nova inteira",
       "created": "2026-12-10T13:16:13Z",
-      "updated": "2026-12-10T13:56:02Z"
+      "updated": "2026-12-10T14:25:11Z"
     }
   ]
 }
