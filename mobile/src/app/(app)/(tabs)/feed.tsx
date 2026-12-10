@@ -11,7 +11,7 @@ import { PostCard, PostCardSkeleton } from "@/components/post-card";
 import { enter } from "@/theme/motion";
 import { AppText, Chip, StateView, Touchable } from "@/components/ui/primitives";
 import { Icon } from "@/components/ui/icon";
-import { colors, radius, space } from "@/theme/tokens";
+import { alpha, colors, radius, space } from "@/theme/tokens";
 import { FeedLights } from "@/components/feed-lights";
 import { useLayout } from "@/theme/layout";
 
@@ -162,7 +162,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     backgroundColor: colors.violet600,
     borderWidth: 1,
-    borderColor: "rgba(199,183,250,0.35)",
+    borderColor: alpha(colors.violet300, 0.35),
     alignItems: "center",
     justifyContent: "center",
     shadowColor: colors.violet500,
