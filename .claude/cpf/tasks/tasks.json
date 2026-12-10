@@ -272,7 +272,7 @@
         },
         {
           "text": "Plano de arquitetura aprovado pelo usuário",
-          "done": false
+          "done": true
         },
         {
           "text": "Implementação em módulos (config, classificador, agentes, painel, cache de checagens)",
@@ -287,10 +287,13 @@
           "done": false
         }
       ],
-      "next": "Apresentar auditoria + plano e esperar aprovação",
+      "next": "Aguardar aprovação do plano; depois etapa 3 começando por config.routing + cpf route + cpf usage",
       "blocker": "",
       "created": "2026-12-10T12:20:24Z",
-      "updated": "2026-12-10T12:20:24Z"
+      "updated": "2026-12-10T12:22:29Z",
+      "notes": [
+        "2026-12-10T12:22:29Z Auditoria + plano em reports/roteamento-auditoria-plano.md; consulta à doc custou 142 mil tokens de subagente"
+      ]
     }
   ]
 }
