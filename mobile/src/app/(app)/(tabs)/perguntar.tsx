@@ -942,7 +942,8 @@ function Kally() {
           <AppText variant="small" color={colors.faint} numberOfLines={1}>{subtitle}</AppText>
         </Animated.View>
         <IconButton name="brain" label="Painel da Kally (conversas, memória e base)" onPress={() => router.push("/kally-painel")} />
-        <IconButton name="clock" label="Conversas salvas" onPress={() => { setShowHistory(true); void loadHistory(); }} />
+        {/* Conversas em tela inteira (Espaço da Kally, 10/12): com tópicos, projetos, artefatos e biblioteca. */}
+        <IconButton name="conversas" label="Conversas, tópicos, projetos, artefatos e biblioteca" onPress={() => router.push("/kally-espaco")} />
         {started ? <IconButton name="plus" label="Nova conversa" onPress={startNew} /> : null}
       </View>
 
