@@ -340,10 +340,10 @@
           "done": false
         }
       ],
-      "next": "Rodar a bancada de tutoria na versão nova (3210) e comparar com a base; depois inspetor de contexto e grafo no mapa",
+      "next": "Corrigir correção/sonda que voltam vazias no servidor (ver checkpoint); depois bancada depois×antes",
       "blocker": "",
       "created": "2026-12-10T13:16:13Z",
-      "updated": "2026-12-10T13:49:45Z"
+      "updated": "2026-12-10T13:56:02Z"
     }
   ]
 }
