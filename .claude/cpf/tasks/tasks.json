@@ -230,7 +230,7 @@
       "goal": "CPF no PC se atualiza sozinho",
       "priority": "media",
       "class": "normal",
-      "state": "em-validacao",
+      "state": "concluida",
       "expected": "",
       "deps": [],
       "steps": [
@@ -250,9 +250,51 @@
       "next": "Usuário pedir o merge do PR #13; no PC: git pull + install-global (uma vez)",
       "blocker": "",
       "created": "2026-12-04T17:42:46Z",
-      "updated": "2026-12-04T18:27:10Z",
+      "updated": "2026-12-10T12:20:24Z",
       "notes": [
-        "2026-12-04T18:27:10Z Limite 400k por modelo incluído no PR #13"
+        "2026-12-04T18:27:10Z Limite 400k por modelo incluído no PR #13",
+        "2026-12-10T12:20:24Z PR #13 mesclado (6feec8d); usuário rodou install-global no PC"
+      ]
+    },
+    {
+      "id": "T-007",
+      "title": "CPF: roteamento de modelos e economia de tokens",
+      "goal": "CPF: roteamento de modelos e economia de tokens",
+      "priority": "alta",
+      "class": "complexa",
+      "state": "em-andamento",
+      "expected": "",
+      "deps": [],
+      "steps": [
+        {
+          "text": "Auditoria do CPF e do que o Claude Code permite",
+          "done": true
+        },
+        {
+          "text": "Plano de arquitetura aprovado pelo usuário",
+          "done": true
+        },
+        {
+          "text": "Implementação em módulos (config, classificador, agentes, painel, cache de checagens)",
+          "done": true
+        },
+        {
+          "text": "Testes comparativos: modelo único × roteado × classificação local",
+          "done": false
+        },
+        {
+          "text": "Relatório com ganhos medidos e limitações",
+          "done": false
+        }
+      ],
+      "next": "Etapa 4: testes comparativos (3 tarefas × só Opus / roteado / classificador local); precisa do usuário autorizar subagentes e do PC para o Ollama",
+      "blocker": "",
+      "created": "2026-12-10T12:20:24Z",
+      "updated": "2026-12-10T12:34:01Z",
+      "notes": [
+        "2026-12-10T12:22:29Z Auditoria + plano em reports/roteamento-auditoria-plano.md; consulta à doc custou 142 mil tokens de subagente",
+        "2026-12-10T12:24:52Z Plano aprovado pelo usuário em 2026-12-10; implementação numa sessão nova",
+        "2026-12-10T12:34:01Z Etapa 3 pronta em 7 commits (route, hook, agentes, usage, check, docs); 21 testes"
       ]
     }
   ]

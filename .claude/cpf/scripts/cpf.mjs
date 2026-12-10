@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import crypto from 'node:crypto';
 import { execSync, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -40,7 +41,28 @@ const die = (msg) => { console.error(`cpf: ${msg}`); process.exit(1); };
 // models: ponto da compactação automática por modelo (= 100% útil). Valor da configuração /autocompact do usuário
 // ("near 400k, for your 1M models", 2026-12-04); vale em qualquer projeto. config.json do projeto pode sobrescrever.
 const KNOWN_MODELS = { 'claude-opus-5-5': 400000, 'claude-haiku-5-5': 400000 };
-const config = () => { const c = readJSON(P.config, {}); return { contextWindow: 200000, thresholds: { attention: 50, consolidate: 70, preserve: 85 }, statusFreshSeconds: 600, ...c, models: { ...KNOWN_MODELS, ...(c.models || {}) } }; };
+// routing: roteamento de modelos (T-007). Padrão embutido para o modo global; config.json do projeto sobrescreve por chave.
+// Preços: API Anthropic, US$ por milhão de tokens, tabela de 2026-11-03 (conferida em 2026-12-10). cacheRead null = não informado.
+const ROUTING_DEFAULT = {
+  enabled: true,
+  defaultModel: 'opus',
+  byLevel: { baixa: 'haiku', media: 'sonnet', alta: 'opus' },
+  byRole: { pesquisador: 'haiku', documentador: 'haiku', implementador: 'sonnet', revisor: 'sonnet', arquiteto: 'opus' },
+  opusMinLevel: 'alta',
+  dailyBudgetUSD: null,
+  prices: {
+    date: '2026-11-03', source: 'tabela de preços da API Anthropic (US$/milhão de tokens)', cacheWriteFactor: 1.25, cacheWrite1hFactor: 2,
+    models: { opus: { input: 4, output: 20, cacheRead: 0.2 }, sonnet: { input: 2, output: 10, cacheRead: 0.1 }, haiku: { input: 0.1, output: 0.5, cacheRead: null } },
+  },
+  localClassifier: { enabled: false, provider: 'ollama', url: 'http://localhost:11434', model: 'qwen3', timeoutMs: 8000 },
+};
+const config = () => {
+  const c = readJSON(P.config, {}); const r = c.routing || {};
+  const routing = { ...ROUTING_DEFAULT, ...r, byLevel: { ...ROUTING_DEFAULT.byLevel, ...r.byLevel }, byRole: { ...ROUTING_DEFAULT.byRole, ...r.byRole },
+    prices: { ...ROUTING_DEFAULT.prices, ...r.prices, models: { ...ROUTING_DEFAULT.prices.models, ...r.prices?.models } },
+    localClassifier: { ...ROUTING_DEFAULT.localClassifier, ...r.localClassifier } };
+  return { contextWindow: 200000, thresholds: { attention: 50, consolidate: 70, preserve: 85 }, statusFreshSeconds: 600, ...c, models: { ...KNOWN_MODELS, ...(c.models || {}) }, routing };
+};
 
 function parseArgs(argv) {
   const pos = [], opt = {};
@@ -281,11 +303,8 @@ function sessionUsage(file) {
   const tools = {}; const reads = {}; const cmds = {}; const big = []; const edited = new Set();
   const pending = new Map(); let redundantReads = 0;
   for (const e of entries(file)) {
-    if (e.type === 'assistant' && e.message?.usage) {
-      const u = e.message.usage;
-      if (e.isSidechain) { tot.sideTurns++; continue; }
-      tot.turns++; tot.input += u.input_tokens || 0; tot.cacheRead += u.cache_read_input_tokens || 0;
-      tot.cacheWrite += u.cache_creation_input_tokens || 0; tot.output += u.output_tokens || 0;
+    if (e.type === 'assistant' && e.message?.content) {
+      if (e.isSidechain) continue;
       for (const c of e.message.content || []) {
         if (c.type !== 'tool_use') continue;
         tools[c.name] = (tools[c.name] || 0) + 1;
@@ -308,6 +327,12 @@ function sessionUsage(file) {
         big.push({ chars: len, tool: use?.name || '?', what: (use?.input?.file_path || use?.input?.command || use?.input?.pattern || '').toString().slice(0, 90) });
       }
     }
+  }
+  // Totais por resposta da API (message.id), não por linha: uma resposta ocupa várias linhas e repetiria o usage.
+  for (const r of usageRecords(file)) {
+    if (r.side) { tot.sideTurns++; continue; }
+    const u = r.usage; tot.turns++; tot.input += u.input_tokens || 0; tot.cacheRead += u.cache_read_input_tokens || 0;
+    tot.cacheWrite += u.cache_creation_input_tokens || 0; tot.output += u.output_tokens || 0;
   }
   big.sort((a, b) => b.chars - a.chars);
   const repeatedReads = Object.entries(reads).filter(([, n]) => n > 1);
@@ -342,6 +367,263 @@ function cmdAudit(opt) {
   } else console.log(txt);
 }
 
+// ---------- consumo por modelo e por agente (cpf usage) ----------
+// Uma resposta da API vira várias linhas na transcrição (uma por bloco de conteúdo) com o mesmo usage: conta uma vez por message.id.
+function usageRecords(file) {
+  const byId = new Map(); let i = 0;
+  for (const e of entries(file)) {
+    if (e.type !== 'assistant' || !e.message?.usage) continue;
+    byId.set(e.message.id || e.requestId || `linha-${i++}`, { model: e.message.model || '', usage: e.message.usage, at: e.timestamp, side: !!e.isSidechain, content: e.message.content || [] });
+  }
+  return [...byId.values()];
+}
+const emptyAgg = () => ({ calls: 0, input: 0, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0, output: 0, first: null, last: null, model: '' });
+function addUsage(a, rec) {
+  const u = rec.usage; a.calls++; a.input += u.input_tokens || 0; a.cacheRead += u.cache_read_input_tokens || 0; a.output += u.output_tokens || 0;
+  const cw = u.cache_creation_input_tokens || 0; const h1 = Math.min(cw, u.cache_creation?.ephemeral_1h_input_tokens || 0);
+  a.cacheWrite += cw; a.cacheWrite1h += h1; a.model ||= rec.model;
+  if (rec.at) { if (!a.first || rec.at < a.first) a.first = rec.at; if (!a.last || rec.at > a.last) a.last = rec.at; }
+  return a;
+}
+// Custo estimado em US$ (equivalente de API). asFamily recalcula como se fosse outro modelo (ex.: "tudo em Opus").
+function costOf(a, asFamily) {
+  const pr = config().routing.prices; const fam = asFamily || modelFamily(a.model); const p = pr.models[fam];
+  if (!p) return { usd: null, notes: [`sem preço para "${a.model || fam || '?'}"`] };
+  const notes = []; let cr = p.cacheRead;
+  if (cr == null) { cr = p.input * 0.1; notes.push(`cache lido do ${fam} sem preço na tabela: usei 10% da entrada`); }
+  const w5 = a.cacheWrite - a.cacheWrite1h;
+  const usd = (a.input * p.input + a.cacheRead * cr + w5 * p.input * pr.cacheWriteFactor + a.cacheWrite1h * p.input * (pr.cacheWrite1hFactor || 2) + a.output * p.output) / 1e6;
+  return { usd, notes };
+}
+// Consumo de uma sessão: conversa principal por modelo + cada subagente (transcrição própria em <sessão>/subagents/).
+function sessionBreakdown(file) {
+  const rows = new Map(); const key = (who, model) => `${who}\u0000${modelFamily(model) || model}`;
+  const put = (who, rec) => { const k = key(who, rec.model); if (!rows.has(k)) rows.set(k, { who, ...emptyAgg() }); addUsage(rows.get(k), rec); };
+  for (const rec of usageRecords(file)) put(rec.side ? 'subagente (na transcrição principal)' : 'principal', rec);
+  const subDir = path.join(file.replace(/\.jsonl$/, ''), 'subagents');
+  let subagents = 0;
+  if (fs.existsSync(subDir)) for (const f of fs.readdirSync(subDir).filter((x) => x.endsWith('.jsonl'))) {
+    // .meta.json: formato não documentado; aceita os nomes de campo prováveis e cai em "subagente".
+    const meta = readJSON(path.join(subDir, f.replace(/\.jsonl$/, '.meta.json')), {});
+    const who = meta.agentType || meta.agent_type || meta.subagent_type || meta.subagentType || meta.type || meta.name || 'subagente';
+    const recs = usageRecords(path.join(subDir, f)); if (recs.length) subagents++;
+    for (const rec of recs) put(who, rec);
+  }
+  const list = [...rows.values()].map((r) => ({ ...r, cost: costOf(r), opusCost: costOf(r, 'opus'), seconds: r.first && r.last ? Math.round((Date.parse(r.last) - Date.parse(r.first)) / 1000) : null }));
+  list.sort((a, b) => (a.who === 'principal' ? -1 : b.who === 'principal' ? 1 : (b.cost.usd || 0) - (a.cost.usd || 0)));
+  const sum = (f) => list.reduce((s, r) => s + (f(r) || 0), 0);
+  return { session: path.basename(file, '.jsonl'), at: list.reduce((m, r) => (r.last && r.last > m ? r.last : m), ''), rows: list, subagents,
+    total: sum((r) => r.cost.usd), allOpus: sum((r) => r.opusCost.usd), unpriced: list.filter((r) => r.cost.usd == null).length,
+    notes: [...new Set(list.flatMap((r) => r.cost.notes))] };
+}
+const fmtN = (n) => (n || 0).toLocaleString('pt-BR');
+const fmtUSD = (v) => (v == null ? '—' : `US$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: v < 0.01 && v > 0 ? 4 : 2 })}`);
+const fmtDur = (s) => (s == null ? '—' : s < 90 ? `${s} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`);
+function priceAgeNote() {
+  const d = config().routing.prices.date; const days = Math.floor((Date.now() - Date.parse(d)) / 864e5);
+  return days > 60 ? `tabela de preços de ${d} (${days} dias): confira os preços atuais e atualize routing.prices` : '';
+}
+const usageDir = () => path.join(P.state, 'usage');
+// Grava o resumo da sessão (chamado pelo hook Stop): local, barato e idempotente por sessão.
+function recordUsage(file) {
+  const b = sessionBreakdown(file); if (!b.rows.length) return null;
+  const slim = { session: b.session, at: b.at || now(), total: b.total, allOpus: b.allOpus,
+    rows: b.rows.map((r) => ({ who: r.who, model: r.model, calls: r.calls, input: r.input, cacheRead: r.cacheRead, cacheWrite: r.cacheWrite, output: r.output, usd: r.cost.usd })) };
+  writeJSON(path.join(usageDir(), `${b.session}.json`), slim); return slim;
+}
+// Histórico: sessões gravadas localmente (.state/usage) + as salvas no Git (usage/history.json), sem duplicar.
+function usageHistory() {
+  const all = new Map();
+  for (const s of readJSON(path.join(CPF, 'usage', 'history.json'), { sessions: [] }).sessions) all.set(s.session, s);
+  if (fs.existsSync(usageDir())) for (const f of fs.readdirSync(usageDir()).filter((x) => x.endsWith('.json'))) { const s = readJSON(path.join(usageDir(), f), null); if (s?.session) all.set(s.session, s); }
+  return [...all.values()].sort((a, b) => String(a.at).localeCompare(String(b.at)));
+}
+function spentToday() {
+  const day = now().slice(0, 10);
+  return usageHistory().filter((s) => String(s.at).slice(0, 10) === day).reduce((t, s) => t + (s.total || 0), 0);
+}
+function cmdUsage(opt) {
+  const age = priceAgeNote(); const pr = config().routing.prices;
+  if (opt.history) {
+    const h = usageHistory(); if (!h.length) return console.log('Sem histórico ainda (o hook Stop grava cada sessão; usage --save guarda no Git).');
+    const days = new Map();
+    for (const s of h) { const d = String(s.at).slice(0, 10); const x = days.get(d) || { n: 0, usd: 0, opus: 0, models: {} }; x.n++; x.usd += s.total || 0; x.opus += s.allOpus || 0;
+      for (const r of s.rows || []) x.models[modelFamily(r.model) || r.model] = (x.models[modelFamily(r.model) || r.model] || 0) + (r.usd || 0); days.set(d, x); }
+    const out = [`# Histórico de uso (custo estimado, tabela de ${pr.date})`, '', '| Dia | Sessões | Custo est. | Tudo em Opus | Por modelo |', '| --- | --- | --- | --- | --- |'];
+    for (const [d, x] of days) out.push(`| ${d} | ${x.n} | ${fmtUSD(x.usd)} | ${fmtUSD(x.opus)} | ${Object.entries(x.models).map(([m, v]) => `${m} ${fmtUSD(v)}`).join(' · ')} |`);
+    const b = config().routing.dailyBudgetUSD; if (b) out.push('', `Orçamento diário: ${fmtUSD(b)} · hoje: ${fmtUSD(spentToday())}`);
+    if (age) out.push('', `Aviso: ${age}.`);
+    return console.log(out.join('\n'));
+  }
+  const f = findTranscript(opt.transcript); if (!f) die('transcrição não encontrada (use --transcript <arquivo.jsonl>)');
+  const b = sessionBreakdown(f);
+  if (opt.json) return console.log(JSON.stringify(b));
+  if (opt.save) {
+    const hf = path.join(CPF, 'usage', 'history.json'); const h = readJSON(hf, { note: 'Gerado por cpf usage --save: consumo por sessão (tokens reais, custo estimado).', sessions: [] });
+    const slim = recordUsage(f); if (slim) { h.sessions = h.sessions.filter((s) => s.session !== slim.session).concat(slim); writeJSON(hf, h); }
+    console.log(`salvo em ${path.relative(ROOT, hf)}`); return;
+  }
+  const saved = b.allOpus - b.total;
+  const out = [`# Uso da sessão ${b.session.slice(0, 8)} — tokens reais; custo é ESTIMATIVA (equivalente de API, tabela de ${pr.date})`, '',
+    '| Quem | Modelo | Chamadas | Entrada | Cache lido | Cache gravado | Saída | Duração | Custo est. |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+    ...b.rows.map((r) => `| ${r.who} | ${modelFamily(r.model) || r.model || '?'} | ${r.calls} | ${fmtN(r.input)} | ${fmtN(r.cacheRead)} | ${fmtN(r.cacheWrite)} | ${fmtN(r.output)} | ${fmtDur(r.seconds)} | ${fmtUSD(r.cost.usd)} |`), '',
+    `Total: ${fmtUSD(b.total)} · se tudo fosse Opus: ${fmtUSD(b.allOpus)} · economia estimada: ${fmtUSD(saved)}${b.allOpus ? ` (${Math.round((saved / b.allOpus) * 100)}%)` : ''}`,
+    `Subagentes com transcrição própria: ${b.subagents}.`];
+  const bud = config().routing.dailyBudgetUSD; if (bud) out.push(`Orçamento diário: ${fmtUSD(bud)} · hoje (sessões registradas): ${fmtUSD(spentToday())}`);
+  const notes = [...b.notes, ...(age ? [age] : []), 'assinatura do claude.ai não cobra por token: o custo é referência para comparar modos, não fatura',
+    '"tudo em Opus" reprecifica os mesmos tokens; um Opus teria gasto outra quantidade'];
+  out.push('', 'Observações:', ...notes.map((n) => `- ${n}`));
+  console.log(out.join('\n'));
+}
+
+// ---------- checagens sem IA com cache (cpf check) ----------
+// Checagens do projeto: config.json → checks; sem isso, scripts typecheck/test/lint do package.json da raiz.
+function checksConfig() {
+  const c = readJSON(P.config, {}).checks; if (c && Object.keys(c).length) return c;
+  const scripts = readJSON(path.join(ROOT, 'package.json'), {}).scripts || {};
+  return Object.fromEntries(['typecheck', 'test', 'lint'].filter((k) => scripts[k]).map((k) => [k, { run: `npm run ${k}`, paths: ['.'] }]));
+}
+// Identidade do conteúdo dos caminhos da checagem: árvore no HEAD + diff do working tree + arquivos novos.
+// Mesmo conteúdo ⇒ mesma chave, com ou sem commit no meio; arquivos fora dos caminhos não invalidam.
+function contentKey(paths, run) {
+  if (!sh('git rev-parse --is-inside-work-tree')) return null;
+  const q = paths.map((p) => `"${p.replace(/"/g, '\\"')}"`).join(' ');
+  const h = crypto.createHash('sha256').update(run + '\0');
+  for (const p of paths) h.update(`${p}=${sh(`git rev-parse "HEAD:${p.replace(/^\.\/?$/, '')}"`)}\0`);
+  try { h.update(execSync(`git diff HEAD --binary -- ${q}`, { cwd: ROOT, maxBuffer: 256e6, stdio: ['ignore', 'pipe', 'ignore'] })); } catch { return null; }
+  for (const f of sh(`git ls-files --others --exclude-standard -- ${q}`).split('\n').filter(Boolean)) {
+    h.update(`\0novo:${f}\0`); try { h.update(fs.readFileSync(path.join(ROOT, f))); } catch { /* sumiu */ }
+  }
+  return h.digest('hex').slice(0, 16);
+}
+function cmdCheck(args) {
+  const { pos, opt } = parseArgs(args); const all = checksConfig();
+  if (!Object.keys(all).length) die('nenhuma checagem: defina "checks" em .claude/cpf/config.json ({ nome: { run, paths, cwd } })');
+  const names = pos.length ? pos : Object.keys(all);
+  for (const n of names) if (!all[n]) die(`checagem desconhecida: ${n} (${Object.keys(all).join('|')})`);
+  const cacheF = path.join(P.state, 'checks.json'); const cache = readJSON(cacheF, {}); let failed = 0;
+  for (const n of names) {
+    const ck = all[n]; const paths = ck.paths?.length ? ck.paths : ['.'];
+    const key = contentKey(paths, ck.run); const prev = cache[n];
+    // Só "passou" é reaproveitado: uma falha pode vir do ambiente (ex.: sem node_modules), que a chave não enxerga.
+    if (key && prev?.key === key && prev.code === 0 && !opt.force) {
+      console.log(`${n}: passou — sem mudança em ${paths.join(', ')} desde ${prev.at}; resultado guardado, não rodei (--force roda de novo).`);
+      continue;
+    }
+    const t0 = Date.now();
+    const r = spawnSync(ck.run, { cwd: path.join(ROOT, ck.cwd || '.'), shell: true, encoding: 'utf8', maxBuffer: 256e6 });
+    const out = `${r.stdout || ''}${r.stderr || ''}`; const code = r.status ?? 1; const secs = Math.round((Date.now() - t0) / 100) / 10;
+    // Só o fim da saída entra na conversa; o log inteiro fica em .state/checks/.
+    const lines = out.trimEnd().split('\n'); const tail = lines.slice(code === 0 ? -3 : -40).join('\n').slice(-4000);
+    fs.mkdirSync(path.join(P.state, 'checks'), { recursive: true }); fs.writeFileSync(path.join(P.state, 'checks', `${n}.log`), out);
+    cache[n] = { key, code, at: now(), seconds: secs, tail }; writeJSON(cacheF, cache);
+    console.log(`${n}: ${code === 0 ? 'passou' : `FALHOU (código ${code})`} em ${secs} s · ${ck.run}${key ? '' : ' (fora do git: sem cache)'}`);
+    if (code !== 0) failed++;
+    if (tail.trim()) console.log(tail.split('\n').map((l) => `  ${l}`).join('\n'));
+    if (lines.length > (code === 0 ? 3 : 40)) console.log(`  (saída completa: ${path.relative(ROOT, path.join(P.state, 'checks', `${n}.log`))})`);
+  }
+  if (failed) process.exit(1);
+}
+
+// ---------- roteamento de modelos (classificador por regras, sem IA) ----------
+const LEVELS = ['baixa', 'media', 'alta'];
+// Família do modelo a partir de um ID ou apelido ("claude-opus-5-5", "opus", "claude-sonnet-5-5[1m]").
+const modelFamily = (m) => (String(m || '').toLowerCase().match(/opus|sonnet|haiku|fable/) || [''])[0];
+// [rótulo, regex]: o rótulo aparece em "Sinais" para o usuário entender (e contestar) a decisão.
+const SIGNALS = {
+  alta: [['arquitetura', /arquitetur/], ['migração', /\bmigr(a|e|ar)\b|migra[çc]/], ['refatoração', /refator/], ['redesign', /redesign/],
+    ['segurança', /seguran[çc]a/], ['produção', /produ[çc][ãa]o/], ['banco/schema', /schema|prisma/], ['planejamento', /planej/],
+    ['decisão', /decid|trade-?off|comparar abordag/], ['desempenho', /desempenho|performance/], ['concorrência', /concorr[êe]ncia|race condition/],
+    ['depuração', /depura|debug|causa raiz|n[ãa]o sei por ?qu[eê]/], ['escopo amplo', /v[áa]rios (arquivos|m[óo]dulos)|todo o (projeto|c[óo]digo)/]],
+  baixa: [['localizar', /^(onde|qual|quais|liste|lista|mostre|mostra|procure|procura|ache|encontre)\b|\bonde (fica|est[áa])/],
+    ['explicar/resumir', /resum[oa]|explique|o que (faz|[ée])/], ['ajuste trivial', /\b(typo|erro de digita|renomei|tradu[zç])/],
+    ['documentação', /documenta|readme|changelog|coment[áa]rio/]],
+};
+const ROLE_SIGNALS = [
+  ['revisor', /revis|review|confira (o|a) (diff|pr|mudan)|audite/],
+  ['arquiteto', /arquitetur|planej|desenh(e|ar) (a|o) solu|trade-?off|decid/],
+  ['documentador', /documenta|readme|changelog|docs\/|relat[óo]rio/],
+  ['pesquisador', /^(onde|qual|quais|liste|procure|ache|encontre)\b|\bonde (fica|est[áa])|pesquis|investig|levant/],
+];
+// Classifica um pedido em baixa/média/alta. Retorna também os sinais usados, para o usuário entender (e contestar) a decisão.
+function classifyPrompt(text) {
+  const t = String(text || '').toLowerCase().trim();
+  const signals = [];
+  const files = new Set(t.match(/[\w./-]+\.(?:ts|tsx|js|mjs|json|md|prisma|py|css|sql)\b/g) || []);
+  const hits = (k) => SIGNALS[k].filter(([, re]) => re.test(t)).map(([label]) => label);
+  const hi = hits('alta'), lo = hits('baixa');
+  let score = 1; // média por padrão
+  if (hi.length) { score = 2; signals.push(`alta: ${hi.join(', ')}`); }
+  if (files.size >= 4) { score = 2; signals.push(`${files.size} arquivos citados`); }
+  if (t.length > 1200) { score = 2; signals.push(`pedido longo (${t.length} caracteres)`); }
+  if (score === 1 && lo.length) { score = 0; signals.push(`baixa: ${lo.join(', ')}`); }
+  if (score === 1 && t.length < 60 && files.size <= 1 && !lo.length) signals.push('pedido curto sem sinais: média por padrão');
+  const role = (ROLE_SIGNALS.find(([, re]) => re.test(t)) || ['implementador'])[0];
+  return { level: LEVELS[score], role, signals, files: [...files] };
+}
+// Modelo do nível, com Opus só a partir do nível mínimo configurado (abaixo dele, o do nível médio, ou Sonnet).
+function modelForLevel(level, r = config().routing) {
+  const m = r.byLevel[level] || r.defaultModel;
+  if (modelFamily(m) !== 'opus' || LEVELS.indexOf(level) >= LEVELS.indexOf(r.opusMinLevel)) return m;
+  return modelFamily(r.byLevel.media) && modelFamily(r.byLevel.media) !== 'opus' ? r.byLevel.media : 'sonnet';
+}
+function routeDecision(text, { force } = {}) {
+  const r = config().routing; const c = classifyPrompt(text);
+  let model = modelForLevel(c.level, r);
+  const agentModel = r.byRole[c.role] || model;
+  if (force) { model = force; c.signals.push(`forçado: --model ${force}`); }
+  return { ...c, model, agent: `cpf-${c.role}`, agentModel: force || agentModel, enabled: r.enabled };
+}
+// Classificador local opcional (Ollama no PC). Sem servidor ou com erro, cai nas regras e diz isso.
+async function classifyLocal(text) {
+  const lc = config().routing.localClassifier;
+  if (lc.provider !== 'ollama') return { ok: false, why: `provedor ${lc.provider} não suportado` };
+  const prompt = `Classifique a complexidade deste pedido de programação como baixa, media ou alta. Responda só a palavra.\n\nPedido: ${String(text).slice(0, 2000)}`;
+  try {
+    const res = await fetch(`${lc.url.replace(/\/$/, '')}/api/generate`, { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model: lc.model, prompt, stream: false, options: { temperature: 0 } }), signal: AbortSignal.timeout(lc.timeoutMs) });
+    if (!res.ok) return { ok: false, why: `Ollama respondeu ${res.status}` };
+    const out = String((await res.json()).response || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+    const level = LEVELS.find((l) => new RegExp(`\\b${l}\\b`).test(out.replace(/<think>[\s\S]*?<\/think>/g, '')));
+    return level ? { ok: true, level } : { ok: false, why: `resposta sem nível: "${out.slice(0, 60)}"` };
+  } catch (e) { return { ok: false, why: `Ollama indisponível em ${lc.url} (${e.name === 'TimeoutError' ? 'tempo esgotado' : e.cause?.code || e.message})` }; }
+}
+// Dica de roteamento para o hook user-prompt. Calada no caso comum; cada tipo de dica sai no máximo 1 vez por sessão.
+// Não troca o modelo (nenhum hook consegue): só recomenda, e nunca recomenda trocar quando já há trabalho em curso.
+function routeHint(prompt, sessionModel, session) {
+  const r = config().routing;
+  if (!r.enabled || !prompt || /^\s*[/!]/.test(prompt)) return '';
+  const fam = modelFamily(sessionModel); if (!fam) return '';
+  const d = routeDecision(prompt);
+  const want = modelFamily(d.model);
+  // Pedido de leitura/documentação numa sessão Opus: delegar só compensa se a leitura for grande (partida a frio de 55–160 mil tokens).
+  if (fam === 'opus' && d.level === 'baixa' && ['pesquisador', 'documentador'].includes(d.role) && alertOnce(`${session}:route`, 'delegar'))
+    return `Roteamento: pedido de ${d.role === 'pesquisador' ? 'leitura/busca' : 'documentação'} (nível baixa). Se exigir ler muitos arquivos ou páginas, ofereça ao usuário, em 1 linha, delegar ao agente ${d.agent} (${d.agentModel}), que devolve só o resumo (subagente precisa do pedido dele); se for 1–2 buscas, faça direto.`;
+  // Pedido alto numa sessão mais leve: recomendar Opus antes de começar.
+  if (d.level === 'alta' && want === 'opus' && fam !== 'opus' && alertOnce(`${session}:route-up`, 'subir'))
+    return `Roteamento: pedido de nível alta (${d.signals.join('; ')}) numa sessão ${fam}. Considere /model opus antes de começar (trocar no meio do trabalho perde o cache) ou planeje com o agente cpf-arquiteto.`;
+  return '';
+}
+async function cmdRoute(args) {
+  const { pos, opt } = parseArgs(args);
+  const text = pos.join(' ') || (process.stdin.isTTY ? '' : fs.readFileSync(0, 'utf8'));
+  if (!text.trim()) die('uso: route "<pedido>" [--local] [--model haiku|sonnet|opus|<id>] [--json]');
+  const d = routeDecision(text, { force: typeof opt.model === 'string' ? opt.model : undefined });
+  d.classifier = 'regras';
+  if (opt.local) {
+    const l = await classifyLocal(text);
+    if (l.ok) { d.classifier = `local (${config().routing.localClassifier.model})`; if (l.level !== d.level) d.signals.push(`regras diziam ${d.level}; local diz ${l.level}`); d.level = l.level;
+      if (!opt.model) d.model = modelForLevel(l.level); }
+    else d.signals.push(`classificador local: ${l.why}; usei as regras`);
+  }
+  if (opt.json) return console.log(JSON.stringify(d));
+  console.log([`Complexidade: ${d.level} (classificador: ${d.classifier})${d.enabled ? '' : ' · roteamento DESLIGADO em config.json'}`,
+    `Modelo indicado para a conversa: ${d.model}`,
+    `Agente indicado para delegar: ${d.agent} (${d.agentModel})`,
+    `Sinais: ${d.signals.join(' · ') || 'nenhum'}`,
+    'Recomendação, não troca: o modelo da conversa muda só com /model; trocar no meio de um trabalho perde o cache.'].join('\n'));
+}
+
 // ---------- doctor ----------
 function cmdDoctor() {
   const problems = [], notes = [];
@@ -366,6 +648,20 @@ function cmdDoctor() {
     for (const h of ['## Objetivo', '## Quando usar', '## Procedimento', '## Ferramentas', '## Critérios de qualidade', '## Evitar'])
       if (!txt.includes(h)) problems.push(`skill ${s}: falta seção "${h}"`);
   }
+  // Agentes do roteamento: frontmatter válido e modelo igual ao que routing.byRole anuncia.
+  const agentsDir = path.join(ROOT, '.claude/agents');
+  const agents = fs.existsSync(agentsDir) ? fs.readdirSync(agentsDir).filter((f) => /^cpf-.*\.md$/.test(f)) : [];
+  for (const a of agents) {
+    const fm = (fs.readFileSync(path.join(agentsDir, a), 'utf8').replace(/\r\n/g, '\n').match(/^---\n([\s\S]*?)\n---/) || [])[1];
+    const name = a.replace(/\.md$/, '');
+    if (!fm) { problems.push(`agente ${name}: sem frontmatter`); continue; }
+    if (!new RegExp(`^name:\\s*${name}\\s*$`, 'm').test(fm)) problems.push(`agente ${name}: name ≠ arquivo`);
+    if (!/^description:\s*\S/m.test(fm)) problems.push(`agente ${name}: sem description`);
+    const model = (fm.match(/^model:\s*(\S+)/m) || [])[1];
+    if (!model) problems.push(`agente ${name}: sem model`);
+    const want = config().routing.byRole[name.replace(/^cpf-/, '')];
+    if (model && want && modelFamily(want) !== modelFamily(model)) notes.push(`agente ${name}: model ${model} ≠ routing.byRole (${want})`);
+  }
   // Orçamentos de tamanho: o núcleo carrega sempre, então precisa ficar pequeno.
   const budgets = { '.claude/CLAUDE.md': 120, '.claude/cpf/memory/USER_PREFERENCES.md': 60, '.claude/cpf/memory/PROJECT_STATE.md': 80,
     '.claude/cpf/memory/DECISIONS.md': 150, '.claude/cpf/memory/KNOWLEDGE.md': 150 };
@@ -382,7 +678,7 @@ function cmdDoctor() {
     const cp = path.join(P.checkpoints, `${t.id}.md`);
     if (OPEN.has(t.state) && fs.existsSync(cp)) { const g = checkpointGaps(fs.readFileSync(cp, 'utf8')); if (g.length) notes.push(`${t.id}: checkpoint incompleto (${g.join(', ')})`); }
   }
-  console.log(`skills cpf: ${skills.length} · tarefas: ${db.tasks.length} (${db.tasks.filter((t) => OPEN.has(t.state)).length} abertas)`);
+  console.log(`skills cpf: ${skills.length} · agentes cpf: ${agents.length} · tarefas: ${db.tasks.length} (${db.tasks.filter((t) => OPEN.has(t.state)).length} abertas)`);
   notes.forEach((n) => console.log(`aviso: ${n}`));
   if (problems.length) { problems.forEach((p) => console.log(`ERRO: ${p}`)); process.exit(1); }
   console.log('doctor: ok');
@@ -394,6 +690,7 @@ function cmdDoctorGlobal() {
   for (const ev of Object.keys(HOOK_EVENTS)) if (!JSON.stringify(st.hooks?.[ev] || '').includes('cpf-engine/cpf.mjs')) probs.push(`hook ${ev} ausente em ~/.claude/settings.json`);
   if (!/<!-- CPF:BEGIN/.test(fs.existsSync(path.join(home, 'CLAUDE.md')) ? fs.readFileSync(path.join(home, 'CLAUDE.md'), 'utf8') : '')) probs.push('núcleo ausente em ~/.claude/CLAUDE.md');
   for (const sk of GLOBAL_SKILLS) if (!fs.existsSync(path.join(home, 'skills', sk, 'SKILL.md'))) probs.push(`skill ${sk} ausente`);
+  if (!fs.existsSync(path.join(home, 'agents', 'cpf-pesquisador.md'))) probs.push('agentes cpf-* ausentes em ~/.claude/agents (rode install-global)');
   console.log(`projeto: ${ROOT} · dados do CPF: ${fs.existsSync(path.join(CPF, 'memory')) ? 'sim' : 'não (cpf init)'}${PROJECT_HAS_OWN ? ' · CPF próprio do projeto (hooks globais cedem a vez)' : ''}`);
   if (probs.length) { probs.forEach((p) => console.log(`ERRO: ${p}`)); process.exit(1); }
   console.log('doctor (global): ok');
@@ -452,6 +749,11 @@ function cmdHook([event]) {
         // Só fala quando há algo a dizer: abaixo de 50% não gasta nenhum token.
         const c = measureContext(input.transcript_path); const lv = level(c.percent, c);
         if (lv.key !== 'normal' && lv.key !== 'desconhecido') console.log(`[CPF] ${fmtContext(c)}\n→ ${lv.msg}`);
+        const bud = config().routing.dailyBudgetUSD;
+        if (bud && config().routing.enabled) { const spent = spentToday(); if (spent >= bud && alertOnce(`${session}:budget`, now().slice(0, 10)))
+          console.log(`[CPF] Orçamento diário estimado atingido: ${fmtUSD(spent)} de ${fmtUSD(bud)} (sessões registradas hoje). Prefira agentes Haiku/Sonnet e leituras curtas; /model sonnet para o que não exige Opus.`); }
+        const tip = routeHint(input.prompt, c.model, session);
+        if (tip) console.log(`[CPF] ${tip}`);
         break;
       }
       case 'pre-compact': {
@@ -490,6 +792,7 @@ function cmdHook([event]) {
       }
       case 'stop': {
         if (input.stop_hook_active) break;
+        try { const tf = findTranscript(input.transcript_path); if (tf) recordUsage(tf); } catch { /* consumo é opcional */ }
         const c = measureContext(input.transcript_path); const lv = level(c.percent, c);
         const open = loadTasks().tasks.filter((t) => t.state === 'em-andamento');
         if ((lv.key === 'consolidar' || lv.key === 'preservar') && open.length && alertOnce(session, lv.key)) {
@@ -562,6 +865,11 @@ function cmdInstallGlobal() {
     const src = path.join(skillsSrc, sk);
     if (fs.existsSync(src)) fs.cpSync(src, path.join(home, 'skills', sk), { recursive: true });
   }
+  // Agentes do roteamento (cpf-*.md): genéricos, valem em qualquer projeto. Só os do CPF são sobrescritos.
+  const agentsSrc = path.join(ROOT, '.claude', 'agents');
+  const agents = fs.existsSync(agentsSrc) ? fs.readdirSync(agentsSrc).filter((f) => /^cpf-.*\.md$/.test(f)) : [];
+  if (agents.length) fs.mkdirSync(path.join(home, 'agents'), { recursive: true });
+  for (const a of agents) fs.copyFileSync(path.join(agentsSrc, a), path.join(home, 'agents', a));
   // Núcleo: entre marcadores, preservando o resto do CLAUDE.md pessoal.
   const core = fs.readFileSync(path.join(CPF, 'global', 'CLAUDE.md'), 'utf8').trim();
   const block = `<!-- CPF:BEGIN (gerado por cpf install-global; edite no repositório de origem) -->\n${core}\n<!-- CPF:END -->`;
@@ -585,7 +893,7 @@ function cmdInstallGlobal() {
   const version = sh('git rev-parse --short HEAD');
   const prev = readJSON(path.join(engine, 'install.json'), {});
   writeJSON(path.join(engine, 'install.json'), { source: source || prev.source || '', version: version || '', installedAt: now(), previousVersion: prev.version || '' });
-  console.log(`CPF global instalado em ${home}: motor, ${GLOBAL_SKILLS.length} skills, núcleo no CLAUDE.md (entre marcadores) e hooks no settings.json.`);
+  console.log(`CPF global instalado em ${home}: motor, ${GLOBAL_SKILLS.length} skills, ${agents.length} agentes, núcleo no CLAUDE.md (entre marcadores) e hooks no settings.json.`);
 }
 
 // ---------- atualização automática (modo global) ----------
@@ -639,6 +947,9 @@ const HELP = `CPF — Claude Productivity Framework
   checkpoint check <id>          confere se todas as seções estão preenchidas (sai 2 se faltar)
   checkpoint show [id]           mostra o checkpoint (o mais recente sem id)
   context [--transcript f]       ocupação do contexto (métrica real; janela de config.json se a statusline não rodou)
+  route "<pedido>" [--local] [--model m] [--json]   classifica o pedido (baixa/média/alta) e indica modelo e agente (regras; --local consulta o Ollama)
+  usage [--history|--save|--json] [--transcript f]   consumo por modelo e por agente (inclui subagentes), custo estimado e economia × tudo em Opus
+  check [nome...] [--force]      roda as checagens (config.json → checks) e guarda o resultado pela versão dos arquivos: sem mudança, devolve o anterior sem rodar
   audit [--save] [--transcript f]  auditoria de desperdício da sessão (releituras, comandos repetidos, maiores saídas)
   init                           cria .claude/cpf/ (memória, tarefas, checkpoints) no projeto atual
   self-update                    baixa a versão mais nova da origem e reinstala (o hook faz isso sozinho a cada 24 h; CPF_AUTO_UPDATE=0 desliga)
@@ -653,6 +964,9 @@ switch (cmd) {
   case 'checkpoint': cmdCheckpoint(args); break;
   case 'context': console.log(fmtContext(measureContext(parseArgs(args).opt.transcript))); break;
   case 'audit': cmdAudit(parseArgs(args).opt); break;
+  case 'route': await cmdRoute(args); break;
+  case 'usage': cmdUsage(parseArgs(args).opt); break;
+  case 'check': cmdCheck(args); break;
   case 'doctor': IS_GLOBAL ? cmdDoctorGlobal() : cmdDoctor(); break;
   case 'init': cmdInit(); break;
   case 'install-global': cmdInstallGlobal(); break;

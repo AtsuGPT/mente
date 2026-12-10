@@ -45,6 +45,7 @@ Os hooks medem: statusline oficial (CLI local) ou tokens reais da transcrição 
 - 50–70%: eficiência (trechos, respostas enxutas). 70–85%: checkpoint das tarefas abertas, consolidar. >85%: preservar estado, não iniciar trabalho longo, avisar o usuário.
 - Limites da conta (5h/7d) só existem via statusline do CLI. Sem ela, diga que não há acesso.
 - Subagente só quando o volume isolado compensa o custo de partida a frio; o usuário precisa pedir, salvo o `web-fetch`.
+- Roteamento (`cpf route`, `cpf usage`): o CPF recomenda modelo; delegação usa os agentes `cpf-*` (modelo fixo). Checagens com `cpf check` (reaproveita o que passou). Ver `.claude/cpf/README.md`.
 
 ## 6. Validar antes de dizer "pronto"
 Compare com o pedido original → rode as checagens que existem (`.claude/rules/coding.md`) → corrija → relate o que **não** foi testado. Escrever o código não é validar.
