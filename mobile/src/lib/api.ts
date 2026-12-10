@@ -152,6 +152,8 @@ export const api = {
   register: (input: { username: string; displayName: string; password: string }) =>
     request<TokenResponse>("/api/mobile/auth/register", { method: "POST", json: input }),
   me: () => request<{ user: User }>("/api/mobile/me"),
+  /** Invalida no servidor os tokens da pessoa (todos os aparelhos). */
+  logout: () => request<{ ok: true }>("/api/mobile/auth/logout", { method: "POST" }),
   deleteAccount: (senha: string) => request<{ ok: true }>("/api/mobile/me/apagar", { method: "POST", json: { senha } }),
 
   /** "Como a Kally te conhece": o perfil da própria pessoa. */
