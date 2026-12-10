@@ -12,12 +12,14 @@ Um conjunto de arquivos, scripts e hooks do Claude Code que faz cada sessão: (1
 .claude/
 ├── CLAUDE.md                 núcleo (sempre carregado; ≤120 linhas) + @import das preferências
 ├── settings.json             hooks (SessionStart, UserPromptSubmit, PreCompact, Stop) e statusline
+├── agents/cpf-*.md          5 agentes do roteamento, cada um com modelo e ferramentas fixos (vão para o global também)
 ├── rules/coding.md           padrões e checagens de código — carrega só ao tocar src/, mobile/src/, tests/, prisma/, scripts/
 ├── skills/cpf-*/SKILL.md     7 procedimentos sob demanda (só a descrição fica no contexto)
 └── cpf/
     ├── README.md             este documento
     ├── CHANGELOG.md          mudanças do próprio framework, com motivo
-    ├── config.json           janela de contexto presumida e limites de alerta
+    ├── config.json           janela de contexto, limites de alerta, routing (modelos, preços, orçamento) e checks
+    ├── usage/history.json    consumo por sessão salvo com `usage --save` (tokens reais, custo estimado)
     ├── memory/               USER_PREFERENCES · PROJECT_STATE · DECISIONS · KNOWLEDGE (permanente)
     ├── tasks/tasks.json      registro de tarefas (temporário, gerido pelo CLI)
     ├── checkpoints/T-NNN.md  um checkpoint por tarefa (o Git guarda o histórico)
@@ -41,22 +43,45 @@ Permanente × temporário: `memory/` guarda o que vale para sempre (preferência
 | `checkpoint show [T-001]` | retomar |
 | `context` | ocupação do contexto agora |
 | `audit [--save]` | auditoria de desperdício da sessão |
+| `route "<pedido>" [--local] [--model m] [--json]` | classifica o pedido (baixa/média/alta) e indica modelo da conversa e agente para delegar |
+| `usage [--history\|--save\|--json]` | consumo por modelo e por agente (inclui subagentes), custo estimado, economia × tudo em Opus |
+| `check [nome] [--force]` | roda typecheck/testes; sem mudança nos arquivos da checagem, devolve o "passou" anterior sem rodar |
 | `doctor` | valida estrutura, hooks, skills, orçamentos de tamanho e tarefas |
 
-Testes: `node .claude/cpf/tests/run.mjs` (10 cenários, incluindo interrupção e compactação simuladas).
+Testes: `node .claude/cpf/tests/run.mjs` (21 cenários, incluindo interrupção e compactação simuladas, Ollama falso e cache de checagens).
 
 ## Hooks
 
 | Evento | O que faz | Custo de contexto |
 | --- | --- | --- |
 | SessionStart (startup, resume, clear, compact) | briefing: tarefas abertas, próxima ação do último checkpoint, aviso de contexto | ~5–15 linhas, só quando há algo |
-| UserPromptSubmit | mede o contexto; **só fala acima de 50%** | zero abaixo de 50% |
+| UserPromptSubmit | mede o contexto (**só fala acima de 50%**); dica de roteamento e aviso de orçamento, cada um no máximo 1 vez por sessão | zero no caso comum; ~60 tokens quando dá dica |
 | PreCompact | grava `.state/pre-compact.md` (git status, tarefas, último pedido) e diz ao resumo o que preservar | 1 linha para o resumo |
-| Stop | contexto ≥70% + tarefa em andamento sem checkpoint há 15 min → impede o fim do turno uma vez e pede o checkpoint | só quando dispara |
+| Stop | grava o consumo da sessão em `.state/usage/`; contexto ≥70% + tarefa em andamento sem checkpoint há 15 min → impede o fim do turno uma vez e pede o checkpoint | só quando dispara |
 | statusline | mostra modelo, contexto, limites 5h/7d e tarefa ativa; grava esses números oficiais em `.state/` | nenhum (fica fora do contexto) |
 
 Os hooks nunca derrubam a sessão: erros vão para `.state/hook-errors.log` e o script sai limpo.
 Eles convivem com os hooks globais do ambiente (a checagem de git no Stop, por exemplo); o Claude Code roda todos.
+
+## Roteamento de modelos e economia de tokens (T-007)
+O que dá e o que não dá para fazer, pela documentação do Claude Code:
+- **O modelo da conversa não muda sozinho.** Nenhum hook troca o modelo de um turno; só `/model`, `--model` ou o `settings`. O CPF **recomenda** (`route`, dica do hook) e nunca sugere trocar no meio de um trabalho, porque o cache é por modelo e se perde na troca.
+- **O roteamento real é na delegação.** Os agentes `cpf-*` têm modelo e ferramentas fixos no frontmatter:
+
+| Agente | Modelo | Pode | Para quê |
+| --- | --- | --- | --- |
+| `cpf-pesquisador` | haiku | ler, buscar, web | leitura pesada que encheria a conversa; devolve resumo com `caminho:linha` |
+| `cpf-documentador` | haiku | ler, editar docs | README, docs, CHANGELOG a partir do que já foi decidido |
+| `cpf-implementador` | sonnet | ler, editar, Bash | executar uma especificação e rodar as checagens |
+| `cpf-revisor` | sonnet | ler, Bash (sem editar) | segunda leitura de um diff antes do commit |
+| `cpf-arquiteto` | opus | ler, web (sem editar) | planejar mudança grande quando a conversa não está em Opus |
+
+- **Delegar tem custo fixo:** cada subagente começa do zero (medido: 55–160 mil tokens de cache na partida). Compensa para leitura grande, não para 1–2 buscas. O hook só sugere delegar leitura/documentação numa sessão Opus, com essa ressalva.
+- **Modelos locais (Ollama) não rodam como agentes do Claude Code** (a documentação não suporta modelos que não sejam Claude). Servem só como classificador opcional: `route --local`, com `routing.localClassifier` na config. Na nuvem não há Ollama: o `route` avisa e usa as regras.
+
+Configuração (`config.json → routing`): `enabled` (false cala tudo), `byLevel` e `byRole` (modelo por nível e por papel; o `doctor` avisa se divergir do agente), `opusMinLevel` (abaixo dele o `route` nunca indica Opus), `dailyBudgetUSD` (null = sem orçamento), `prices` (com data; o `usage` avisa quando passar de 60 dias), `localClassifier`. Checagens: `config.json → checks` (`run`, `paths`, `cwd`).
+
+Desligar: `routing.enabled=false`. Forçar: `route --model <m>`, `/model`, ou chamar o agente que quiser.
 
 ## Métricas: o que é real e o que é estimado
 "100%" = ponto da **compactação automática**, a mesma base que a statusline usa. O limite vem da primeira fonte disponível:

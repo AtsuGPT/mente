@@ -258,7 +258,7 @@ test('hook user-prompt: dica de roteamento só quando muda algo, 1 vez por sess�
     fs.writeFileSync(f, JSON.stringify({ type: 'assistant', message: { model, usage: { input_tokens: 10, cache_read_input_tokens: 1000, output_tokens: 10 }, content: [] } }) + '\n'); return f; };
   const hook = (prompt, model, session = 's1') => cpf(['hook', 'user-prompt'], { input: { session_id: session, prompt, transcript_path: mk(model) }, extraEnv: { CPF_STATE_DIR: st, CPF_CONTEXT_WINDOW: '1000000' } }).out;
   assert.equal(hook('corrige o botão do perfil', 'claude-opus-5-5'), '', 'pedido médio: calado');
-  assert.match(hook('onde fica o componente do feed?', 'claude-opus-5-5'), /delegue ao agente cpf-pesquisador \(haiku\)/);
+  assert.match(hook('onde fica o componente do feed?', 'claude-opus-5-5'), /delegar ao agente cpf-pesquisador \(haiku\)/);
   assert.equal(hook('onde fica o serviço de memória?', 'claude-opus-5-5'), '', 'mesma dica não repete na sessão');
   assert.equal(hook('onde fica o feed?', 'claude-sonnet-5-5', 's2'), '', 'sessão já leve: não sugere delegar');
   assert.match(hook('refatora a arquitetura da memória', 'claude-sonnet-5-5', 's2'), /\/model opus/);

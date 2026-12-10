@@ -2,6 +2,11 @@
 
 Toda mudança no framework (núcleo, hooks, scripts, skills, orçamentos) com o motivo. Mais recente em cima.
 
+## 2026-12-10 — T-007, módulo 7: documentação do roteamento
+- README do CPF: seção "Roteamento de modelos e economia de tokens" (o que dá e o que não dá, tabela dos agentes, custo fixo da delegação, Ollama só como classificador, configuração e como desligar), comandos `route`/`usage`/`check`, hooks e mapa atualizados.
+- Núcleo do projeto e núcleo global: 1 linha cada em §5 apontando `route`, `usage`, agentes `cpf-*` e `check`. `rules/coding.md`: atalho `cpf check`.
+- A dica de delegação do hook passa a pedir que o Claude **ofereça** a delegação ao usuário, porque o núcleo §5 exige o pedido dele para subagente.
+
 ## 2026-12-10 — T-007, módulo 6: `cpf check` (checagens sem IA, com cache)
 - `cpf check [nome...]` roda as checagens de `config.json → checks` (`run`, `paths`, `cwd`; sem config, usa `typecheck/test/lint` do `package.json`). A chave é o conteúdo dos caminhos da checagem (árvore no HEAD + diff + arquivos novos): sem mudança, devolve "passou" sem rodar; mudança fora dos caminhos não invalida. Na conversa entram só as últimas linhas (3 se passou, até 40 se falhou); o log inteiro fica em `.state/checks/`.
 - Só "passou" é reaproveitado: uma falha pode ser do ambiente (ex.: container sem `node_modules`), que a chave não enxerga, então falha sempre roda de novo.
