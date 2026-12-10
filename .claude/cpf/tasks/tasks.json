@@ -296,6 +296,54 @@
         "2026-12-10T12:24:52Z Plano aprovado pelo usuário em 2026-12-10; implementação numa sessão nova",
         "2026-12-10T12:34:01Z Etapa 3 pronta em 7 commits (route, hook, agentes, usage, check, docs); 21 testes"
       ]
+    },
+    {
+      "id": "T-008",
+      "title": "Kally inteligente: comprovação de aprendizagem e pedagogia adaptativa",
+      "goal": "A Kally só registra domínio com evidência independente, mede dimensões com incerteza, escolhe a estratégia de ensino, detecta concepções equivocadas e mostra o contexto que usou",
+      "priority": "alta",
+      "class": "complexa",
+      "state": "pendente",
+      "expected": "Etapas commitadas no ramo claude/kally-inteligente, PR aberto, bancadas antes/depois com números reais",
+      "deps": [],
+      "steps": [
+        {
+          "text": "Ambiente de avaliação (banco separado, site de teste) e bancadas de base (medição antes)",
+          "done": false
+        },
+        {
+          "text": "Dados confiáveis: nota do quiz no servidor, conceito identificado por vetor, sabatina grava",
+          "done": false
+        },
+        {
+          "text": "Sondas e correção com rubrica + bancada de calibração do avaliador",
+          "done": false
+        },
+        {
+          "text": "Dimensões com incerteza, Learning Gate e revisão espaçada nova",
+          "done": false
+        },
+        {
+          "text": "Motor pedagógico e concepções equivocadas",
+          "done": false
+        },
+        {
+          "text": "Grafo de conceitos com pré-requisitos moles",
+          "done": false
+        },
+        {
+          "text": "Inspetor de contexto (rastro do turno)",
+          "done": false
+        },
+        {
+          "text": "Medição final antes/depois, documentação e PR",
+          "done": false
+        }
+      ],
+      "next": "Etapa 1: subir Postgres de avaliação (porta separada) e site de teste",
+      "blocker": "",
+      "created": "2026-12-10T13:16:13Z",
+      "updated": "2026-12-10T13:16:13Z"
     }
   ]
 }
