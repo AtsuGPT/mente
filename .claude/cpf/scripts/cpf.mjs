@@ -50,7 +50,7 @@ const ROUTING_DEFAULT = {
   opusMinLevel: 'alta',
   dailyBudgetUSD: null,
   prices: {
-    date: '2026-11-03', source: 'tabela de preços da API Anthropic (US$/milhão de tokens)', cacheWriteFactor: 1.25,
+    date: '2026-11-03', source: 'tabela de preços da API Anthropic (US$/milhão de tokens)', cacheWriteFactor: 1.25, cacheWrite1hFactor: 2,
     models: { opus: { input: 4, output: 20, cacheRead: 0.2 }, sonnet: { input: 2, output: 10, cacheRead: 0.1 }, haiku: { input: 0.1, output: 0.5, cacheRead: null } },
   },
   localClassifier: { enabled: false, provider: 'ollama', url: 'http://localhost:11434', model: 'qwen3', timeoutMs: 8000 },
@@ -302,11 +302,8 @@ function sessionUsage(file) {
   const tools = {}; const reads = {}; const cmds = {}; const big = []; const edited = new Set();
   const pending = new Map(); let redundantReads = 0;
   for (const e of entries(file)) {
-    if (e.type === 'assistant' && e.message?.usage) {
-      const u = e.message.usage;
-      if (e.isSidechain) { tot.sideTurns++; continue; }
-      tot.turns++; tot.input += u.input_tokens || 0; tot.cacheRead += u.cache_read_input_tokens || 0;
-      tot.cacheWrite += u.cache_creation_input_tokens || 0; tot.output += u.output_tokens || 0;
+    if (e.type === 'assistant' && e.message?.content) {
+      if (e.isSidechain) continue;
       for (const c of e.message.content || []) {
         if (c.type !== 'tool_use') continue;
         tools[c.name] = (tools[c.name] || 0) + 1;
@@ -329,6 +326,12 @@ function sessionUsage(file) {
         big.push({ chars: len, tool: use?.name || '?', what: (use?.input?.file_path || use?.input?.command || use?.input?.pattern || '').toString().slice(0, 90) });
       }
     }
+  }
+  // Totais por resposta da API (message.id), não por linha: uma resposta ocupa várias linhas e repetiria o usage.
+  for (const r of usageRecords(file)) {
+    if (r.side) { tot.sideTurns++; continue; }
+    const u = r.usage; tot.turns++; tot.input += u.input_tokens || 0; tot.cacheRead += u.cache_read_input_tokens || 0;
+    tot.cacheWrite += u.cache_creation_input_tokens || 0; tot.output += u.output_tokens || 0;
   }
   big.sort((a, b) => b.chars - a.chars);
   const repeatedReads = Object.entries(reads).filter(([, n]) => n > 1);
@@ -361,6 +364,115 @@ function cmdAudit(opt) {
     const out = path.join(P.logs, `${now().slice(0, 10)}-auditoria.md`);
     fs.writeFileSync(out, txt + '\n'); console.log(`salvo em ${path.relative(ROOT, out)}`);
   } else console.log(txt);
+}
+
+// ---------- consumo por modelo e por agente (cpf usage) ----------
+// Uma resposta da API vira várias linhas na transcrição (uma por bloco de conteúdo) com o mesmo usage: conta uma vez por message.id.
+function usageRecords(file) {
+  const byId = new Map(); let i = 0;
+  for (const e of entries(file)) {
+    if (e.type !== 'assistant' || !e.message?.usage) continue;
+    byId.set(e.message.id || e.requestId || `linha-${i++}`, { model: e.message.model || '', usage: e.message.usage, at: e.timestamp, side: !!e.isSidechain, content: e.message.content || [] });
+  }
+  return [...byId.values()];
+}
+const emptyAgg = () => ({ calls: 0, input: 0, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0, output: 0, first: null, last: null, model: '' });
+function addUsage(a, rec) {
+  const u = rec.usage; a.calls++; a.input += u.input_tokens || 0; a.cacheRead += u.cache_read_input_tokens || 0; a.output += u.output_tokens || 0;
+  const cw = u.cache_creation_input_tokens || 0; const h1 = Math.min(cw, u.cache_creation?.ephemeral_1h_input_tokens || 0);
+  a.cacheWrite += cw; a.cacheWrite1h += h1; a.model ||= rec.model;
+  if (rec.at) { if (!a.first || rec.at < a.first) a.first = rec.at; if (!a.last || rec.at > a.last) a.last = rec.at; }
+  return a;
+}
+// Custo estimado em US$ (equivalente de API). asFamily recalcula como se fosse outro modelo (ex.: "tudo em Opus").
+function costOf(a, asFamily) {
+  const pr = config().routing.prices; const fam = asFamily || modelFamily(a.model); const p = pr.models[fam];
+  if (!p) return { usd: null, notes: [`sem preço para "${a.model || fam || '?'}"`] };
+  const notes = []; let cr = p.cacheRead;
+  if (cr == null) { cr = p.input * 0.1; notes.push(`cache lido do ${fam} sem preço na tabela: usei 10% da entrada`); }
+  const w5 = a.cacheWrite - a.cacheWrite1h;
+  const usd = (a.input * p.input + a.cacheRead * cr + w5 * p.input * pr.cacheWriteFactor + a.cacheWrite1h * p.input * (pr.cacheWrite1hFactor || 2) + a.output * p.output) / 1e6;
+  return { usd, notes };
+}
+// Consumo de uma sessão: conversa principal por modelo + cada subagente (transcrição própria em <sessão>/subagents/).
+function sessionBreakdown(file) {
+  const rows = new Map(); const key = (who, model) => `${who}\u0000${modelFamily(model) || model}`;
+  const put = (who, rec) => { const k = key(who, rec.model); if (!rows.has(k)) rows.set(k, { who, ...emptyAgg() }); addUsage(rows.get(k), rec); };
+  for (const rec of usageRecords(file)) put(rec.side ? 'subagente (na transcrição principal)' : 'principal', rec);
+  const subDir = path.join(file.replace(/\.jsonl$/, ''), 'subagents');
+  let subagents = 0;
+  if (fs.existsSync(subDir)) for (const f of fs.readdirSync(subDir).filter((x) => x.endsWith('.jsonl'))) {
+    // .meta.json: formato não documentado; aceita os nomes de campo prováveis e cai em "subagente".
+    const meta = readJSON(path.join(subDir, f.replace(/\.jsonl$/, '.meta.json')), {});
+    const who = meta.agentType || meta.agent_type || meta.subagent_type || meta.subagentType || meta.type || meta.name || 'subagente';
+    const recs = usageRecords(path.join(subDir, f)); if (recs.length) subagents++;
+    for (const rec of recs) put(who, rec);
+  }
+  const list = [...rows.values()].map((r) => ({ ...r, cost: costOf(r), opusCost: costOf(r, 'opus'), seconds: r.first && r.last ? Math.round((Date.parse(r.last) - Date.parse(r.first)) / 1000) : null }));
+  list.sort((a, b) => (a.who === 'principal' ? -1 : b.who === 'principal' ? 1 : (b.cost.usd || 0) - (a.cost.usd || 0)));
+  const sum = (f) => list.reduce((s, r) => s + (f(r) || 0), 0);
+  return { session: path.basename(file, '.jsonl'), at: list.reduce((m, r) => (r.last && r.last > m ? r.last : m), ''), rows: list, subagents,
+    total: sum((r) => r.cost.usd), allOpus: sum((r) => r.opusCost.usd), unpriced: list.filter((r) => r.cost.usd == null).length,
+    notes: [...new Set(list.flatMap((r) => r.cost.notes))] };
+}
+const fmtN = (n) => (n || 0).toLocaleString('pt-BR');
+const fmtUSD = (v) => (v == null ? '—' : `US$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: v < 0.01 && v > 0 ? 4 : 2 })}`);
+const fmtDur = (s) => (s == null ? '—' : s < 90 ? `${s} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`);
+function priceAgeNote() {
+  const d = config().routing.prices.date; const days = Math.floor((Date.now() - Date.parse(d)) / 864e5);
+  return days > 60 ? `tabela de preços de ${d} (${days} dias): confira os preços atuais e atualize routing.prices` : '';
+}
+const usageDir = () => path.join(P.state, 'usage');
+// Grava o resumo da sessão (chamado pelo hook Stop): local, barato e idempotente por sessão.
+function recordUsage(file) {
+  const b = sessionBreakdown(file); if (!b.rows.length) return null;
+  const slim = { session: b.session, at: b.at || now(), total: b.total, allOpus: b.allOpus,
+    rows: b.rows.map((r) => ({ who: r.who, model: r.model, calls: r.calls, input: r.input, cacheRead: r.cacheRead, cacheWrite: r.cacheWrite, output: r.output, usd: r.cost.usd })) };
+  writeJSON(path.join(usageDir(), `${b.session}.json`), slim); return slim;
+}
+// Histórico: sessões gravadas localmente (.state/usage) + as salvas no Git (usage/history.json), sem duplicar.
+function usageHistory() {
+  const all = new Map();
+  for (const s of readJSON(path.join(CPF, 'usage', 'history.json'), { sessions: [] }).sessions) all.set(s.session, s);
+  if (fs.existsSync(usageDir())) for (const f of fs.readdirSync(usageDir()).filter((x) => x.endsWith('.json'))) { const s = readJSON(path.join(usageDir(), f), null); if (s?.session) all.set(s.session, s); }
+  return [...all.values()].sort((a, b) => String(a.at).localeCompare(String(b.at)));
+}
+function spentToday() {
+  const day = now().slice(0, 10);
+  return usageHistory().filter((s) => String(s.at).slice(0, 10) === day).reduce((t, s) => t + (s.total || 0), 0);
+}
+function cmdUsage(opt) {
+  const age = priceAgeNote(); const pr = config().routing.prices;
+  if (opt.history) {
+    const h = usageHistory(); if (!h.length) return console.log('Sem histórico ainda (o hook Stop grava cada sessão; usage --save guarda no Git).');
+    const days = new Map();
+    for (const s of h) { const d = String(s.at).slice(0, 10); const x = days.get(d) || { n: 0, usd: 0, opus: 0, models: {} }; x.n++; x.usd += s.total || 0; x.opus += s.allOpus || 0;
+      for (const r of s.rows || []) x.models[modelFamily(r.model) || r.model] = (x.models[modelFamily(r.model) || r.model] || 0) + (r.usd || 0); days.set(d, x); }
+    const out = [`# Histórico de uso (custo estimado, tabela de ${pr.date})`, '', '| Dia | Sessões | Custo est. | Tudo em Opus | Por modelo |', '| --- | --- | --- | --- | --- |'];
+    for (const [d, x] of days) out.push(`| ${d} | ${x.n} | ${fmtUSD(x.usd)} | ${fmtUSD(x.opus)} | ${Object.entries(x.models).map(([m, v]) => `${m} ${fmtUSD(v)}`).join(' · ')} |`);
+    const b = config().routing.dailyBudgetUSD; if (b) out.push('', `Orçamento diário: ${fmtUSD(b)} · hoje: ${fmtUSD(spentToday())}`);
+    if (age) out.push('', `Aviso: ${age}.`);
+    return console.log(out.join('\n'));
+  }
+  const f = findTranscript(opt.transcript); if (!f) die('transcrição não encontrada (use --transcript <arquivo.jsonl>)');
+  const b = sessionBreakdown(f);
+  if (opt.json) return console.log(JSON.stringify(b));
+  if (opt.save) {
+    const hf = path.join(CPF, 'usage', 'history.json'); const h = readJSON(hf, { note: 'Gerado por cpf usage --save: consumo por sessão (tokens reais, custo estimado).', sessions: [] });
+    const slim = recordUsage(f); if (slim) { h.sessions = h.sessions.filter((s) => s.session !== slim.session).concat(slim); writeJSON(hf, h); }
+    console.log(`salvo em ${path.relative(ROOT, hf)}`); return;
+  }
+  const saved = b.allOpus - b.total;
+  const out = [`# Uso da sessão ${b.session.slice(0, 8)} — tokens reais; custo é ESTIMATIVA (equivalente de API, tabela de ${pr.date})`, '',
+    '| Quem | Modelo | Chamadas | Entrada | Cache lido | Cache gravado | Saída | Duração | Custo est. |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+    ...b.rows.map((r) => `| ${r.who} | ${modelFamily(r.model) || r.model || '?'} | ${r.calls} | ${fmtN(r.input)} | ${fmtN(r.cacheRead)} | ${fmtN(r.cacheWrite)} | ${fmtN(r.output)} | ${fmtDur(r.seconds)} | ${fmtUSD(r.cost.usd)} |`), '',
+    `Total: ${fmtUSD(b.total)} · se tudo fosse Opus: ${fmtUSD(b.allOpus)} · economia estimada: ${fmtUSD(saved)}${b.allOpus ? ` (${Math.round((saved / b.allOpus) * 100)}%)` : ''}`,
+    `Subagentes com transcrição própria: ${b.subagents}.`];
+  const bud = config().routing.dailyBudgetUSD; if (bud) out.push(`Orçamento diário: ${fmtUSD(bud)} · hoje (sessões registradas): ${fmtUSD(spentToday())}`);
+  const notes = [...b.notes, ...(age ? [age] : []), 'assinatura do claude.ai não cobra por token: o custo é referência para comparar modos, não fatura',
+    '"tudo em Opus" reprecifica os mesmos tokens; um Opus teria gasto outra quantidade'];
+  out.push('', 'Observações:', ...notes.map((n) => `- ${n}`));
+  console.log(out.join('\n'));
 }
 
 // ---------- roteamento de modelos (classificador por regras, sem IA) ----------
@@ -587,6 +699,9 @@ function cmdHook([event]) {
         // Só fala quando há algo a dizer: abaixo de 50% não gasta nenhum token.
         const c = measureContext(input.transcript_path); const lv = level(c.percent, c);
         if (lv.key !== 'normal' && lv.key !== 'desconhecido') console.log(`[CPF] ${fmtContext(c)}\n→ ${lv.msg}`);
+        const bud = config().routing.dailyBudgetUSD;
+        if (bud && config().routing.enabled) { const spent = spentToday(); if (spent >= bud && alertOnce(`${session}:budget`, now().slice(0, 10)))
+          console.log(`[CPF] Orçamento diário estimado atingido: ${fmtUSD(spent)} de ${fmtUSD(bud)} (sessões registradas hoje). Prefira agentes Haiku/Sonnet e leituras curtas; /model sonnet para o que não exige Opus.`); }
         const tip = routeHint(input.prompt, c.model, session);
         if (tip) console.log(`[CPF] ${tip}`);
         break;
@@ -627,6 +742,7 @@ function cmdHook([event]) {
       }
       case 'stop': {
         if (input.stop_hook_active) break;
+        try { const tf = findTranscript(input.transcript_path); if (tf) recordUsage(tf); } catch { /* consumo é opcional */ }
         const c = measureContext(input.transcript_path); const lv = level(c.percent, c);
         const open = loadTasks().tasks.filter((t) => t.state === 'em-andamento');
         if ((lv.key === 'consolidar' || lv.key === 'preservar') && open.length && alertOnce(session, lv.key)) {
@@ -782,6 +898,7 @@ const HELP = `CPF — Claude Productivity Framework
   checkpoint show [id]           mostra o checkpoint (o mais recente sem id)
   context [--transcript f]       ocupação do contexto (métrica real; janela de config.json se a statusline não rodou)
   route "<pedido>" [--local] [--model m] [--json]   classifica o pedido (baixa/média/alta) e indica modelo e agente (regras; --local consulta o Ollama)
+  usage [--history|--save|--json] [--transcript f]   consumo por modelo e por agente (inclui subagentes), custo estimado e economia × tudo em Opus
   audit [--save] [--transcript f]  auditoria de desperdício da sessão (releituras, comandos repetidos, maiores saídas)
   init                           cria .claude/cpf/ (memória, tarefas, checkpoints) no projeto atual
   self-update                    baixa a versão mais nova da origem e reinstala (o hook faz isso sozinho a cada 24 h; CPF_AUTO_UPDATE=0 desliga)
@@ -797,6 +914,7 @@ switch (cmd) {
   case 'context': console.log(fmtContext(measureContext(parseArgs(args).opt.transcript))); break;
   case 'audit': cmdAudit(parseArgs(args).opt); break;
   case 'route': await cmdRoute(args); break;
+  case 'usage': cmdUsage(parseArgs(args).opt); break;
   case 'doctor': IS_GLOBAL ? cmdDoctorGlobal() : cmdDoctor(); break;
   case 'init': cmdInit(); break;
   case 'install-global': cmdInstallGlobal(); break;

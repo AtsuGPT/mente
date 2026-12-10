@@ -280,6 +280,44 @@ test('doctor: agentes cpf-* com frontmatter inválido reprovam e modelo divergen
   assert.match(cpf(['doctor']).out, /agentes cpf: 5/);
 });
 
+test('usage: conta cada resposta uma vez, soma subagentes, estima custo e grava histórico e orçamento', () => {
+  const st = path.join(TMP, 'usage-state'); const ex = { CPF_STATE_DIR: st };
+  const dir = path.join(TMP, 'proj-usage'); fs.mkdirSync(path.join(dir, 'sess1/subagents'), { recursive: true });
+  const at = new Date().toISOString();
+  const a = (id, model, u, extra = {}) => JSON.stringify({ type: 'assistant', timestamp: at, message: { id, model, usage: u, content: [] }, ...extra });
+  // Resposta m1 em 2 linhas (2 blocos) com o mesmo usage: conta 1 vez. 1 milhão de entrada Opus = US$ 4.
+  fs.writeFileSync(path.join(dir, 'sess1.jsonl'), [
+    a('m1', 'claude-opus-5-5', { input_tokens: 1e6, output_tokens: 0 }), a('m1', 'claude-opus-5-5', { input_tokens: 1e6, output_tokens: 0 }),
+    a('m2', 'claude-opus-5-5', { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 1e6, cache_creation: { ephemeral_1h_input_tokens: 1e6 } }),
+  ].join('\n') + '\n');
+  // Subagente Haiku: 1 milhão de entrada (US$ 0,10) + 1 milhão de cache lido (sem preço na tabela: 10% da entrada = US$ 0,01).
+  fs.writeFileSync(path.join(dir, 'sess1/subagents/agent-x.jsonl'), a('s1', 'claude-haiku-5-5', { input_tokens: 1e6, cache_read_input_tokens: 1e6, output_tokens: 0 }) + '\n');
+  fs.writeFileSync(path.join(dir, 'sess1/subagents/agent-x.meta.json'), JSON.stringify({ agentType: 'cpf-pesquisador' }));
+  const tf = path.join(dir, 'sess1.jsonl');
+  const b = JSON.parse(cpf(['usage', '--json', '--transcript', tf], { extraEnv: ex }).out);
+  const main = b.rows.find((r) => r.who === 'principal'); const sub = b.rows.find((r) => r.who === 'cpf-pesquisador');
+  assert.equal(main.calls, 2, 'm1 repetida conta uma vez'); assert.equal(main.input, 1e6);
+  assert.ok(Math.abs(main.cost.usd - (4 + 8)) < 1e-9, `gravação de 1 h custa 2× a entrada (${main.cost.usd})`);
+  assert.ok(Math.abs(sub.cost.usd - 0.11) < 1e-9, `haiku ${sub.cost.usd}`); assert.ok(b.notes.some((n) => /10% da entrada/.test(n)));
+  assert.ok(Math.abs(sub.opusCost.usd - 4.2) < 1e-9, 'mesmos tokens a preço de Opus'); assert.equal(b.subagents, 1);
+  const txt = cpf(['usage', '--transcript', tf], { extraEnv: ex }).out;
+  assert.match(txt, /cpf-pesquisador \| haiku/); assert.match(txt, /economia estimada: US\$ 4,09/); assert.match(txt, /ESTIMATIVA/);
+  // audit também conta por resposta.
+  assert.match(cpf(['audit', '--transcript', tf], { extraEnv: ex }).out, /Respostas: 2 /);
+  // Stop grava o resumo local; orçamento estourado avisa 1 vez por sessão no user-prompt.
+  cpf(['hook', 'stop'], { input: { session_id: 'u1', transcript_path: tf }, extraEnv: ex });
+  assert.ok(fs.existsSync(path.join(st, 'usage/sess1.json')));
+  const cfgF = path.join(TMP, '.claude/cpf/config.json'); const orig = fs.readFileSync(cfgF, 'utf8');
+  fs.writeFileSync(cfgF, JSON.stringify({ ...JSON.parse(orig), routing: { dailyBudgetUSD: 5 } }));
+  const up = () => cpf(['hook', 'user-prompt'], { input: { session_id: 'u1', prompt: 'corrige x', transcript_path: tf }, extraEnv: { ...ex, CPF_CONTEXT_WINDOW: '1e9' } }).out;
+  assert.match(up(), /Orçamento diário estimado atingido: US\$ 12,11 de US\$ 5,00/); assert.doesNotMatch(up(), /Orçamento/);
+  assert.match(cpf(['usage', '--history'], { extraEnv: ex }).out, /\| 1 \| US\$ 12,11 \|/);
+  fs.writeFileSync(cfgF, orig);
+  // --save leva a sessão para o Git (usage/history.json) sem duplicar.
+  cpf(['usage', '--save', '--transcript', tf], { extraEnv: ex }); cpf(['usage', '--save', '--transcript', tf], { extraEnv: ex });
+  assert.equal(JSON.parse(fs.readFileSync(path.join(TMP, '.claude/cpf/usage/history.json'), 'utf8')).sessions.length, 1);
+});
+
 test('doctor: estrutura real do repositório passa', () => {
   const r = spawnSync('node', [path.join(SRC, 'cpf/scripts/cpf.mjs'), 'doctor'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stdout + r.stderr);

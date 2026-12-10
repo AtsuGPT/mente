@@ -2,6 +2,13 @@
 
 Toda mudança no framework (núcleo, hooks, scripts, skills, orçamentos) com o motivo. Mais recente em cima.
 
+## 2026-12-10 — T-007, módulo 5: `cpf usage` (consumo por modelo e agente) e correção da contagem do `audit`
+- `cpf usage`: tabela por quem gastou (conversa principal e cada subagente, lido de `<sessão>/subagents/`) e por modelo — chamadas, entrada, cache lido/gravado, saída, duração e custo **estimado** (tabela de preços da config, gravação de cache de 1 h a 2× a entrada); total, "se tudo fosse Opus" e economia estimada. `--history` agrega por dia; `--save` guarda a sessão em `usage/history.json` (Git). O hook `Stop` grava o resumo local em `.state/usage/` a cada turno.
+- Orçamento: com `routing.dailyBudgetUSD`, o hook `user-prompt` avisa 1 vez por sessão quando o gasto estimado do dia passa do limite.
+- Correção: uma resposta da API ocupa várias linhas na transcrição (uma por bloco) com o mesmo `usage`; o `audit` somava todas e inflava os números (nesta sessão, 60 linhas para 30 respostas). Agora conta por `message.id`.
+- Desvio do plano: sem hook `SubagentStop`; o `Stop` lê as transcrições dos subagentes e cobre o mesmo dado com um hook a menos. O formato do `.meta.json` dos subagentes não é documentado: o nome do agente é lido de campos prováveis e, sem eles, aparece "subagente".
+- Motivo: plano da T-007. `cpf-wrapup` passa a rodar `usage` e `usage --save`. Testes: 20.
+
 ## 2026-12-10 — T-007, módulo 4: agentes `cpf-*` com modelo e ferramentas fixos
 - `.claude/agents/`: `cpf-pesquisador` (haiku, só leitura), `cpf-documentador` (haiku, edita só documentação), `cpf-implementador` (sonnet, executa especificação e roda as checagens), `cpf-revisor` (sonnet, sem Edit/Write), `cpf-arquiteto` (opus, só leitura). Cada um devolve um resumo curto com `caminho:linha`, para o resultado pesar pouco na conversa principal.
 - `install-global` copia os agentes para `~/.claude/agents/` (só os `cpf-*`; os pessoais ficam); `doctor` confere frontmatter e avisa se o modelo do agente divergir de `routing.byRole`.
