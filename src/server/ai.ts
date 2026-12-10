@@ -35,7 +35,7 @@ export type AiOptions = {
    */
   target?: "local" | "remote" | "coding" | "api";
   /** target "api": o modelo e o jeito de pedir raciocínio dele. */
-  api?: { model: string; reasoning: "effort" | "toggle" };
+  api?: { model: string; reasoning: "effort" | "toggle"; limitUsd?: number };
   /** Cancela a resposta (a pessoa saiu ou o roteador desistiu do remoto). */
   signal?: AbortSignal;
   /** Liga (true) ou desliga (false) o raciocínio do modelo neste pedido; padrão: o do perfil. */
@@ -155,7 +155,7 @@ async function remoteRequest(messages: AiMessage[], options: AiOptions, stream: 
   const main = remoteConfig();
   const cfg: ApiProfile = profile === "light" ? lightConfig() : profile === "coding" ? codingConfig() : profile === "api" && options.api ? apiProfile(options.api) : main;
   if (profile === "api" && (!main.baseUrl || !main.apiKey)) throw new AiError("O provedor da API não está configurado.", 503);
-  if (profile === "api" && overBudget(cfg.model, apiLimitUsd(cfg.model))) throw new AiError(`${cfg.model} atingiu o teto de gasto do dia.`, 503);
+  if (profile === "api" && overBudget(cfg.model, options.api?.limitUsd ?? apiLimitUsd(cfg.model))) throw new AiError(`${cfg.model} atingiu o teto de gasto do dia.`, 503);
   if (profile === "main" && !main.enabled) throw new AiError("A Kally 32 não está configurada.", 503);
   if (profile === "main" && main.hosted && overBudget(main.model)) throw new AiError("A Kally 32 atingiu o teto de gasto do dia.", 503);
   if (profile === "coding" && !codingConfig().enabled) throw new AiError("O Kally Coding não está configurado (KALLY_CODING_*).", 503);

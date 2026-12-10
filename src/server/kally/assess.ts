@@ -1,5 +1,6 @@
 import "server-only";
 import { completeChat, type AiOptions } from "@/server/ai";
+import { dailyLimitUsd } from "@/server/ai/spend";
 
 /**
  * Comprovação de aprendizagem (Kally inteligente, 10/12/2026): sondas e correção.
@@ -96,10 +97,22 @@ const GRADER_SYSTEM = [
 ].join("\n");
 
 export type GraderTarget = Pick<AiOptions, "target" | "api" | "think">;
-/** Corretor padrão: escolhido na bancada (tests/bench-grade.ts). KALLY_GRADER_MODEL troca por um modelo do catálogo. */
+/** Reserva: o segundo colocado na bancada (acerto 0,89), de outro provedor. */
+export const GRADER_FALLBACK = "openai/gpt-6-luna";
+const graderApi = (model: string): GraderTarget => ({ target: "api", api: { model, reasoning: "effort", limitUsd: dailyLimitUsd() } });
+/**
+ * Corretor padrão: escolhido na bancada (tests/bench-grade.ts). KALLY_GRADER_MODEL troca por um modelo do catálogo.
+ * O teto é o geral do dia (KALLY_API_MAX_USD_PER_DAY), não o do Kally Coding: o DeepSeek é os dois, e o teto de
+ * US$ 0,30 dele deixava a correção sem modelo depois de algumas contas no mesmo dia (a resposta voltava sem evidência).
+ */
 export function graderTarget(): GraderTarget {
-  const model = (process.env.KALLY_GRADER_MODEL || "").trim();
-  return { target: "api", api: { model: model || GRADER_MODEL, reasoning: "effort" } };
+  return graderApi((process.env.KALLY_GRADER_MODEL || "").trim() || GRADER_MODEL);
+}
+/** A ordem de tentativa: o corretor e, se ele falhar (teto, resposta vazia, JSON quebrado), a reserva. */
+export function graderChain(target?: GraderTarget): GraderTarget[] {
+  if (target) return [target, target];
+  const first = graderTarget();
+  return first.api?.model === GRADER_FALLBACK ? [first, first] : [first, graderApi(GRADER_FALLBACK)];
 }
 
 const VERDICTS: Verdict[] = ["certo", "parcial", "errado"];
@@ -131,9 +144,8 @@ export function parseGrade(raw: string, grader: string, ms: number): Grade | nul
 }
 
 /** Corrige uma resposta. null se o corretor falhar (a resposta segue sem virar evidência). */
-export async function gradeAnswer(probe: Probe, answer: string, target: GraderTarget = graderTarget(), signal?: AbortSignal): Promise<Grade | null> {
+export async function gradeAnswer(probe: Probe, answer: string, target?: GraderTarget, signal?: AbortSignal): Promise<Grade | null> {
   const started = Date.now();
-  const grader = target.target === "api" ? target.api!.model : "remote";
   const content = [
     `TIPO: ${probe.kind}`,
     `ASSUNTO: ${probe.topic}`,
@@ -142,9 +154,10 @@ export async function gradeAnswer(probe: Probe, answer: string, target: GraderTa
     probe.criteria.length ? `CRITÉRIOS ESSENCIAIS: ${probe.criteria.map((c, i) => `(${i + 1}) ${c}`).join(" ")}` : "",
     `RESPOSTA DO ESTUDANTE: """${answer.slice(0, 3_000)}"""`,
   ].filter(Boolean).join("\n");
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (const t of graderChain(target)) {
+    const grader = t.target === "api" ? t.api!.model : "remote";
     try {
-      const raw = await completeChat([{ role: "system", content: GRADER_SYSTEM }, { role: "user", content }], { ...target, json: true, temperature: 0, maxTokens: 1_500, timeoutMs: 60_000, signal });
+      const raw = await completeChat([{ role: "system", content: GRADER_SYSTEM }, { role: "user", content }], { ...t, json: true, temperature: 0, maxTokens: 1_500, timeoutMs: 60_000, signal });
       const grade = parseGrade(raw, `${grader}:${GRADER_VERSION}`, Date.now() - started);
       if (grade) return grade;
     } catch (cause) {
@@ -171,18 +184,21 @@ export async function makeProbe(input: { kind: ProbeKind; topic: string; recent:
     input.misconception ? `CONCEPÇÃO EQUIVOCADA A TESTAR: ${input.misconception}` : "",
     `CONVERSA RECENTE (contexto):\n"""${input.recent.slice(-3_500)}"""`,
   ].filter(Boolean).join("\n");
-  try {
-    const raw = await completeChat([{ role: "system", content: PROBE_SYSTEM }, { role: "user", content }], { ...(input.target ?? graderTarget()), json: true, temperature: 0.3, maxTokens: 1_200, timeoutMs: 45_000, signal: input.signal });
-    const data = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1)) as { pergunta?: unknown; esperado?: unknown; criterios?: unknown };
-    const question = String(data.pergunta ?? "").trim();
-    const expected = String(data.esperado ?? "").trim();
-    if (question.length < 8 || !expected) return null;
-    const criteria = Array.isArray(data.criterios) ? data.criterios.map((c) => String(c).trim().slice(0, 160)).filter(Boolean).slice(0, 4) : [];
-    return { kind: input.kind, topic: input.topic, question: question.slice(0, 600), expected: expected.slice(0, 800), criteria };
-  } catch (cause) {
-    if (!input.signal?.aborted) console.warn("Kally sonda:", cause instanceof Error ? cause.message : cause);
-    return null;
+  for (const t of graderChain(input.target)) {
+    try {
+      const raw = await completeChat([{ role: "system", content: PROBE_SYSTEM }, { role: "user", content }], { ...t, json: true, temperature: 0.3, maxTokens: 1_200, timeoutMs: 45_000, signal: input.signal });
+      const data = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1)) as { pergunta?: unknown; esperado?: unknown; criterios?: unknown };
+      const question = String(data.pergunta ?? "").trim();
+      const expected = String(data.esperado ?? "").trim();
+      if (question.length < 8 || !expected) continue;
+      const criteria = Array.isArray(data.criterios) ? data.criterios.map((c) => String(c).trim().slice(0, 160)).filter(Boolean).slice(0, 4) : [];
+      return { kind: input.kind, topic: input.topic, question: question.slice(0, 600), expected: expected.slice(0, 800), criteria };
+    } catch (cause) {
+      if (input.signal?.aborted) return null;
+      console.warn("Kally sonda:", cause instanceof Error ? cause.message : cause);
+    }
   }
+  return null;
 }
 
 /**

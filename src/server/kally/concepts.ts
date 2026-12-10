@@ -3,7 +3,7 @@ import { Prisma } from "@/generated/prisma";
 import { db } from "@/lib/db";
 import { completeChat, embedDocuments, embedProfile } from "@/server/ai";
 import { remoteConfig } from "@/server/ai/remote";
-import { graderTarget } from "./assess";
+import { graderChain } from "./assess";
 import { cosineScore, sameDims, vectorParam } from "@/server/vectors";
 
 /**
@@ -68,24 +68,26 @@ const RELATIONS: Relation[] = ["mesmo", "parte_de", "contem", "prerequisito_do_n
 /** O modelo decide a relação do título novo com cada candidato. Sem modelo no ar: nada (o tópico nasce sozinho). */
 export async function relate(title: string, existing: { id: string; title: string }[]): Promise<{ id: string; relation: Relation; confidence: number }[]> {
   if (!existing.length || !remoteConfig().enabled) return [];
-  try {
-    const raw = await completeChat(
-      [
-        { role: "system", content: RELATION_SYSTEM },
-        { role: "user", content: `NOVO: ${title}\nEXISTENTES:\n${existing.map((e) => `- id ${e.id}: ${e.title}`).join("\n")}` },
-      ],
-      // O mesmo modelo do corretor: o principal falhava com JSON longo na bancada (tests/bench-grade.ts).
-      { ...graderTarget(), json: true, temperature: 0, maxTokens: 1_200, timeoutMs: 30_000 },
-    );
-    const data = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1)) as { relacoes?: { id?: unknown; relacao?: unknown; confianca?: unknown }[] };
-    const ids = new Set(existing.map((e) => e.id));
-    return (data.relacoes ?? [])
-      .filter((r) => typeof r.id === "string" && ids.has(r.id) && RELATIONS.includes(r.relacao as Relation))
-      .map((r) => ({ id: r.id as string, relation: r.relacao as Relation, confidence: Math.min(1, Math.max(0, Number(r.confianca) || 0.5)) }));
-  } catch (cause) {
-    console.warn("Kally conceitos:", cause instanceof Error ? cause.message : cause);
-    return [];
+  for (const t of graderChain()) {
+    try {
+      const raw = await completeChat(
+        [
+          { role: "system", content: RELATION_SYSTEM },
+          { role: "user", content: `NOVO: ${title}\nEXISTENTES:\n${existing.map((e) => `- id ${e.id}: ${e.title}`).join("\n")}` },
+        ],
+        // O mesmo modelo do corretor: o principal falhava com JSON longo na bancada (tests/bench-grade.ts).
+        { ...t, json: true, temperature: 0, maxTokens: 1_200, timeoutMs: 30_000 },
+      );
+      const data = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1)) as { relacoes?: { id?: unknown; relacao?: unknown; confianca?: unknown }[] };
+      const ids = new Set(existing.map((e) => e.id));
+      return (data.relacoes ?? [])
+        .filter((r) => typeof r.id === "string" && ids.has(r.id) && RELATIONS.includes(r.relacao as Relation))
+        .map((r) => ({ id: r.id as string, relation: r.relacao as Relation, confidence: Math.min(1, Math.max(0, Number(r.confianca) || 0.5)) }));
+    } catch (cause) {
+      console.warn("Kally conceitos:", cause instanceof Error ? cause.message : cause);
+    }
   }
+  return [];
 }
 
 /** O mesmo assunto, se o modelo disser com confiança (≥ 0,7). */
