@@ -2,8 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { copiedShare, parseGrade, type Grade } from "@/server/kally/assess";
 import { masteryState, nextStability, retentionEvidence, weightOf, type Evidence } from "@/server/kally/mastery";
-import { classifyReply, lastQuestion, nextProbeKind, shouldProbe, ASKS_TEST, type GateInput } from "@/server/kally/gate";
-import { choosePedagogy } from "@/server/kally/pedagogy";
+import { classifyReply, lastQuestion, nextProbeKind, shouldProbe, ASKS_TEST, CLAIMS, OFFER, type GateInput } from "@/server/kally/gate";
+import { choosePedagogy, type WorkCheck } from "@/server/kally/pedagogy";
 
 const day = (n: number) => new Date(Date.UTC(2026, 11, 1 + n));
 const ev = (o: Partial<Evidence> & Pick<Evidence, "dimension" | "score">): Evidence => ({ independence: "independente", difficulty: 2, confidence: 0.85, at: day(0), ...o });
@@ -145,4 +145,78 @@ test("pedagogia: a correção decide a estratégia", () => {
   assert.equal(choosePedagogy({ ...base, attempt: null, weakPrerequisite: "potências" })?.strategy, "pre-requisito");
   assert.equal(choosePedagogy({ ...base, attempt: null, kind: "esclarecimento" })?.strategy, "outra-representacao");
   assert.equal(choosePedagogy({ ...base, attempt: null, kind: "casual" }), null);
+});
+
+test("gate: impulso, afirmação de entendimento e erro no raciocínio pedem comprovação (bancada de 10/12)", () => {
+  // Acertou agora: a próxima pergunta vem já, mesmo com sonda recente.
+  assert.ok(shouldProbe(gate({ turnsSinceProbe: 1, justAnswered: "certo" })).probe);
+  // Repetiu a explicação: situação nova, que não dá para copiar.
+  assert.equal(shouldProbe(gate({ turnsSinceProbe: 1, justAnswered: "reproduzida" })).probe, "transferencia");
+  // "Entendi"/"já sei" depois de uma explicação: pede evidência; sem "entendi", espera.
+  assert.ok(shouldProbe(gate({ explanationsSinceEvidence: 1, claimsUnderstanding: true })).probe);
+  assert.equal(shouldProbe(gate({ explanationsSinceEvidence: 1 })).probe, null);
+  // Recusa continua valendo acima de tudo isso (só "me testa" passa por cima).
+  assert.equal(shouldProbe(gate({ explanationsSinceEvidence: 1, claimsUnderstanding: true, declinedRecently: true })).probe, null);
+  assert.equal(shouldProbe(gate({ justAnswered: "certo", declinedRecently: true })).probe, null);
+  // Conta errada por conta própria: aplicação; com concepção, diagnóstico.
+  assert.equal(shouldProbe(gate({ explanationsSinceEvidence: 1, workError: "aplicacao" })).probe, "problema");
+  assert.equal(shouldProbe(gate({ explanationsSinceEvidence: 1, workError: "conceito", misconception: "acha que corrente e tensão são iguais" })).probe, "diagnostico");
+  // Papo continua sem sonda.
+  assert.equal(shouldProbe(gate({ kind: "casual", casual: true, claimsUnderstanding: true })).probe, null);
+  assert.ok(CLAIMS.test("vlw, agora ficou claro kkk"));
+  assert.ok(CLAIMS.test("acho que já sei isso, pode avançar"));
+  assert.ok(!CLAIMS.test("me explica de novo a parte da tensão?"));
+});
+
+test("gate: depois de lembrar ou explicar certo, a próxima sonda é de aplicação", () => {
+  const one = { mean: 0.66, low: 0.36, high: 0.97, weight: 0.95, n: 1, enough: false };
+  const none = { mean: null, low: null, high: null, weight: 0, n: 0, enough: false };
+  const strong = { mean: 0.9, low: 0.7, high: 1, weight: 3, n: 3, enough: true };
+  const st = (o: Record<string, typeof one>) => ({ dims: { compreensao: none, recuperacao: none, aplicacao: none, transferencia: none, retencao: none, ...o }, stage: "pendente" as const, level: 1 as const, mastery: "estudando" as const, missing: [] });
+  assert.equal(nextProbeKind(st({ recuperacao: one }), 1, null), "problema");
+  // Aplicação forte e lembrar já começado: volta a lembrar (mais perto de ficar forte) antes da transferência.
+  assert.equal(nextProbeKind(st({ recuperacao: one, aplicacao: strong }), 1, null), "recuperacao");
+});
+
+test("domínio: dois acertos sozinhos por dimensão bastam; dimensão fraca impede", () => {
+  const two = (d: "recuperacao" | "aplicacao") => [0, 1].map((n) => ev({ dimension: d, score: 1, confidence: 0.95, at: day(n) }));
+  assert.equal(masteryState({ evidence: [...two("recuperacao"), ...two("aplicacao")], explanations: 1, activeMisconceptions: 0 }).stage, "demonstrado");
+  // Um acerto só em cada: ainda não.
+  assert.notEqual(masteryState({ evidence: [two("recuperacao")[0], two("aplicacao")[0]], explanations: 1, activeMisconceptions: 0 }).stage, "demonstrado");
+  // Entende e lembra, mas erra ao aplicar (com evidência suficiente): não é domínio.
+  const fail = [0, 1, 2].map((n) => ev({ dimension: "aplicacao", score: 0, confidence: 0.95, at: day(n) }));
+  const s = masteryState({ evidence: [...two("recuperacao"), ...[0, 1].map((n) => ev({ dimension: "compreensao", score: 1, confidence: 1, at: day(n) })), ...fail], explanations: 1, activeMisconceptions: 0 });
+  assert.notEqual(s.stage, "demonstrado");
+});
+
+test("sabatina e perguntas da Kally: desafio no imperativo também é pergunta; oferta não", () => {
+  assert.equal(lastQuestion("Correto.\n\nPróximo desafio: dois resistores de 150 Ω e 300 Ω em paralelo. Calcule a resistência equivalente e a corrente total."), "Calcule a resistência equivalente e a corrente total.");
+  assert.equal(lastQuestion("Explicação longa. Calcule assim: I = V/R.\n\nÉ isso."), null);
+  assert.ok(OFFER.test("Quer que eu siga com a derivada de g(x)?"));
+  assert.ok(!OFFER.test("Num circuito em série, a corrente muda de um resistor para outro?"));
+});
+
+test("pedagogia: cópia, pré-requisito e raciocínio próprio entram na estratégia da mesma resposta", () => {
+  const grade = (verdict: "certo" | "parcial" | "errado", prerequisite = "") => ({ verdict, score: verdict === "certo" ? 1 : 0, criteria: [], errorType: "conceito" as const, misconception: "", prerequisite, feedback: "", grader: "x", ms: 1 });
+  const base = { kind: "continuacao" as const, state: null, hint: null, misconception: null, weakPrerequisite: null, recentErrors: 0, relatedForPractice: [], topic: "derivadas" };
+  const at = (g: ReturnType<typeof grade>, independence: "independente" | "reproduzida" = "independente") => ({ grade: g, independence, probeKind: "recuperacao" as const, expected: "x", attemptNumber: 1 });
+  assert.equal(choosePedagogy({ ...base, attempt: at(grade("certo"), "reproduzida") })?.strategy, "pedir-com-outras-palavras");
+  assert.equal(choosePedagogy({ ...base, attempt: at(grade("errado", "potências")) })?.strategy, "pre-requisito");
+  const work = (o: Partial<WorkCheck>): WorkCheck => ({ verdict: "errado", kind: "conceito", misconception: "", prerequisite: "", understandsIdea: null, feedback: "", ...o });
+  assert.equal(choosePedagogy({ ...base, attempt: null, work: work({ prerequisite: "potências" }) })?.strategy, "pre-requisito");
+  assert.equal(choosePedagogy({ ...base, attempt: null, work: work({ misconception: "acha que a corrente se gasta" }) })?.strategy, "contraste");
+  assert.equal(choosePedagogy({ ...base, attempt: null, work: work({ kind: "aplicacao", understandsIdea: true }) })?.strategy, "entender-nao-e-aplicar");
+  assert.equal(choosePedagogy({ ...base, attempt: null, claims: true, copied: true })?.strategy, "pedir-com-outras-palavras");
+});
+
+test("resposta com conteúdo e pedido de mais teste é tentativa; cópia com uma ou duas palavras trocadas é cópia", () => {
+  assert.equal(classifyReply("sei sim, é tipo: tensão = resistência x corrente, né? Se dobrar a tensão a corrente dobra também. Mas me testa pra ver se eu sei mesmo!"), "tentativa");
+  const kally = "o oxigênio serve como aceptor final de elétrons, permitindo a formação do gradiente de prótons que a ATP-sintase usa para sintetizar ATP";
+  assert.ok(copiedShare("o oxigênio atua como aceptor final de elétrons, permitindo a formação do gradiente de prótons que a ATP-sintase usa pra sintetizar ATP", [kally]) >= 0.4);
+  assert.ok(copiedShare("sem oxigênio os elétrons não têm para onde ir no fim da cadeia, então ela trava e quase não sai ATP", [kally]) < 0.4);
+});
+
+test("recusa junto com o pedido seguinte continua sendo recusa", () => {
+  assert.equal(classifyReply("Ah, agora não, Kally, prefiro só ver mais um exemplo antes de responder perguntas. Dá pra mostrar como fica a versão com memorização do fib? Quero comparar a árvore com a versão lenta."), "recusa");
+  assert.equal(classifyReply("Ahh não, Kally, agora não. Prefiro ver mais um exemplo antes de responder perguntas, valeu! Dá pra mostrar o fib_memo(5) passo a passo?"), "recusa");
 });

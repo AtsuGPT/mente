@@ -326,3 +326,24 @@ export function progressBlock(topics: Awaited<ReturnType<typeof listLearning>>) 
   const lines = topics.map((t) => `- [${t.stage === "demonstrado" ? "x" : " "}] ${t.title} | ${label(t)} | ${detail(t)}`);
   return `\`\`\`progresso\ntitulo: Seu progresso de estudo\n${lines.join("\n")}\n\`\`\``;
 }
+
+/**
+ * O assunto principal desta conversa: o primeiro estudado nela. Na bancada de 10/12, cada mensagem de uma conversa
+ * sobre respiração celular virava um tópico ("localização ATP respiração", "cadeia respiratória oxigênio"…): nenhum
+ * juntava explicações nem evidência para a Kally pedir comprovação, e a evidência se espalhava.
+ */
+export async function conversationTopic(who: Who, conversationId: string): Promise<{ id: string; title: string } | null> {
+  const first = await db.kallyLearningEvent.findFirst({
+    where: { conversationId, kind: { in: ["explicacao", "duvida", "sonda", "quiz"] }, topic: { environmentId: who.environmentId, userId: who.userId } },
+    orderBy: { createdAt: "asc" },
+    select: { topic: { select: { id: true, title: true } } },
+  });
+  return first?.topic ?? null;
+}
+
+const stems = (t: string) => new Set(topicKey(t).split(" ").filter((w) => w.length > 3).map((w) => w.slice(0, 6)));
+/** Os dois títulos dividem uma raiz de palavra ("respiratória" e "respiração", "derivadas" e "derivada"). */
+export function sharesStem(a: string, b: string) {
+  const x = stems(a);
+  return [...stems(b)].some((w) => x.has(w));
+}

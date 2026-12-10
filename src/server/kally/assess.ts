@@ -175,7 +175,7 @@ export async function gradeAnswer(probe: Probe, answer: string, target?: GraderT
 
 const PROBE_SYSTEM = [
   "Você prepara UMA pergunta de verificação de aprendizagem para uma tutora fazer ao estudante no fim da resposta dela. Você recebe o assunto, o tipo de pergunta, o trecho recente da conversa e, às vezes, uma concepção equivocada a testar.",
-  "Tipos: recuperacao (lembrar o conceito sem consultar; nunca pedir para repetir uma frase da explicação), explicacao (explicar com as próprias palavras, como para um colega, em 2 a 4 frases), problema (resolver um caso parecido com o ensinado, com números pequenos se houver conta), transferencia (uma situação NOVA, de outro contexto, em que a mesma ideia se aplica, sem dizer qual ideia), diagnostico (uma pergunta cuja resposta separa a ideia certa da concepção equivocada informada, sem acusar o estudante).",
+  "Tipos: recuperacao (lembrar o conceito sem consultar; nunca pedir para repetir uma frase da explicação), explicacao (explicar com as próprias palavras, como para um colega, em 2 a 4 frases), problema (resolver um caso parecido com o ensinado, com números pequenos se houver conta), transferencia (uma situação NOVA, de outro contexto, em que a mesma ideia se aplica, sem dizer qual ideia), diagnostico (uma pergunta CONCEITUAL, sem conta, cuja resposta separa a ideia certa da concepção equivocada informada, sem acusar o estudante: ela mede compreensão, não cálculo).",
   "A pergunta precisa: testar o conceito (não decoreba), ser respondível em poucas linhas no celular, não conter a resposta, não ser de múltipla escolha, estar no nível da conversa.",
   "Escreva também o ESPERADO (a resposta certa em 1 a 3 frases, com a conta se houver) e de 1 a 4 CRITÉRIOS essenciais curtos que uma resposta certa precisa ter.",
   "Responda só JSON: {\"pergunta\":\"…\",\"esperado\":\"…\",\"criterios\":[\"…\"]}",
@@ -207,7 +207,7 @@ export async function makeProbe(input: { kind: ProbeKind; topic: string; recent:
 }
 
 /**
- * Resposta reproduzida: a pessoa copiou o que a Kally disse (5-gramas de palavras em comum). Sem modelo: é uma medida
+ * Resposta reproduzida: a pessoa copiou o que a Kally disse (4-gramas de palavras em comum). Sem modelo: é uma medida
  * objetiva. Acima de ~0,5 da resposta em sequências copiadas, a evidência vale como "reproduzida" (não conta).
  */
 export function copiedShare(answer: string, previous: string[]): number {
@@ -215,12 +215,13 @@ export function copiedShare(answer: string, previous: string[]): number {
   const a = words(answer);
   if (a.length < 8) return 0;
   const grams = new Set<string>();
+  const N = 4;
   for (const text of previous) {
     const w = words(text);
-    for (let i = 0; i + 5 <= w.length; i++) grams.add(w.slice(i, i + 5).join(" "));
+    for (let i = 0; i + N <= w.length; i++) grams.add(w.slice(i, i + N).join(" "));
   }
   const covered = new Array(a.length).fill(false);
-  for (let i = 0; i + 5 <= a.length; i++) if (grams.has(a.slice(i, i + 5).join(" "))) for (let k = i; k < i + 5; k++) covered[k] = true;
+  for (let i = 0; i + N <= a.length; i++) if (grams.has(a.slice(i, i + N).join(" "))) for (let k = i; k < i + N; k++) covered[k] = true;
   return covered.filter(Boolean).length / a.length;
 }
 
@@ -249,6 +250,55 @@ export async function expectedFor(input: { question: string; topic: string; rece
     } catch (cause) {
       if (input.signal?.aborted) return null;
       console.warn("Kally sabatina:", cause instanceof Error ? cause.message : cause);
+    }
+  }
+  return null;
+}
+
+const WORK_SYSTEM = [
+  "Você confere o raciocínio que um estudante escreveu por conta própria numa conversa de estudo (sem ter sido perguntado). Você recebe o ASSUNTO, o trecho recente da conversa e a MENSAGEM do estudante.",
+  "Primeiro: a mensagem traz uma afirmação, conta, resolução ou explicação PRÓPRIA do estudante sobre o assunto (\"então é 2000 × 1,12 × 3\", \"acho que a corrente se gasta na lâmpada\", \"1/x = x^1\")? Se ela só pergunta, pede algo, agradece ou repete a explicação da tutora sem acrescentar nada dele, responda só {\"tem_raciocinio\":false}.",
+  "Se tem: confira com rigor. \"certo\" só se tudo o que ele afirmou estiver correto; \"parcial\" se parte está errada ou imprecisa; \"errado\" se a ideia central ou a conta está errada. Não se deixe levar por confiança.",
+  "tipo: \"conceito\" se o erro está na ideia; \"aplicacao\" se a ideia está certa mas a conta ou o procedimento está errado.",
+  "entende_ideia: true se a mensagem mostra que ele entende a ideia central do assunto (mesmo errando a conta), false se não, null se não dá para saber.",
+  "misconception: só se a mensagem revela uma CRENÇA ERRADA específica e nomeável (até 12 palavras, ex.: \"acha que corrente e tensão são a mesma coisa\"); senão vazio.",
+  "prerequisito: se o erro vem de um conceito MAIS BÁSICO que o assunto (ex.: errou a derivada porque fez x²·x³ = x⁶ → \"potências\"; tratou 1/x como x¹ → \"expoentes negativos e frações\"), o nome curto desse conceito; senão vazio.",
+  "feedback: 1 frase para a tutora: o que está certo e o que está errado.",
+  "Responda só JSON: {\"tem_raciocinio\":true,\"veredito\":\"certo|parcial|errado\",\"tipo\":\"conceito|aplicacao\",\"entende_ideia\":true,\"misconception\":\"\",\"prerequisito\":\"\",\"feedback\":\"\"}",
+].join("\n");
+
+export type WorkDiagnosis = { verdict: Verdict; kind: "conceito" | "aplicacao"; understandsIdea: boolean | null; misconception: string; prerequisite: string; feedback: string };
+
+/** Mensagem com cara de raciocínio próprio: conta, "acho que", "então é", "né?". Filtro barato antes de chamar o modelo. */
+export const SHOWS_WORK = /[=×÷^]|\d\s*[x*/+\-]\s*\d|\b(acho que|achava|ent[aã]o (é|e|seria|fica|d[aá]|o|a)|eu (fiz|pensei|coloquei|somei|multipliquei|usei)|fiz assim|seria|tipo)\b|n[eé]\s*\?/i;
+
+/**
+ * Raciocínio que a pessoa mostrou sem ter sido perguntada (bancada de 10/12: o pré-requisito fraco e a confusão
+ * apareciam nas contas que ela mesma mandava, e só respostas a sondas eram corrigidas). Não é evidência de domínio (o
+ * esperado não foi escrito antes): serve para achar o erro, a concepção e o pré-requisito e escolher a estratégia já
+ * nesta resposta. null se não houver raciocínio ou se a conferência falhar.
+ */
+export async function diagnoseWork(input: { topic: string; message: string; recent: string; signal?: AbortSignal }): Promise<WorkDiagnosis | null> {
+  const content = [`ASSUNTO: ${input.topic}`, `CONVERSA RECENTE:\n"""${input.recent.slice(-2_500)}"""`, `MENSAGEM DO ESTUDANTE: """${input.message.slice(0, 2_000)}"""`].join("\n");
+  for (const t of graderChain()) {
+    try {
+      const raw = await completeChat([{ role: "system", content: WORK_SYSTEM }, { role: "user", content }], { ...t, json: true, temperature: 0, maxTokens: 900, timeoutMs: 40_000, signal: input.signal });
+      const data = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1)) as Record<string, unknown>;
+      if (data.tem_raciocinio === false) return null;
+      const verdict = VERDICTS.includes(data.veredito as Verdict) ? (data.veredito as Verdict) : null;
+      if (!verdict) continue;
+      const clean = (v: unknown, n: number) => (verdict === "certo" ? "" : String(v ?? "").trim().replace(/\s+/g, " ").slice(0, n));
+      return {
+        verdict,
+        kind: data.tipo === "aplicacao" ? "aplicacao" : "conceito",
+        understandsIdea: typeof data.entende_ideia === "boolean" ? data.entende_ideia : null,
+        misconception: clean(data.misconception, 120),
+        prerequisite: clean(data.prerequisito, 60),
+        feedback: String(data.feedback ?? "").trim().slice(0, 300),
+      };
+    } catch (cause) {
+      if (input.signal?.aborted) return null;
+      console.warn("Kally conferência do raciocínio:", cause instanceof Error ? cause.message : cause);
     }
   }
   return null;

@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { copiedShare, DIMENSION_OF, expectedFor, gradeAnswer, GRADER_AGREEMENT, makeProbe, type Grade, type Independence, type ProbeKind } from "./assess";
+import { copiedShare, DIMENSION_OF, expectedFor, gradeAnswer, GRADER_AGREEMENT, makeProbe, type Grade, type Independence, type ProbeKind, type WorkDiagnosis } from "./assess";
 import { classifyReply, probeDifficulty, type ReplyKind } from "./gate";
 import { masteryState, nextStability, reviewAt, type Evidence, type MasteryState } from "./mastery";
 import type { Dimension } from "./assess";
@@ -13,7 +13,9 @@ import type { Dimension } from "./assess";
 
 type Who = { environmentId: string; userId: string };
 const DAY = 86_400_000;
-const EXPIRE_AFTER = 3;
+// A pergunta vale para a mensagem seguinte: se a pessoa seguiu para outra coisa, ela expira (bancada de 10/12: esperando
+// três mensagens, uma pergunta ignorada travava as sondas seguintes enquanto a pessoa pedia quiz ou fazia outra conta).
+const EXPIRE_AFTER = 1;
 
 export type OpenProbe = NonNullable<Awaited<ReturnType<typeof openProbe>>>;
 
@@ -96,16 +98,25 @@ export async function activeMisconception(topicId: string): Promise<{ id: string
 }
 
 export type ReplyOutcome =
-  | { kind: "tentativa"; grade: Grade | null; independence: Independence; attemptNumber: number; probe: OpenProbe; state: MasteryState | null; recentErrors: number }
+  | { kind: "tentativa"; grade: Grade | null; independence: Independence; attemptNumber: number; probe: OpenProbe; state: MasteryState | null; recentErrors: number; copied: number }
   | { kind: "pista"; probe: OpenProbe; hints: number }
   | { kind: "recusa"; probe: OpenProbe }
   | { kind: "outra"; probe: OpenProbe; expired: boolean };
 
-const CONSULTED = /\b(olhei|consultei|pesquisei|procurei|vi (no|na|em)|no (livro|caderno|material|google)|na (internet|apostila))\b/i;
+/** Parte da resposta em sequências de 4 palavras tiradas das respostas da Kally (bancada de 10/12: com 5 palavras e 0,5,
+ * quem trocava uma ou duas palavras passava como resposta própria). */
+const COPIED = 0.4;
+const PARTLY_COPIED = 0.3;
+
+// "Olhei de novo" (conferiu a própria conta) não é consulta: só olhar EM algum lugar.
+const CONSULTED = /\b((olhei|vi) (no|na|em|nas|nos)|consultei|pesquisei|procurei|no (livro|caderno|material|google)|na (internet|apostila))\b/i;
 
 /** Decide a independência da tentativa: cópia do que a Kally disse, com pista, com consulta ou sozinha. */
 export function independenceOf(input: { answer: string; previousKally: string[]; hints: number; attempts: number; consulted: boolean }): Independence {
-  if (copiedShare(input.answer, input.previousKally) >= 0.5) return "reproduzida";
+  const share = copiedShare(input.answer, input.previousKally);
+  if (share >= COPIED) return "reproduzida";
+  // Boa parte repetida, com algo próprio: conta pouco (peso de "acompanhada").
+  if (share >= PARTLY_COPIED) return "acompanhada";
   if (input.consulted) return "consulta";
   if (input.hints > 0 || input.attempts > 0) return "pista";
   return "independente";
@@ -143,7 +154,9 @@ export async function handleProbeReply(input: { who: Who; probe: OpenProbe; mess
   if (kind === "outra") return other();
 
   // Tentativa. As respostas anteriores da Kally (sem a própria pergunta da sonda) servem para ver se é cópia.
-  const previousKally = input.history.filter((m) => m.role === "assistant").slice(-4).map((m) => m.content.replace(probe.question, ""));
+  // Todas as respostas da Kally na conversa (não só as últimas): a cópia pode vir de uma explicação de antes.
+  const previousKally = input.history.filter((m) => m.role === "assistant").map((m) => m.content.replace(probe.question, ""));
+  const copied = copiedShare(input.message, previousKally);
   const independence = independenceOf({ answer: input.message, previousKally, hints: probe.hints, attempts: probe.attempts, consulted: input.attachment || CONSULTED.test(input.message) });
   const graded = await gradeAnswer({ kind: probe.kind as ProbeKind, topic: probe.topic.title, question: probe.question, expected: probe.expected, criteria: (probe.criteria as string[]) ?? [] }, input.message, undefined, input.signal);
   // O corretor viu que a mensagem não respondia a pergunta (resultado de quiz, pedido novo, correção da tutora): não é
@@ -153,7 +166,7 @@ export async function handleProbeReply(input: { who: Who; probe: OpenProbe; mess
   const attemptNumber = probe.attempts + 1;
   if (!grade) {
     await db.kallyProbe.update({ where: { id: probe.id }, data: { attempts: attemptNumber, status: "respondida", answeredAt: new Date() } });
-    return { kind: "tentativa", grade: null, independence, attemptNumber, probe, state: null, recentErrors: 0 };
+    return { kind: "tentativa", grade: null, independence, attemptNumber, probe, state: null, recentErrors: 0, copied };
   }
   const dimension = DIMENSION_OF[probe.kind as ProbeKind];
   const confidence = GRADER_AGREEMENT[probe.kind as ProbeKind] ?? 0.7;
@@ -208,7 +221,7 @@ export async function handleProbeReply(input: { who: Who; probe: OpenProbe; mess
     await db.kallyLearningTopic.update({ where: { id: probe.topicId }, data: { sinceEvidence: 0, lastStudiedAt: new Date() } });
   }
   const state = await recompute(probe.topicId);
-  return { kind: "tentativa", grade, independence, attemptNumber, probe, state, recentErrors };
+  return { kind: "tentativa", grade, independence, attemptNumber, probe, state, recentErrors, copied };
 }
 
 /** Conceito básico que causou o erro: acha ou cria o tópico, liga como pré-requisito (origem inferida) e anota a hipótese. */
@@ -223,6 +236,24 @@ async function notePrerequisite(who: Who, topicId: string, title: string, label:
   });
   await noteMisconception(found.topic.id, label, evidenceId);
   await recompute(found.topic.id);
+}
+
+/**
+ * Raciocínio que a pessoa mostrou sem ser perguntada, conferido (assess.ts diagnoseWork): não vira evidência de domínio,
+ * mas a concepção equivocada e o pré-requisito ficam registrados como hipótese, como numa sonda. Devolve a concepção
+ * (para a pergunta de diagnóstico poder confirmá-la ou descartá-la).
+ */
+export async function noteWork(who: Who, topicId: string, topicTitle: string, d: WorkDiagnosis, message: string, conversationId: string): Promise<{ id: string; label: string } | null> {
+  const event = await db.kallyLearningEvent.create({ data: { topicId, kind: "raciocinio", detail: d.verdict, response: message.slice(0, 3_000), result: { verdict: d.verdict, tipo: d.kind, entende: d.understandsIdea, misconception: d.misconception, prerequisite: d.prerequisite, feedback: d.feedback }, conversationId } });
+  if (d.verdict === "certo") return null;
+  const misId = d.misconception ? await noteMisconception(topicId, d.misconception, event.id) : null;
+  if (d.prerequisite) await notePrerequisite(who, topicId, d.prerequisite, d.misconception || `erro de ${d.prerequisite} em ${topicTitle}`, event.id).catch((e) => console.warn("Kally pré-requisito:", e));
+  return misId ? { id: misId, label: d.misconception } : null;
+}
+
+/** Resultado de quiz com uma pergunta aberta: a pessoa seguiu para outra avaliação; a pergunta expira. */
+export async function expireOpen(conversationId: string) {
+  await db.kallyProbe.updateMany({ where: { conversationId, status: "aberta" }, data: { status: "expirada" } });
 }
 
 /** Cria a sonda (gerada à parte, sem ver a resposta da pessoa) e devolve o texto para acrescentar no fim da resposta. */
@@ -288,7 +319,8 @@ export async function gateFacts(who: Who, conversationId: string | null, topicId
   const [last, today, declinedHere, topic] = await Promise.all([
     conversationId ? db.kallyProbe.findFirst({ where: { conversationId }, orderBy: { createdAt: "desc" }, select: { createdAt: true } }) : null,
     db.kallyProbe.count({ where: { environmentId: who.environmentId, userId: who.userId, createdAt: { gte: since } } }),
-    conversationId ? db.kallyProbe.count({ where: { conversationId, status: "recusada" } }) : 0,
+    // Ignorar a pergunta (seguir para outra coisa sem responder) duas vezes também é recusa: não insistir.
+    conversationId ? db.kallyProbe.count({ where: { conversationId, OR: [{ status: "recusada" }, { status: "expirada", attempts: 0, hints: 0 }] } }) : 0,
     topicId ? db.kallyLearningTopic.findUnique({ where: { id: topicId }, select: { declinedAt: true, nextReviewAt: true, sinceEvidence: true, dims: true, stage: true, level: true, mastery: true } }) : null,
   ]);
   const turnsSinceProbe = last && conversationId ? await db.kallyMessage.count({ where: { conversationId, role: "assistant", createdAt: { gt: last.createdAt } } }) : Infinity;

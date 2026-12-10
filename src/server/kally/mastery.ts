@@ -94,7 +94,10 @@ export function retentionEvidence(evidence: Evidence[]): Evidence[] {
   return sorted.filter((e, i) => i > 0 && !e.multipleChoice && e.dimension !== "compreensao" && (e.at.getTime() - sorted[i - 1].at.getTime()) / DAY >= RETENTION_GAP_DAYS);
 }
 
-const strong = (d: DimState) => d.enough && (d.mean ?? 0) >= 0.75 && (d.low ?? 0) >= 0.5;
+// Forte: dois acertos sozinhos, em dificuldade média, já bastam (Beta(2,9; 1): média 0,74, limite inferior 0,49). Antes
+// (média ≥ 0,75 e inferior ≥ 0,5) eram precisos três por dimensão, seis respostas para comprovar: na bancada de 10/12
+// quem sabia nunca chegava lá numa conversa de estudo. Um erro no meio ainda segura (Beta(2,9; 1,95): média 0,6).
+const strong = (d: DimState) => d.enough && (d.mean ?? 0) >= 0.7 && (d.low ?? 0) >= 0.45;
 const weak = (d: DimState) => d.enough && (d.mean ?? 1) < 0.45;
 
 export function masteryState(input: { evidence: Evidence[]; explanations: number; activeMisconceptions: number }): MasteryState {
@@ -103,7 +106,8 @@ export function masteryState(input: { evidence: Evidence[]; explanations: number
   const strongDims = DIMS.filter((d) => strong(dims[d]));
   // Demonstrado: duas dimensões fortes, uma delas de uso (aplicar ou transferir) ou as duas de entender e lembrar, e
   // nenhuma concepção equivocada ativa. Quiz de múltipla escolha sozinho nunca chega aqui (peso baixo, só recuperação).
-  const demonstrated = strongDims.length >= 2 && input.activeMisconceptions === 0;
+  // Uma dimensão comprovadamente fraca (ex.: entende mas não aplica) também impede.
+  const demonstrated = strongDims.length >= 2 && input.activeMisconceptions === 0 && !DIMS.some((d) => weak(dims[d]));
   const anyProbe = input.evidence.some((e) => !e.multipleChoice);
   const stage: Stage = demonstrated ? "demonstrado" : anyProbe || input.explanations >= 2 || input.evidence.length ? "pendente" : "exploracao";
   const ok = (d: Dimension) => strong(dims[d]) || (dims[d].enough && (dims[d].mean ?? 0) >= 0.7);

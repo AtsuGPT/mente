@@ -1,6 +1,6 @@
 /**
  * Prepara o banco de AVALIAÇÃO da Kally (Kally inteligente, 10/12/2026): um ambiente "treinamento-kally" e as contas de
- * teste (bench.kally, bench.kally2 e aluno-01…aluno-80), todas com a senha de $BENCH_DIR/senha.txt.
+ * teste (bench.kally, bench.kally2 e aluno-01…aluno-80, ou até ALUNOS), todas com a senha de $BENCH_DIR/senha.txt.
  *
  *   DATABASE_URL=<banco de avaliação> BENCH_DIR=<pasta> npx tsx tests/eval/preparar.ts
  *
@@ -33,7 +33,7 @@ function hash(value: string) {
 const db = new PrismaClient();
 
 async function main() {
-const names = ["bench.kally", "bench.kally2", ...Array.from({ length: 80 }, (_, i) => `aluno-${String(i + 1).padStart(2, "0")}`)];
+const names = ["bench.kally", "bench.kally2", ...Array.from({ length: Number(process.env.ALUNOS ?? 80) }, (_, i) => `aluno-${String(i + 1).padStart(2, "0")}`)];
 const passwordHash = hash(password);
 const users = [];
 for (const username of names) {
