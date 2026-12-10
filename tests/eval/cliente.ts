@@ -3,7 +3,9 @@
  * OpenRouter (aluno simulado e juiz). Só para sites de teste com o banco de avaliação (tests/eval/preparar.ts).
  */
 import "dotenv/config";
+import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
 export const BENCH_DIR = process.env.BENCH_DIR ?? "./bench";
@@ -70,8 +72,62 @@ export async function clearProgress(base: string, token: string) {
 /** Custo acumulado das chamadas de aluno e juiz (o da Kally fica no registro do site). */
 export const llmSpend = { usd: 0, calls: 0 };
 
-/** Chamada ao OpenRouter (aluno simulado e juiz). */
+/**
+ * EVAL_LLM=cli (T-008, 10/12/2026): aluno e juiz pelo Claude Code headless (`claude -p`), na assinatura, sem gastar
+ * crédito do OpenRouter. Mesmo prompt; muda só o transporte. O CLI não aceita temperatura (usa a padrão) e roda isolado
+ * (sem ferramentas, configurações, MCP nem comandos). No máximo 3 chamadas ao mesmo tempo (limite de 5 horas da assinatura);
+ * erro de limite interrompe a bancada em vez de cair no OpenRouter.
+ */
+const CLI_MODELS: Record<string, string> = { "anthropic/claude-haiku-5.5": "haiku", "anthropic/claude-sonnet-5.5": "sonnet" };
+const cliSlots = { free: 3, queue: [] as (() => void)[] };
+export class CliLimitError extends Error {}
+async function viaCli(model: string, messages: { role: "system" | "user" | "assistant"; content: string }[], opts: { json?: boolean }): Promise<string> {
+  const alias = CLI_MODELS[model];
+  if (!alias) throw new Error(`EVAL_LLM=cli não conhece o modelo ${model}`);
+  const system = messages.filter((m) => m.role === "system").map((m) => m.content).join("\n\n");
+  const rest = messages.filter((m) => m.role !== "system");
+  const prompt = (rest.length === 1 ? rest[0].content : rest.map((m) => `${m.role === "user" ? "USUÁRIO" : "ASSISTENTE"}: ${m.content}`).join("\n\n")) +
+    (opts.json ? "\n\nResponda só com o objeto JSON, sem texto antes ou depois e sem bloco de código." : "");
+  if (cliSlots.free > 0) cliSlots.free--;
+  else await new Promise<void>((ok) => cliSlots.queue.push(ok));
+  try {
+    let last = "";
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const out = await new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve) => {
+        const child = spawn("claude", ["-p", "--model", alias, "--output-format", "json", "--system-prompt", system || "Você é um assistente.", "--tools", "", "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence"], { cwd: tmpdir(), stdio: ["pipe", "pipe", "pipe"] });
+        let stdout = "", stderr = "";
+        const timer = setTimeout(() => child.kill("SIGKILL"), 180_000);
+        child.stdout.on("data", (d) => (stdout += d));
+        child.stderr.on("data", (d) => (stderr += d));
+        child.on("close", (code) => (clearTimeout(timer), resolve({ code, stdout, stderr })));
+        child.stdin.end(prompt);
+      });
+      const data = parseJson<{ result?: string; is_error?: boolean; api_error?: string; total_cost_usd?: number }>(out.stdout);
+      const text = data?.result ?? "";
+      if (data?.is_error || !text.trim()) {
+        last = `${data?.api_error ?? ""} ${text || out.stderr || out.stdout}`.slice(0, 300);
+        if (/limit|rate|quota|usage/i.test(last)) throw new CliLimitError(`CLI no limite da assinatura: ${last}`);
+        await new Promise((ok) => setTimeout(ok, 3_000 * (attempt + 1)));
+        continue;
+      }
+      llmSpend.calls++;
+      if (opts.json && !parseJson(text)) {
+        last = `sem JSON: ${text.slice(0, 200)}`;
+        continue;
+      }
+      return text;
+    }
+    throw new Error(`CLI falhou 4 vezes (${model}): ${last}`);
+  } finally {
+    const next = cliSlots.queue.shift();
+    if (next) next();
+    else cliSlots.free++;
+  }
+}
+
+/** Chamada ao OpenRouter (aluno simulado e juiz), ou ao Claude Code headless com EVAL_LLM=cli. */
 export async function llm(model: string, messages: { role: "system" | "user" | "assistant"; content: string }[], opts: { json?: boolean; maxTokens?: number; temperature?: number } = {}): Promise<string> {
+  if (process.env.EVAL_LLM === "cli") return viaCli(model, messages, opts);
   const key = process.env.KALLY_VLLM_API_KEY || process.env.OPENROUTER_API_KEY;
   if (!key) throw new Error("sem chave do OpenRouter (KALLY_VLLM_API_KEY)");
   let last = "";
