@@ -581,7 +581,7 @@ async function classifyLocal(text) {
   const prompt = `Classifique a complexidade deste pedido de programação como baixa, media ou alta. Responda só a palavra.\n\nPedido: ${String(text).slice(0, 2000)}`;
   try {
     const res = await fetch(`${lc.url.replace(/\/$/, '')}/api/generate`, { method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ model: lc.model, prompt, stream: false, options: { temperature: 0 } }), signal: AbortSignal.timeout(lc.timeoutMs) });
+      body: JSON.stringify({ model: lc.model, prompt, stream: false, think: false, options: { temperature: 0 } }), signal: AbortSignal.timeout(lc.timeoutMs) });
     if (!res.ok) return { ok: false, why: `Ollama respondeu ${res.status}` };
     const out = String((await res.json()).response || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
     const level = LEVELS.find((l) => new RegExp(`\\b${l}\\b`).test(out.replace(/<think>[\s\S]*?<\/think>/g, '')));
