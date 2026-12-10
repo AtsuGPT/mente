@@ -36,7 +36,6 @@ import {
   detectIntent,
   findRelevantPosts,
   getConversation,
-  KALLY_MODES,
   listConversations,
   MAX_MESSAGE_LENGTH,
   needsOutsideHelp,
@@ -127,8 +126,9 @@ export async function POST(request: Request, context: EnvContext) {
   let conversation = typeof body.conversationId === "string" ? await getConversation(access.environment.id, userId, body.conversationId) : null;
   if (typeof body.conversationId === "string" && !conversation) return error("Conversa não encontrada.", 404);
   // O modo vale por mensagem (a conversa é uma só). Automático: a Kally deduz a intenção.
-  const requested = KALLY_MODES.includes(body.mode as KallyMode) ? (body.mode as KallyMode) : "auto";
-  if (requested === "ideia" && !access.permissions.publish) return error("Você não pode publicar neste ambiente.", 403);
+  // Uma Kally só (10/12/2026, pedido do dono do projeto): sem modos para escolher; ela deduz a intenção e o caminho.
+  // O campo "mode" de apps antigos é ignorado. Atalhos continuam: /post, revisão vinda do editor, sabatina.
+  const requested = "auto" as KallyMode;
   const intent = detectIntent(message);
   const hasReviewPayload = !!body.review && typeof body.review === "object";
   let mode: Exclude<KallyMode, "auto"> = postCommand ? "ideia" : requested === "auto" ? (hasReviewPayload ? "revisar" : intent.mode) : requested;
@@ -247,8 +247,11 @@ export async function POST(request: Request, context: EnvContext) {
   // das fontes; a mensagem inteira com saudação, forma de pedir e instruções de formato desviava a busca do assunto.
   // Só nos pedidos grandes (Aprofundado e Máximo), decisão do dono do projeto (11/11/2026): no Normal ele somaria ~3,5 s
   // a toda resposta da Kally 1.5, e a busca segue como antes (a mensagem; curta, junto com a anterior).
+  // Esforço automático: a resposta em partes (aprofundada) só quando a pessoa pede profundidade ou manda material grande;
+  // o raciocínio por tipo de pedido continua no plano (plan.ts). O administrador ainda força pelo modo dev.
+  const effort = platformAdmin && body.effort ? effortFrom(body.effort) : !casual && !review && (interpretation?.profundidade === "aprofundada" || (attachment?.text.length ?? 0) > 12_000) ? "aprofundado" : "normal";
   const essential =
-    review || casual || effortFrom(body.effort) === "normal"
+    review || casual || effort === "normal"
       ? null
       : await essentialOf({
           message,
@@ -366,7 +369,6 @@ export async function POST(request: Request, context: EnvContext) {
   const materialChars = (attachment?.text.length ?? 0) + (review?.text.length ?? 0) + documents.reduce((n, d) => n + d.text.length, 0);
   // Quem conversa escolhe o modelo (Automático, Kally local 8B, Kally remota 32B) e o esforço (pedido do dono do
   // projeto, 11/11/2026). Os limites da GPU (vagas, gasto por dia) continuam valendo.
-  const effort = effortFrom(body.effort);
   // Plano de resposta (plan.ts): o esforço sai do tipo de pedido, não do tamanho; o esforço escolhido pela pessoa
   // (Aprofundado/Máximo) continua acionando a resposta em partes, por cima.
   const plan = planResponse({ understanding, competence, interpretation, brief: BRIEF.test(message), materialChars, thinksByRule: remoteThinks({ competence, mode, message, brief: BRIEF.test(message) }), post: competence === "post" && canDraft });
@@ -384,7 +386,8 @@ export async function POST(request: Request, context: EnvContext) {
     competence === "post" &&
     (bigPost || /\b(fontes?|refer[eê]ncias?|com links?|embasad\w*|cient[ií]fic\w*|estat[ií]stic\w*|com dados|dados (reais|oficiais|de pesquisa)|(segundo|com base em|baseado em|baseada em|com) (estudos|pesquisas)|(estudos|pesquisas) (que|mostram|apontam|dizem|sobre)|pesquis(e|a|ar) (sobre|antes|na internet|o assunto))\b/i.test(ownWords));
   // Esforço acima do normal no Automático vai para a remota (no 8B cada parte levaria minutos) e espera a GPU ligar.
-  const chosen = modelChoiceFrom(body.model, true);
+  // O modelo é escolhido por dentro (roteamento); só o administrador ainda força um.
+  const chosen = platformAdmin ? modelChoiceFrom(body.model, true) : "auto";
   const choice = chosen === "auto" && effort !== "normal" ? "remote" : chosen;
   // Estado do turno (turn/state.ts): roteamento, resposta, métricas — o que a geração muda e o registro lê no fim.
   const t = newTurn();
@@ -800,9 +803,9 @@ export async function POST(request: Request, context: EnvContext) {
           const localName = devLight === "only" || lightServes() ? lightConfig().model : remoteConfig().model;
           // Programação e contas: o remoto é o Kally Coding (DeepSeek), se estiver disponível; o resto fica no principal.
           // Medido em 15/11 (20 contas difíceis, 3 vezes cada): DeepSeek 60/60 em 5 s; o principal 52/60 (8 sem resposta) em 19 s.
-          // Estudo também vai ao DeepSeek com KALLY_STUDY_VIA_CODING=1 (bancada da T-008, 10/12/2026: com o mesmo código,
+          // Estudo também vai ao DeepSeek (desliga com KALLY_STUDY_VIA_CODING=0) (bancada da T-008, 10/12/2026: com o mesmo código,
           // clareza +1,5 e adaptação +1,1 sobre o gpt-oss-120b). Respeita o teto do Kally Coding; passou dele, volta ao principal.
-          const studyViaCoding = process.env.KALLY_STUDY_VIA_CODING === "1" && studying && !casual;
+          const studyViaCoding = process.env.KALLY_STUDY_VIA_CODING !== "0" && studying && !casual;
           const codingTurn = !t.lpfApplied && t.route.target === "remote" && (asksForCode(message) || asksForMath(message) || studyViaCoding) && codingServes();
           // O modelo que deveria responder (para o LPF aprender com quedas e acertos).
           t.intended = t.route.target === "remote" ? (t.lpfApplied && t.lpf ? t.lpf.model.id : codingTurn ? codingConfig().model : remoteConfig().model) : lightServes() ? lightConfig().model : null;
