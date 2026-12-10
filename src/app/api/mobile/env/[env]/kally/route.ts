@@ -800,7 +800,10 @@ export async function POST(request: Request, context: EnvContext) {
           const localName = devLight === "only" || lightServes() ? lightConfig().model : remoteConfig().model;
           // Programação e contas: o remoto é o Kally Coding (DeepSeek), se estiver disponível; o resto fica no principal.
           // Medido em 15/11 (20 contas difíceis, 3 vezes cada): DeepSeek 60/60 em 5 s; o principal 52/60 (8 sem resposta) em 19 s.
-          const codingTurn = !t.lpfApplied && t.route.target === "remote" && (asksForCode(message) || asksForMath(message)) && codingServes();
+          // Estudo também vai ao DeepSeek com KALLY_STUDY_VIA_CODING=1 (bancada da T-008, 10/12/2026: com o mesmo código,
+          // clareza +1,5 e adaptação +1,1 sobre o gpt-oss-120b). Respeita o teto do Kally Coding; passou dele, volta ao principal.
+          const studyViaCoding = process.env.KALLY_STUDY_VIA_CODING === "1" && studying && !casual;
+          const codingTurn = !t.lpfApplied && t.route.target === "remote" && (asksForCode(message) || asksForMath(message) || studyViaCoding) && codingServes();
           // O modelo que deveria responder (para o LPF aprender com quedas e acertos).
           t.intended = t.route.target === "remote" ? (t.lpfApplied && t.lpf ? t.lpf.model.id : codingTurn ? codingConfig().model : remoteConfig().model) : lightServes() ? lightConfig().model : null;
           if (showStats) send({ model: t.route.target === "remote" ? (codingTurn ? codingConfig().model : remoteConfig().model) : localName, backend: codingTurn ? "coding" : t.route.target });
