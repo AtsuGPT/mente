@@ -2,6 +2,11 @@
 
 Toda mudança no framework (núcleo, hooks, scripts, skills, orçamentos) com o motivo. Mais recente em cima.
 
+## 2026-12-10 — T-007, módulo 4: agentes `cpf-*` com modelo e ferramentas fixos
+- `.claude/agents/`: `cpf-pesquisador` (haiku, só leitura), `cpf-documentador` (haiku, edita só documentação), `cpf-implementador` (sonnet, executa especificação e roda as checagens), `cpf-revisor` (sonnet, sem Edit/Write), `cpf-arquiteto` (opus, só leitura). Cada um devolve um resumo curto com `caminho:linha`, para o resultado pesar pouco na conversa principal.
+- `install-global` copia os agentes para `~/.claude/agents/` (só os `cpf-*`; os pessoais ficam); `doctor` confere frontmatter e avisa se o modelo do agente divergir de `routing.byRole`.
+- Motivo: o roteamento real acontece na delegação (o modelo da conversa não muda por hook). Testes: 19.
+
 ## 2026-12-10 — T-007, módulo 3: dica de roteamento no hook `user-prompt`
 - O hook passa o pedido pelo classificador e fala só em dois casos, no máximo 1 vez por sessão cada: pedido de leitura/documentação numa sessão Opus → delegar ao `cpf-pesquisador`/`cpf-documentador` **se a leitura for grande**; pedido de nível alta numa sessão Sonnet/Haiku → `/model opus` antes de começar. Calado no resto, com `routing.enabled=false` e em comandos de barra.
 - Motivo: plano da T-007. A dica custa ~60 tokens e aparece raramente; delegar tarefa curta sairia mais caro (partida a frio de 55–160 mil tokens de cache), por isso a ressalva. Testes: 18.

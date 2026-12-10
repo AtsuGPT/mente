@@ -163,6 +163,7 @@ test('global: install-global preserva o que é pessoal, é idempotente e o motor
   assert.equal(st.theme, 'dark'); assert.match(JSON.stringify(st.hooks.Stop), /meu-hook/);
   assert.equal((JSON.stringify(st.hooks).match(/cpf-engine\/cpf\.mjs/g) || []).length, 4, 'um hook por evento, sem duplicar');
   assert.ok(fs.existsSync(path.join(H, '.claude/skills/cpf-checkpoint/SKILL.md')));
+  for (const a of ['pesquisador', 'documentador', 'implementador', 'revisor', 'arquiteto']) assert.ok(fs.existsSync(path.join(H, `.claude/agents/cpf-${a}.md`)), `agente cpf-${a} instalado`);
   assert.ok(!fs.existsSync(path.join(H, '.claude/skills/cpf-implement')), 'skill específica do projeto não vai para o global');
 
   const G = path.join(H, '.claude/cpf-engine/cpf.mjs');
@@ -267,6 +268,16 @@ test('hook user-prompt: dica de roteamento só quando muda algo, 1 vez por sess�
   fs.writeFileSync(cfgF, JSON.stringify({ ...JSON.parse(orig), routing: { enabled: false } }));
   assert.equal(hook('onde fica o feed?', 'claude-opus-5-5', 's5'), '', 'roteamento desligado');
   fs.writeFileSync(cfgF, orig);
+});
+
+test('doctor: agentes cpf-* com frontmatter inválido reprovam e modelo divergente avisa', () => {
+  const dir = path.join(TMP, '.claude/agents'); const f = path.join(dir, 'cpf-pesquisador.md'); const orig = fs.readFileSync(f, 'utf8');
+  fs.writeFileSync(f, orig.replace(/^model: haiku$/m, 'model: opus'));
+  let r = cpf(['doctor']); assert.equal(r.code, 0, r.out); assert.match(r.out, /cpf-pesquisador: model opus ≠ routing\.byRole \(haiku\)/);
+  fs.writeFileSync(f, orig.replace(/^name: .*$/m, 'name: outro'));
+  r = cpf(['doctor']); assert.equal(r.code, 1); assert.match(r.out, /agente cpf-pesquisador: name ≠ arquivo/);
+  fs.writeFileSync(f, orig);
+  assert.match(cpf(['doctor']).out, /agentes cpf: 5/);
 });
 
 test('doctor: estrutura real do repositório passa', () => {

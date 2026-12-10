@@ -486,6 +486,20 @@ function cmdDoctor() {
     for (const h of ['## Objetivo', '## Quando usar', '## Procedimento', '## Ferramentas', '## Critérios de qualidade', '## Evitar'])
       if (!txt.includes(h)) problems.push(`skill ${s}: falta seção "${h}"`);
   }
+  // Agentes do roteamento: frontmatter válido e modelo igual ao que routing.byRole anuncia.
+  const agentsDir = path.join(ROOT, '.claude/agents');
+  const agents = fs.existsSync(agentsDir) ? fs.readdirSync(agentsDir).filter((f) => /^cpf-.*\.md$/.test(f)) : [];
+  for (const a of agents) {
+    const fm = (fs.readFileSync(path.join(agentsDir, a), 'utf8').replace(/\r\n/g, '\n').match(/^---\n([\s\S]*?)\n---/) || [])[1];
+    const name = a.replace(/\.md$/, '');
+    if (!fm) { problems.push(`agente ${name}: sem frontmatter`); continue; }
+    if (!new RegExp(`^name:\\s*${name}\\s*$`, 'm').test(fm)) problems.push(`agente ${name}: name ≠ arquivo`);
+    if (!/^description:\s*\S/m.test(fm)) problems.push(`agente ${name}: sem description`);
+    const model = (fm.match(/^model:\s*(\S+)/m) || [])[1];
+    if (!model) problems.push(`agente ${name}: sem model`);
+    const want = config().routing.byRole[name.replace(/^cpf-/, '')];
+    if (model && want && modelFamily(want) !== modelFamily(model)) notes.push(`agente ${name}: model ${model} ≠ routing.byRole (${want})`);
+  }
   // Orçamentos de tamanho: o núcleo carrega sempre, então precisa ficar pequeno.
   const budgets = { '.claude/CLAUDE.md': 120, '.claude/cpf/memory/USER_PREFERENCES.md': 60, '.claude/cpf/memory/PROJECT_STATE.md': 80,
     '.claude/cpf/memory/DECISIONS.md': 150, '.claude/cpf/memory/KNOWLEDGE.md': 150 };
@@ -502,7 +516,7 @@ function cmdDoctor() {
     const cp = path.join(P.checkpoints, `${t.id}.md`);
     if (OPEN.has(t.state) && fs.existsSync(cp)) { const g = checkpointGaps(fs.readFileSync(cp, 'utf8')); if (g.length) notes.push(`${t.id}: checkpoint incompleto (${g.join(', ')})`); }
   }
-  console.log(`skills cpf: ${skills.length} · tarefas: ${db.tasks.length} (${db.tasks.filter((t) => OPEN.has(t.state)).length} abertas)`);
+  console.log(`skills cpf: ${skills.length} · agentes cpf: ${agents.length} · tarefas: ${db.tasks.length} (${db.tasks.filter((t) => OPEN.has(t.state)).length} abertas)`);
   notes.forEach((n) => console.log(`aviso: ${n}`));
   if (problems.length) { problems.forEach((p) => console.log(`ERRO: ${p}`)); process.exit(1); }
   console.log('doctor: ok');
@@ -514,6 +528,7 @@ function cmdDoctorGlobal() {
   for (const ev of Object.keys(HOOK_EVENTS)) if (!JSON.stringify(st.hooks?.[ev] || '').includes('cpf-engine/cpf.mjs')) probs.push(`hook ${ev} ausente em ~/.claude/settings.json`);
   if (!/<!-- CPF:BEGIN/.test(fs.existsSync(path.join(home, 'CLAUDE.md')) ? fs.readFileSync(path.join(home, 'CLAUDE.md'), 'utf8') : '')) probs.push('núcleo ausente em ~/.claude/CLAUDE.md');
   for (const sk of GLOBAL_SKILLS) if (!fs.existsSync(path.join(home, 'skills', sk, 'SKILL.md'))) probs.push(`skill ${sk} ausente`);
+  if (!fs.existsSync(path.join(home, 'agents', 'cpf-pesquisador.md'))) probs.push('agentes cpf-* ausentes em ~/.claude/agents (rode install-global)');
   console.log(`projeto: ${ROOT} · dados do CPF: ${fs.existsSync(path.join(CPF, 'memory')) ? 'sim' : 'não (cpf init)'}${PROJECT_HAS_OWN ? ' · CPF próprio do projeto (hooks globais cedem a vez)' : ''}`);
   if (probs.length) { probs.forEach((p) => console.log(`ERRO: ${p}`)); process.exit(1); }
   console.log('doctor (global): ok');
@@ -684,6 +699,11 @@ function cmdInstallGlobal() {
     const src = path.join(skillsSrc, sk);
     if (fs.existsSync(src)) fs.cpSync(src, path.join(home, 'skills', sk), { recursive: true });
   }
+  // Agentes do roteamento (cpf-*.md): genéricos, valem em qualquer projeto. Só os do CPF são sobrescritos.
+  const agentsSrc = path.join(ROOT, '.claude', 'agents');
+  const agents = fs.existsSync(agentsSrc) ? fs.readdirSync(agentsSrc).filter((f) => /^cpf-.*\.md$/.test(f)) : [];
+  if (agents.length) fs.mkdirSync(path.join(home, 'agents'), { recursive: true });
+  for (const a of agents) fs.copyFileSync(path.join(agentsSrc, a), path.join(home, 'agents', a));
   // Núcleo: entre marcadores, preservando o resto do CLAUDE.md pessoal.
   const core = fs.readFileSync(path.join(CPF, 'global', 'CLAUDE.md'), 'utf8').trim();
   const block = `<!-- CPF:BEGIN (gerado por cpf install-global; edite no repositório de origem) -->\n${core}\n<!-- CPF:END -->`;
@@ -707,7 +727,7 @@ function cmdInstallGlobal() {
   const version = sh('git rev-parse --short HEAD');
   const prev = readJSON(path.join(engine, 'install.json'), {});
   writeJSON(path.join(engine, 'install.json'), { source: source || prev.source || '', version: version || '', installedAt: now(), previousVersion: prev.version || '' });
-  console.log(`CPF global instalado em ${home}: motor, ${GLOBAL_SKILLS.length} skills, núcleo no CLAUDE.md (entre marcadores) e hooks no settings.json.`);
+  console.log(`CPF global instalado em ${home}: motor, ${GLOBAL_SKILLS.length} skills, ${agents.length} agentes, núcleo no CLAUDE.md (entre marcadores) e hooks no settings.json.`);
 }
 
 // ---------- atualização automática (modo global) ----------
