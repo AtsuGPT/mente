@@ -276,7 +276,7 @@
         },
         {
           "text": "Implementação em módulos (config, classificador, agentes, painel, cache de checagens)",
-          "done": false
+          "done": true
         },
         {
           "text": "Testes comparativos: modelo único × roteado × classificação local",
@@ -287,13 +287,14 @@
           "done": false
         }
       ],
-      "next": "Etapa 3, módulo 1/2: config.routing + cpf route",
+      "next": "Etapa 4: testes comparativos (3 tarefas × só Opus / roteado / classificador local); precisa do usuário autorizar subagentes e do PC para o Ollama",
       "blocker": "",
       "created": "2026-12-10T12:20:24Z",
-      "updated": "2026-12-10T12:26:48Z",
+      "updated": "2026-12-10T12:34:01Z",
       "notes": [
         "2026-12-10T12:22:29Z Auditoria + plano em reports/roteamento-auditoria-plano.md; consulta à doc custou 142 mil tokens de subagente",
-        "2026-12-10T12:24:52Z Plano aprovado pelo usuário em 2026-12-10; implementação numa sessão nova"
+        "2026-12-10T12:24:52Z Plano aprovado pelo usuário em 2026-12-10; implementação numa sessão nova",
+        "2026-12-10T12:34:01Z Etapa 3 pronta em 7 commits (route, hook, agentes, usage, check, docs); 21 testes"
       ]
     }
   ]

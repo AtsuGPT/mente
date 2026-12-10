@@ -19,6 +19,7 @@ Orçamento: 150 linhas.
 - `.claude/CLAUDE.md` é memória de projeto; `@caminho` importa (relativo ao arquivo, até 4 níveis). `.claude/rules/*.md` com `paths:` carrega só ao tocar arquivos correspondentes.
 - Skills: `.claude/skills/<nome>/SKILL.md`; só `description` fica no contexto até a skill ser invocada.
 - Transcrição: `~/.claude/projects/<cwd com não-alfanuméricos → '-'>/<sessão>.jsonl`; cada resposta tem `message.usage` (input, cache_read, cache_creation, output).
+- **Uma resposta da API ocupa várias linhas da transcrição** (uma por bloco de conteúdo) com o mesmo `message.id` e o mesmo `usage`: some por `message.id`, não por linha (somar linhas dobrava os números do `audit`). `usage.cache_creation.ephemeral_1h_input_tokens` separa a gravação de cache de 1 h (2× a entrada) da de 5 min (1,25×). Subagentes: `<sessão>/subagents/agent-*.jsonl` + `.meta.json` (formato do meta não conferido). *(2026-12-10)*
 - Opus 5.5 nesta nuvem passou de 190 mil tokens de contexto sem compactar: a janela real é maior que 200 mil (valor exato não confirmado; o CPF calibra na 1ª compactação automática). *(2026-12-04)*
 - A transcrição da nuvem não tem eventos de limite de uso (5h/7d). *(2026-12-04)*
 - **Desperdício a evitar:** `grep` direto na transcrição `.jsonl` despeja entradas enormes (cada linha pode conter o prompt inteiro). Use `jq` com campos específicos e `cut -c1-300`. *(custou ~10 mil caracteres em 2026-12-04)*
