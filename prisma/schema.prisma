@@ -41,6 +41,8 @@ model User {
   passwordHash String?
   /// "ADMIN" ou "SITE" para as credenciais do .env; nulo para contas criadas no app.
   legacyKind   String?
+  /// Versão da sessão: vai no token do app; somar 1 invalida todos os tokens já emitidos (sair de todos os aparelhos).
+  sessionVersion Int    @default(0)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 

@@ -14,7 +14,7 @@ import { AppText, Button, Touchable } from "@/components/ui/primitives";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { formatHandle } from "@/lib/format";
 import { ApagarConta, PermissaoIaRow } from "@/components/conta-privacidade";
-import { colors, fonts, radius, space, tint } from "@/theme/tokens";
+import { alpha, colors, fonts, radius, space, tint } from "@/theme/tokens";
 import { useLayout } from "@/theme/layout";
 
 const ROLE_HINT: Record<string, string> = {
@@ -126,7 +126,7 @@ export default function EnvironmentTab() {
       <View style={[{ gap: space.xl }, twoColumns && styles.left]}>
       {/* O ambiente: ícone, nome, papel, acesso e os números. */}
       <View style={styles.hero}>
-        <LinearGradient colors={["rgba(165,139,247,0.14)", "rgba(165,139,247,0)"]} start={{ x: 0, y: 0 }} end={{ x: 0.6, y: 0.8 }} style={StyleSheet.absoluteFill} pointerEvents="none" />
+        <LinearGradient colors={[alpha(colors.violet400, 0.14), alpha(colors.violet400, 0)]} start={{ x: 0, y: 0 }} end={{ x: 0.6, y: 0.8 }} style={StyleSheet.absoluteFill} pointerEvents="none" />
         <View style={styles.heroTop}>
           <GlassIcon name="ambientes" size={twoColumns ? 96 : 72} />
           <View style={{ flex: 1, gap: 4 }}>
@@ -214,6 +214,8 @@ function AccountBlock({ user, baseEnabled, signOut }: { user: ReturnType<typeof 
             </View>
             <View style={styles.separator} />
             <Row icon="sparkle" label="Como a Kally te conhece" hint="Curso, rotina, objetivos e o tom que você prefere" href="/kally-perfil" />
+            <View style={styles.separator} />
+            <Row icon="sliders" label="Aparência" hint="Fundo, cor de destaque, fonte e tamanho do texto" href="/aparencia" />
             {baseEnabled ? (
               <>
                 <View style={styles.separator} />
@@ -266,7 +268,7 @@ const styles = StyleSheet.create({
   rowIcon: { width: 36, height: 36, borderRadius: 11, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.04)", borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong },
   rowIconDanger: { backgroundColor: "rgba(242,119,122,0.12)" },
   account: { flexDirection: "row", alignItems: "center", gap: space.md, padding: space.md },
-  initial: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: colors.violet950, borderWidth: 1, borderColor: "rgba(165,139,247,0.35)" },
+  initial: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: colors.violet950, borderWidth: 1, borderColor: alpha(colors.violet400, 0.35) },
   initialText: { fontFamily: fonts.serifMedium, fontSize: 18, lineHeight: 22, color: colors.violet200 },
   connection: { padding: space.md, gap: 2 },
 });

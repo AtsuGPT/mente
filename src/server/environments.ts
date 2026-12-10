@@ -70,18 +70,17 @@ export function permissionsFor(membership: MembershipFlags | null, guestAccess: 
 /* ------------------------------- Acesso -------------------------------- */
 
 /**
- * Dev da plataforma: a conta do administrador do .env (legacyKind "ADMIN"). Lê todos os
- * ambientes não arquivados, inclusive os fechados a visitantes e os pensamentos privados,
- * e as conversas salvas com a Kally. Só lê: publicar, editar e gerenciar continuam
- * dependendo da participação no ambiente.
+ * Dev da plataforma: a conta do administrador do .env (legacyKind "ADMIN"). Desde a revisão de segurança de 10/12/2026
+ * ela NÃO lê mais o conteúdo privado de ninguém: num ambiente do qual não participa, vale o mesmo que para qualquer
+ * visitante (pensamentos públicos, se o ambiente aceita convidados), e as conversas com a Kally são só de quem as fez.
+ * Uma senha roubada do admin não pode abrir os pensamentos de todo mundo. O papel serve só para as ferramentas da
+ * plataforma (GPU, desempenho, documentos da Kally).
  */
 export async function isPlatformDev(userId: string | null) {
   if (!userId) return false;
   const user = await db.user.findUnique({ where: { id: userId }, select: { legacyKind: true } });
   return user?.legacyKind === "ADMIN";
 }
-
-const DEV_PERMISSIONS: Permissions = { view: true, seePrivate: true, publish: false, editOwn: false, manageContent: false, manageMembers: false, manageSettings: false };
 
 const environmentSelect = {
   id: true,
@@ -101,7 +100,7 @@ export type EnvironmentRow = Prisma.EnvironmentGetPayload<{ select: typeof envir
 export type Access = {
   environment: EnvironmentRow;
   userId: string | null;
-  /** "DEV": o dev da plataforma num ambiente do qual não participa (só leitura). */
+  /** "DEV": não é mais atribuído (revisão de 10/12/2026); fica no tipo para o app antigo. */
   role: MemberRole | "GUEST" | "DEV";
   permissions: Permissions;
   scope: Scope;
@@ -116,6 +115,9 @@ export type AccessError = { error: string; status: number };
  * só se lê um ambiente que aceita convidados, e apenas os pensamentos públicos.
  */
 export async function resolveAccess(environmentRef: string, userId: string | null): Promise<Access | AccessError> {
+  // Id ou slug só têm letras, números e hífens; qualquer outra coisa (um byte nulo na URL derrubava a consulta com 500)
+  // é um ambiente que não existe.
+  if (!/^[A-Za-z0-9-]{1,80}$/.test(environmentRef)) return { error: "Ambiente não encontrado.", status: 404 };
   const environment = await db.environment.findFirst({
     where: { OR: [{ id: environmentRef }, { slug: environmentRef }] },
     select: environmentSelect,
@@ -129,8 +131,7 @@ export async function resolveAccess(environmentRef: string, userId: string | nul
   if (environment.archivedAt && membership?.role !== "OWNER") return { error: "Ambiente não encontrado.", status: 404 };
 
   const platformDev = await isPlatformDev(userId);
-  const asDev = !membership && platformDev;
-  const permissions = asDev ? DEV_PERMISSIONS : permissionsFor(membership, environment.guestAccess);
+  const permissions = permissionsFor(membership, environment.guestAccess);
   if (!permissions.view) {
     return userId
       ? { error: "Você não participa deste ambiente. Peça um convite a quem o administra.", status: 403 }
@@ -139,7 +140,7 @@ export async function resolveAccess(environmentRef: string, userId: string | nul
   return {
     environment,
     userId,
-    role: membership?.role ?? (asDev ? "DEV" : "GUEST"),
+    role: membership?.role ?? "GUEST",
     permissions,
     scope: { environmentId: environment.id, canSeePrivate: permissions.seePrivate, viewerId: userId },
     platformDev,
@@ -197,16 +198,9 @@ export async function listEnvironmentsFor(userId: string | null) {
     select: environmentSelect,
     orderBy: { createdAt: "asc" },
   });
-  const closed = (await isPlatformDev(userId))
-    ? await db.environment.findMany({
-        where: { guestAccess: false, archivedAt: null, id: { notIn: [...mineIds] } },
-        select: environmentSelect,
-        orderBy: { createdAt: "asc" },
-      })
-    : [];
   // Quem não vê os privados também não vê quantos existem: conta como visitante.
   const seesPrivate = new Set(memberships.filter((m) => permissionsFor(m, m.environment.guestAccess).seePrivate).map((m) => m.environment.id));
-  const memberStats = await counts([...seesPrivate, ...closed.map((e) => e.id)], false);
+  const memberStats = await counts([...seesPrivate], false);
   const openStats = await counts([...open.map((e) => e.id), ...[...mineIds].filter((id) => !seesPrivate.has(id))], true);
 
   const shape = async (environment: EnvironmentRow, role: MemberRole | "GUEST" | "DEV", permissions: Permissions) => ({
@@ -220,7 +214,8 @@ export async function listEnvironmentsFor(userId: string | null) {
   return {
     mine: await Promise.all(memberships.map((m) => shape(m.environment, m.role, permissionsFor(m, m.environment.guestAccess)))),
     open: await Promise.all(open.map((e) => shape(e, "GUEST", permissionsFor(null, true)))),
-    dev: await Promise.all(closed.map((e) => shape(e, "DEV", DEV_PERMISSIONS))),
+    // Os ambientes fechados dos outros não aparecem mais para o dev da plataforma (revisão de 10/12/2026).
+    dev: [] as Awaited<ReturnType<typeof shape>>[],
   };
 }
 

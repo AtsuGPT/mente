@@ -1,5 +1,5 @@
 import { Platform, StyleSheet } from "react-native";
-import { colors, elevation, radius, space, tint, type } from "@/theme/tokens";
+import { alpha, colors, elevation, radius, space, tint, type } from "@/theme/tokens";
 
 /** Tela da Kally: estilos compartilhados pelas peças da conversa. */
 
@@ -30,7 +30,7 @@ export const styles = StyleSheet.create({
   check: { width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, borderColor: colors.lineStrong, alignItems: "center", justifyContent: "center" },
   checkOn: { backgroundColor: colors.violet600, borderColor: colors.violet600 },
   user: { alignSelf: "flex-end", maxWidth: "78%", paddingHorizontal: space.lg, paddingVertical: space.sm + 2, borderRadius: 20, borderBottomRightRadius: 6 },
-  userFill: { borderRadius: 22, borderBottomRightRadius: 6, borderWidth: StyleSheet.hairlineWidth, borderColor: "rgba(165,139,247,0.3)" },
+  userFill: { borderRadius: 22, borderBottomRightRadius: 6, borderWidth: StyleSheet.hairlineWidth, borderColor: alpha(colors.violet400, 0.3) },
   userLabel: { fontSize: 10, lineHeight: 14, marginBottom: 2, opacity: 0.8 },
   assistant: { paddingRight: space.sm },
   assistantHead: { flexDirection: "row", alignItems: "center", gap: space.sm, marginBottom: space.sm },

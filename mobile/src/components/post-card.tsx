@@ -1,14 +1,13 @@
 import { memo } from "react";
 import { markOrigin } from "@/lib/feedback";
-import { Platform, StyleSheet, View, type ViewStyle } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
+import { StyleSheet, View } from "react-native";
 import { router } from "expo-router";
 import { readableAccent } from "@shared/color";
 import type { Category, PostCard as PostCardData } from "@/lib/types";
 import { formatDateShort, formatNumber } from "@/lib/format";
 import { AppText, Skeleton, Touchable } from "./ui/primitives";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
-import { colors, fonts, radius, space } from "@/theme/tokens";
+import { colors, fonts, radius, space, tint } from "@/theme/tokens";
 
 export function CategoryTag({ category, onPress }: { category: Category; onPress?: () => void }) {
   return (
@@ -19,15 +18,10 @@ export function CategoryTag({ category, onPress }: { category: Category; onPress
   );
 }
 
-/** Desfoque forte do que está atrás (só na web; no celular o vidro é a camada escura com a borda de luz). */
-const webGlass = Platform.OS === "web" ? ({ backdropFilter: "blur(28px) saturate(160%)", WebkitBackdropFilter: "blur(28px) saturate(160%)", boxShadow: "0 24px 48px -28px rgba(0,0,0,0.95)" } as unknown as ViewStyle) : null;
-
-/** Borda de luz (como o vidro da Apple): clara no alto, à esquerda, e se apaga para baixo. */
-const RIM = ["rgba(255,255,255,0.15)", "rgba(255,255,255,0.05)", "rgba(255,255,255,0.025)"] as const;
-const RIM_LIT = ["rgba(255,255,255,0.32)", "rgba(255,255,255,0.1)", "rgba(255,255,255,0.05)"] as const;
-
 /**
- * Pensamento no feed como cartão de vidro escuro (refeito em 27/11 com referência no material "thick" da Apple e nas
+ * Pensamento no feed como linha editorial (aparência 4, 10/12/2026): sem caixa nem vidro, título em serifa, trecho e a
+ * pasta como um ponto de cor, separados por um fio; no mouse por cima, um véu leve e o texto sobe um pouco.
+ * Antes (27/11) era um cartão de vidro escuro (refeito em 27/11 com referência no material "thick" da Apple e nas
  * superfícies do Obsidian): camada quase opaca e neutra, borda de luz fina, um reflexo leve no alto e nenhuma cor no
  * vidro; a cor da pasta fica só no número e no ponto. No mouse por cima, a borda clareia e o cartão sobe um pouco.
  */
@@ -49,14 +43,9 @@ export const PostCard = memo(function PostCard({ post }: { post: PostCardData; a
         hover={hover}
         press={press}
         pressScale={0.985}
-        style={[styles.card, webGlass]}
+        style={styles.card}
       >
-        <LinearGradient pointerEvents="none" colors={RIM} start={{ x: 0.15, y: 0 }} end={{ x: 0.6, y: 1 }} style={StyleSheet.absoluteFill} />
-        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, lit]}>
-          <LinearGradient colors={RIM_LIT} start={{ x: 0.15, y: 0 }} end={{ x: 0.6, y: 1 }} style={StyleSheet.absoluteFill} />
-        </Animated.View>
-        <View pointerEvents="none" style={styles.body} />
-        <LinearGradient pointerEvents="none" colors={["rgba(255,255,255,0.045)", "rgba(255,255,255,0)"]} start={{ x: 0, y: 0 }} end={{ x: 0, y: 0.45 }} style={styles.sheen} />
+        <Animated.View pointerEvents="none" style={[styles.hover, lit]} />
         <View style={styles.meta}>
           <AppText style={[styles.numeral, { color: accent }]}>Nº {formatNumber(post.number)}</AppText>
           {category ? (
@@ -80,7 +69,6 @@ export const PostCard = memo(function PostCard({ post }: { post: PostCardData; a
 export function PostCardSkeleton() {
   return (
     <View style={[styles.card, { gap: space.sm }]}>
-      <View pointerEvents="none" style={styles.body} />
       <View style={styles.meta} aria-hidden>
         <Skeleton style={{ width: 52, height: 12 }} />
         <Skeleton style={{ width: 96, height: 12 }} />
@@ -93,18 +81,15 @@ export function PostCardSkeleton() {
 }
 
 const styles = StyleSheet.create({
-  card: { paddingVertical: space.lg + 2, paddingHorizontal: space.lg + 4, borderRadius: 20, overflow: "hidden" },
-  // Corpo do vidro: 1 px para dentro, deixando a borda de luz à mostra; escuro e neutro, translúcido o bastante para
-  // as luzes do feed passarem desfocadas por trás (opacidade 0,84 → 0,5 em 27/11).
-  body: { position: "absolute", top: 1, left: 1, right: 1, bottom: 1, borderRadius: 19, backgroundColor: "rgba(13,12,17,0.5)" },
-  sheen: { position: "absolute", top: 1, left: 1, right: 1, height: "55%", borderTopLeftRadius: 19, borderTopRightRadius: 19 },
+  card: { paddingVertical: space.lg + 2, paddingHorizontal: space.xs, borderBottomWidth: StyleSheet.hairlineWidth * 2, borderColor: colors.line },
+  hover: { position: "absolute", top: 0, left: -space.sm, right: -space.sm, bottom: 0, borderRadius: radius.md, backgroundColor: tint.pressed },
   folder: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1 },
   meta: { flexDirection: "row", alignItems: "center", gap: space.sm },
   numeral: { fontFamily: fonts.serifItalic, fontSize: 15, lineHeight: 19, letterSpacing: 0.2 },
   metaDot: { width: 3, height: 3, borderRadius: 2, backgroundColor: colors.lineStrong },
   date: { flexShrink: 1 },
   badge: { fontSize: 10, lineHeight: 13, letterSpacing: 1 },
-  title: { marginTop: space.sm, fontSize: 22, lineHeight: 28 },
+  title: { marginTop: space.sm, fontSize: 23, lineHeight: 29 },
   excerpt: { marginTop: 6, fontSize: 16.5, lineHeight: 26 },
   byline: { flexDirection: "row", alignItems: "center", gap: space.sm, marginTop: space.md },
   tags: { flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginTop: space.md },

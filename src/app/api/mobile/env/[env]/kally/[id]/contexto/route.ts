@@ -8,7 +8,7 @@ type Context = { params: Promise<{ env: string; id: string }> };
 
 /**
  * Inspetor de contexto (trace.ts): o que entrou no prompt de cada resposta desta conversa, por componente, e o que ficou
- * de fora. Só a dona da conversa ou o dev da plataforma; ?limite=N (1 a 100, padrão 20). O texto do prompt só aparece
+ * de fora. Só a dona da conversa; ?limite=N (1 a 100, padrão 20). O texto do prompt só aparece
  * se foi guardado (servidor de avaliação).
  */
 export async function GET(request: Request, context: Context) {
@@ -16,7 +16,7 @@ export async function GET(request: Request, context: Context) {
   if (access instanceof Response) return access;
   if (!access.userId) return error("Entre com sua conta para ver o contexto da Kally.", 401);
   const limit = Number(new URL(request.url).searchParams.get("limite")) || undefined;
-  const traces = await conversationTraces({ environmentId: access.environment.id, userId: access.userId, conversationId: (await context.params).id, platformDev: access.platformDev, limit });
+  const traces = await conversationTraces({ environmentId: access.environment.id, userId: access.userId, conversationId: (await context.params).id, limit });
   return traces ? json({ traces }) : error("Conversa não encontrada.", 404);
 }
 

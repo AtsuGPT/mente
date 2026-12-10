@@ -3,7 +3,7 @@ import { StyleSheet, type LayoutChangeEvent } from "react-native";
 import Animated, { FadeIn, FadeOut, ReduceMotion, useAnimatedReaction, useAnimatedStyle, useFrameCallback, useReducedMotion, useSharedValue, withSpring, withTiming, type SharedValue } from "react-native-reanimated";
 import { AppText } from "@/components/ui/primitives";
 import { spring } from "@/theme/motion";
-import { colors } from "@/theme/tokens";
+import { colors, fonts } from "@/theme/tokens";
 
 /**
  * A presença da Kally na conversa (redesenho de 14/11/2026). A órbita flutua por cima da coluna, num tamanho só
@@ -184,7 +184,7 @@ export function PresenceLayer({ presence, status, children }: { presence: KallyP
       <Animated.View pointerEvents="none" style={[styles.line, line]}>
         {status ? (
           <Animated.View key={status} entering={phraseIn} exiting={phraseOut} style={styles.phrase}>
-            <AppText variant="small" color={colors.muted} numberOfLines={1} style={styles.lineText}>{status}</AppText>
+            <AppText variant="small" color={colors.muted} numberOfLines={1} style={[styles.lineText, styles.voice]}>{status}</AppText>
           </Animated.View>
         ) : null}
       </Animated.View>
@@ -193,6 +193,8 @@ export function PresenceLayer({ presence, status, children }: { presence: KallyP
 }
 
 const styles = StyleSheet.create({
+  /** Frase de estado como a voz da Kally: itálico da fonte de leitura (aparência 4). */
+  voice: { fontFamily: fonts.serifItalic, fontSize: 15, lineHeight: 20 },
   orb: { position: "absolute", left: 0, top: 0, zIndex: 5 },
   line: { position: "absolute", left: 0, top: 0, zIndex: 5, alignItems: "center", paddingHorizontal: 24 },
   phrase: { position: "absolute", left: 24, right: 24, top: 0, alignItems: "center" },

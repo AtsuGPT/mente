@@ -12,7 +12,7 @@ export async function GET(_request: Request, context: Context) {
   const access = await envAccess(context);
   if (access instanceof Response) return access;
   if (!access.userId) return error("Entre com sua conta para conversar com a Kally.", 401);
-  const conversation = await getConversation(access.environment.id, access.userId, (await context.params).id, access.platformDev);
+  const conversation = await getConversation(access.environment.id, access.userId, (await context.params).id);
   // generating: a Kally ainda está escrevendo uma resposta desta conversa (a pessoa saiu antes do fim).
   return conversation ? json({ ...conversation, generating: await isRunning(conversation.id) }) : error("Conversa não encontrada.", 404);
 }
