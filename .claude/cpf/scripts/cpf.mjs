@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import crypto from 'node:crypto';
 import { execSync, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -475,6 +476,55 @@ function cmdUsage(opt) {
   console.log(out.join('\n'));
 }
 
+// ---------- checagens sem IA com cache (cpf check) ----------
+// Checagens do projeto: config.json → checks; sem isso, scripts typecheck/test/lint do package.json da raiz.
+function checksConfig() {
+  const c = readJSON(P.config, {}).checks; if (c && Object.keys(c).length) return c;
+  const scripts = readJSON(path.join(ROOT, 'package.json'), {}).scripts || {};
+  return Object.fromEntries(['typecheck', 'test', 'lint'].filter((k) => scripts[k]).map((k) => [k, { run: `npm run ${k}`, paths: ['.'] }]));
+}
+// Identidade do conteúdo dos caminhos da checagem: árvore no HEAD + diff do working tree + arquivos novos.
+// Mesmo conteúdo ⇒ mesma chave, com ou sem commit no meio; arquivos fora dos caminhos não invalidam.
+function contentKey(paths, run) {
+  if (!sh('git rev-parse --is-inside-work-tree')) return null;
+  const q = paths.map((p) => `"${p.replace(/"/g, '\\"')}"`).join(' ');
+  const h = crypto.createHash('sha256').update(run + '\0');
+  for (const p of paths) h.update(`${p}=${sh(`git rev-parse "HEAD:${p.replace(/^\.\/?$/, '')}"`)}\0`);
+  try { h.update(execSync(`git diff HEAD --binary -- ${q}`, { cwd: ROOT, maxBuffer: 256e6, stdio: ['ignore', 'pipe', 'ignore'] })); } catch { return null; }
+  for (const f of sh(`git ls-files --others --exclude-standard -- ${q}`).split('\n').filter(Boolean)) {
+    h.update(`\0novo:${f}\0`); try { h.update(fs.readFileSync(path.join(ROOT, f))); } catch { /* sumiu */ }
+  }
+  return h.digest('hex').slice(0, 16);
+}
+function cmdCheck(args) {
+  const { pos, opt } = parseArgs(args); const all = checksConfig();
+  if (!Object.keys(all).length) die('nenhuma checagem: defina "checks" em .claude/cpf/config.json ({ nome: { run, paths, cwd } })');
+  const names = pos.length ? pos : Object.keys(all);
+  for (const n of names) if (!all[n]) die(`checagem desconhecida: ${n} (${Object.keys(all).join('|')})`);
+  const cacheF = path.join(P.state, 'checks.json'); const cache = readJSON(cacheF, {}); let failed = 0;
+  for (const n of names) {
+    const ck = all[n]; const paths = ck.paths?.length ? ck.paths : ['.'];
+    const key = contentKey(paths, ck.run); const prev = cache[n];
+    // Só "passou" é reaproveitado: uma falha pode vir do ambiente (ex.: sem node_modules), que a chave não enxerga.
+    if (key && prev?.key === key && prev.code === 0 && !opt.force) {
+      console.log(`${n}: passou — sem mudança em ${paths.join(', ')} desde ${prev.at}; resultado guardado, não rodei (--force roda de novo).`);
+      continue;
+    }
+    const t0 = Date.now();
+    const r = spawnSync(ck.run, { cwd: path.join(ROOT, ck.cwd || '.'), shell: true, encoding: 'utf8', maxBuffer: 256e6 });
+    const out = `${r.stdout || ''}${r.stderr || ''}`; const code = r.status ?? 1; const secs = Math.round((Date.now() - t0) / 100) / 10;
+    // Só o fim da saída entra na conversa; o log inteiro fica em .state/checks/.
+    const lines = out.trimEnd().split('\n'); const tail = lines.slice(code === 0 ? -3 : -40).join('\n').slice(-4000);
+    fs.mkdirSync(path.join(P.state, 'checks'), { recursive: true }); fs.writeFileSync(path.join(P.state, 'checks', `${n}.log`), out);
+    cache[n] = { key, code, at: now(), seconds: secs, tail }; writeJSON(cacheF, cache);
+    console.log(`${n}: ${code === 0 ? 'passou' : `FALHOU (código ${code})`} em ${secs} s · ${ck.run}${key ? '' : ' (fora do git: sem cache)'}`);
+    if (code !== 0) failed++;
+    if (tail.trim()) console.log(tail.split('\n').map((l) => `  ${l}`).join('\n'));
+    if (lines.length > (code === 0 ? 3 : 40)) console.log(`  (saída completa: ${path.relative(ROOT, path.join(P.state, 'checks', `${n}.log`))})`);
+  }
+  if (failed) process.exit(1);
+}
+
 // ---------- roteamento de modelos (classificador por regras, sem IA) ----------
 const LEVELS = ['baixa', 'media', 'alta'];
 // Família do modelo a partir de um ID ou apelido ("claude-opus-5-5", "opus", "claude-sonnet-5-5[1m]").
@@ -899,6 +949,7 @@ const HELP = `CPF — Claude Productivity Framework
   context [--transcript f]       ocupação do contexto (métrica real; janela de config.json se a statusline não rodou)
   route "<pedido>" [--local] [--model m] [--json]   classifica o pedido (baixa/média/alta) e indica modelo e agente (regras; --local consulta o Ollama)
   usage [--history|--save|--json] [--transcript f]   consumo por modelo e por agente (inclui subagentes), custo estimado e economia × tudo em Opus
+  check [nome...] [--force]      roda as checagens (config.json → checks) e guarda o resultado pela versão dos arquivos: sem mudança, devolve o anterior sem rodar
   audit [--save] [--transcript f]  auditoria de desperdício da sessão (releituras, comandos repetidos, maiores saídas)
   init                           cria .claude/cpf/ (memória, tarefas, checkpoints) no projeto atual
   self-update                    baixa a versão mais nova da origem e reinstala (o hook faz isso sozinho a cada 24 h; CPF_AUTO_UPDATE=0 desliga)
@@ -915,6 +966,7 @@ switch (cmd) {
   case 'audit': cmdAudit(parseArgs(args).opt); break;
   case 'route': await cmdRoute(args); break;
   case 'usage': cmdUsage(parseArgs(args).opt); break;
+  case 'check': cmdCheck(args); break;
   case 'doctor': IS_GLOBAL ? cmdDoctorGlobal() : cmdDoctor(); break;
   case 'init': cmdInit(); break;
   case 'install-global': cmdInstallGlobal(); break;

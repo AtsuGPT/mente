@@ -52,5 +52,41 @@
       "model": "qwen3",
       "timeoutMs": 8000
     }
+  },
+  "checks": {
+    "typecheck": {
+      "run": "npm run typecheck",
+      "paths": [
+        "src",
+        "tests",
+        "prisma",
+        "tsconfig.json",
+        "package.json",
+        "package-lock.json"
+      ]
+    },
+    "test": {
+      "run": "npm test",
+      "paths": [
+        "src",
+        "tests",
+        "prisma",
+        "package.json",
+        "package-lock.json"
+      ]
+    },
+    "mobile-typecheck": {
+      "run": "npm run typecheck",
+      "cwd": "mobile",
+      "paths": [
+        "mobile"
+      ]
+    },
+    "cpf": {
+      "run": "node .claude/cpf/tests/run.mjs",
+      "paths": [
+        ".claude"
+      ]
+    }
   }
 }

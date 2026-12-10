@@ -318,6 +318,31 @@ test('usage: conta cada resposta uma vez, soma subagentes, estima custo e grava 
   assert.equal(JSON.parse(fs.readFileSync(path.join(TMP, '.claude/cpf/usage/history.json'), 'utf8')).sessions.length, 1);
 });
 
+test('check: guarda o que passou pela versão dos arquivos, ignora mudança fora dos caminhos e sempre reroda falha', () => {
+  const st = path.join(TMP, 'check-state'); const ex = { CPF_STATE_DIR: st };
+  fs.mkdirSync(path.join(TMP, 'app'), { recursive: true }); fs.writeFileSync(path.join(TMP, 'app/a.txt'), 'ok');
+  const counter = path.join(TMP, 'runs.txt'); fs.writeFileSync(counter, '');
+  const run = (body) => `node -e "require('fs').appendFileSync('${counter.replace(/\\/g, '/')}','x');${body}"`;
+  const cfgF = path.join(TMP, '.claude/cpf/config.json'); const orig = fs.readFileSync(cfgF, 'utf8');
+  fs.writeFileSync(cfgF, JSON.stringify({ ...JSON.parse(orig), checks: {
+    passa: { run: run("console.log('tudo certo')"), paths: ['app'] },
+    falha: { run: run("console.error('quebrou');process.exit(3)"), paths: ['app'] } } }));
+  const runs = () => fs.readFileSync(counter, 'utf8').length;
+  try {
+    let r = cpf(['check', 'passa'], { extraEnv: ex }); assert.equal(r.code, 0); assert.match(r.out, /passa: passou em/); assert.equal(runs(), 1);
+    r = cpf(['check', 'passa'], { extraEnv: ex }); assert.match(r.out, /resultado guardado, não rodei/); assert.equal(runs(), 1);
+    fs.writeFileSync(path.join(TMP, 'fora.txt'), 'outra coisa');
+    cpf(['check', 'passa'], { extraEnv: ex }); assert.equal(runs(), 1, 'arquivo fora dos caminhos não invalida');
+    fs.writeFileSync(path.join(TMP, 'app/a.txt'), 'mudou'); cpf(['check', 'passa'], { extraEnv: ex }); assert.equal(runs(), 2, 'edição invalida');
+    fs.writeFileSync(path.join(TMP, 'app/novo.txt'), 'n'); cpf(['check', 'passa'], { extraEnv: ex }); assert.equal(runs(), 3, 'arquivo novo invalida');
+    cpf(['check', 'passa', '--force'], { extraEnv: ex }); assert.equal(runs(), 4, '--force');
+    r = cpf(['check', 'falha'], { extraEnv: ex }); assert.equal(r.code, 1); assert.match(r.out, /FALHOU \(código 3\)/); assert.match(r.out, /quebrou/);
+    cpf(['check', 'falha'], { extraEnv: ex }); assert.equal(runs(), 6, 'falha sempre roda de novo');
+    assert.equal(cpf(['check', 'xyz'], { extraEnv: ex }).code, 1);
+    assert.ok(fs.existsSync(path.join(st, 'checks/falha.log')));
+  } finally { fs.writeFileSync(cfgF, orig); fs.rmSync(path.join(TMP, 'app'), { recursive: true, force: true }); fs.rmSync(path.join(TMP, 'fora.txt'), { force: true }); }
+});
+
 test('doctor: estrutura real do repositório passa', () => {
   const r = spawnSync('node', [path.join(SRC, 'cpf/scripts/cpf.mjs'), 'doctor'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stdout + r.stderr);

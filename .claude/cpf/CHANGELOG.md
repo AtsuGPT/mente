@@ -2,6 +2,11 @@
 
 Toda mudança no framework (núcleo, hooks, scripts, skills, orçamentos) com o motivo. Mais recente em cima.
 
+## 2026-12-10 — T-007, módulo 6: `cpf check` (checagens sem IA, com cache)
+- `cpf check [nome...]` roda as checagens de `config.json → checks` (`run`, `paths`, `cwd`; sem config, usa `typecheck/test/lint` do `package.json`). A chave é o conteúdo dos caminhos da checagem (árvore no HEAD + diff + arquivos novos): sem mudança, devolve "passou" sem rodar; mudança fora dos caminhos não invalida. Na conversa entram só as últimas linhas (3 se passou, até 40 se falhou); o log inteiro fica em `.state/checks/`.
+- Só "passou" é reaproveitado: uma falha pode ser do ambiente (ex.: container sem `node_modules`), que a chave não enxerga, então falha sempre roda de novo.
+- Motivo: plano da T-007 — checagem repetida sem mudança gasta tempo e tokens de saída. Medido: `check cpf` 4,1 s → 0,09 s na segunda vez. Testes: 21.
+
 ## 2026-12-10 — T-007, módulo 5: `cpf usage` (consumo por modelo e agente) e correção da contagem do `audit`
 - `cpf usage`: tabela por quem gastou (conversa principal e cada subagente, lido de `<sessão>/subagents/`) e por modelo — chamadas, entrada, cache lido/gravado, saída, duração e custo **estimado** (tabela de preços da config, gravação de cache de 1 h a 2× a entrada); total, "se tudo fosse Opus" e economia estimada. `--history` agrega por dia; `--save` guarda a sessão em `usage/history.json` (Git). O hook `Stop` grava o resumo local em `.state/usage/` a cada turno.
 - Orçamento: com `routing.dailyBudgetUSD`, o hook `user-prompt` avisa 1 vez por sessão quando o gasto estimado do dia passa do limite.
