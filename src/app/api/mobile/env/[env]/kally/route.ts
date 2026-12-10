@@ -51,8 +51,8 @@ import { maybeArtifactTurn } from "@/server/artifacts/turn";
 import { asksVerdict, examGuide, examKey, findExamQuestion } from "@/server/kally/exam-solve";
 import { normalizeBlocks, recentInteractive } from "@/server/kally/blocks";
 import { asksProgress, learningContext, quizResultFrom, recordDoubt, recordExplanation, recordQuiz, resolveTopic, topicFromMessage, topicKey, verifyQuiz, type FolderQuestion } from "@/server/kally/learning";
-import { activeMisconception, createProbe, gateFacts, handleProbeReply, openProbe, type ReplyOutcome } from "@/server/kally/proof";
-import { ASKS_TEST, classifyReply, shouldProbe, type GateDecision } from "@/server/kally/gate";
+import { activeMisconception, createProbe, gateFacts, handleProbeReply, openProbe, recordGrillQuestion, type ReplyOutcome } from "@/server/kally/proof";
+import { ASKS_TEST, classifyReply, lastQuestion, shouldProbe, type GateDecision } from "@/server/kally/gate";
 import { choosePedagogy, type Pedagogy } from "@/server/kally/pedagogy";
 import { relatedPracticed, weakPrerequisite } from "@/server/kally/concepts";
 import { db } from "@/lib/db";
@@ -830,6 +830,22 @@ export async function POST(request: Request, context: EnvContext) {
               t.answer += made.text;
               send({ text: made.text });
               probeMade = { kind: made.kind };
+            }
+          }
+          // Sabatina: a pergunta nova vira sonda (esperado escrito antes da resposta), e a resposta da pessoa vira
+          // evidência no próximo turno. Em segundo plano: a pessoa não espera por isso.
+          // O assunto vem do app (/grill <assunto>); sem ele, o assunto entendido da mensagem.
+          const grillTema = grill ? String((body.grill as { tema?: unknown }).tema ?? "").trim().slice(0, 120) || theme : null;
+          if (grill && conversationId && grillTema && t.answer.trim() && !cancel.signal.aborted) {
+            const question = lastQuestion(t.answer);
+            if (question) {
+              const recent = [...history.slice(-4).map((m) => `${m.role === "user" ? "Pessoa" : "Kally"}: ${m.content.slice(0, 1_200)}`), `Pessoa: ${message}`, `Kally: ${t.answer.slice(0, 1_500)}`].join("\n\n");
+              const state = proofOutcome?.kind === "tentativa" ? proofOutcome.state : null;
+              probeMade = { kind: "sabatina" };
+              void (async () => {
+                const topicRow = pendingProbe && answeringProbe ? { id: pendingProbe.topic.id, title: pendingProbe.topic.title } : (await resolveTopic(who, grillTema, conversationId))?.topic ?? null;
+                if (topicRow) await recordGrillQuestion({ who, conversationId, topicId: topicRow.id, topicTitle: topicRow.title, question, recent, state });
+              })().catch((e) => console.warn("Kally sabatina:", e));
             }
           }
           if (showStats && (proofOutcome || gateDecision || pedagogy)) {

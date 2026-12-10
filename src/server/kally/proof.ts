@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { copiedShare, DIMENSION_OF, gradeAnswer, GRADER_AGREEMENT, makeProbe, type Grade, type Independence, type ProbeKind } from "./assess";
+import { copiedShare, DIMENSION_OF, expectedFor, gradeAnswer, GRADER_AGREEMENT, makeProbe, type Grade, type Independence, type ProbeKind } from "./assess";
 import { classifyReply, probeDifficulty, type ReplyKind } from "./gate";
 import { masteryState, nextStability, reviewAt, type Evidence, type MasteryState } from "./mastery";
 import type { Dimension } from "./assess";
@@ -244,6 +244,33 @@ export async function createProbe(input: { who: Who; conversationId: string; top
     },
   });
   return { id: row.id, text: probeText(probe.kind, probe.question), kind: probe.kind };
+}
+
+/**
+ * Sabatina (modo grill): a pergunta que a Kally acabou de fazer vira sonda, com o esperado escrito por outro modelo antes
+ * de a pessoa responder. A resposta seguinte passa pelo mesmo caminho das outras sondas (handleProbeReply): correção,
+ * independência, evidência e concepção equivocada. Uma sonda aberta anterior desta conversa expira (a sabatina seguiu).
+ */
+export async function recordGrillQuestion(input: { who: Who; conversationId: string; topicId: string; topicTitle: string; question: string; recent: string; state: MasteryState | null; signal?: AbortSignal }): Promise<{ id: string; kind: ProbeKind } | null> {
+  const probe = await expectedFor({ question: input.question, topic: input.topicTitle, recent: input.recent, signal: input.signal });
+  if (!probe) return null;
+  const [, row] = await db.$transaction([
+    db.kallyProbe.updateMany({ where: { conversationId: input.conversationId, status: "aberta" }, data: { status: "expirada" } }),
+    db.kallyProbe.create({
+      data: {
+        environmentId: input.who.environmentId,
+        userId: input.who.userId,
+        conversationId: input.conversationId,
+        topicId: input.topicId,
+        kind: probe.kind,
+        question: probe.question,
+        expected: probe.expected,
+        criteria: probe.criteria,
+        difficulty: probeDifficulty(input.state),
+      },
+    }),
+  ]);
+  return { id: row.id, kind: probe.kind };
 }
 
 const LEAD: Record<ProbeKind, string> = {

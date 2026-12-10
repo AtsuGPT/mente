@@ -223,3 +223,33 @@ export function copiedShare(answer: string, previous: string[]): number {
   for (let i = 0; i + 5 <= a.length; i++) if (grams.has(a.slice(i, i + 5).join(" "))) for (let k = i; k < i + 5; k++) covered[k] = true;
   return covered.filter(Boolean).length / a.length;
 }
+
+const ASKED_SYSTEM = [
+  "Uma tutora acabou de fazer, numa sabatina, a PERGUNTA abaixo ao estudante. Antes de ver a resposta dele, escreva o que uma resposta certa precisa ter.",
+  "Classifique o tipo: recuperacao (lembrar/definir), explicacao (explicar por quê, com as próprias palavras), problema (resolver um caso ou conta), transferencia (aplicar a ideia numa situação nova), diagnostico (separar a ideia certa de uma confusão comum).",
+  "Escreva o ESPERADO (a resposta certa em 1 a 3 frases, com a conta se houver) e de 1 a 4 CRITÉRIOS essenciais curtos.",
+  "Se a pergunta não testa conhecimento (pede opinião, preferência, se quer continuar, ou só repete o pedido para escolher uma alternativa), responda {\"testa\":false}.",
+  "Responda só JSON: {\"testa\":true,\"tipo\":\"…\",\"esperado\":\"…\",\"criterios\":[\"…\"]}",
+].join("\n");
+const KINDS: ProbeKind[] = ["recuperacao", "explicacao", "problema", "transferencia", "diagnostico"];
+
+/** Sabatina: transforma a pergunta que a Kally fez numa sonda (esperado e critérios). null se não testa conhecimento ou se falhar. */
+export async function expectedFor(input: { question: string; topic: string; recent: string; signal?: AbortSignal }): Promise<Probe | null> {
+  const content = [`ASSUNTO: ${input.topic}`, `CONVERSA RECENTE (contexto):\n"""${input.recent.slice(-3_000)}"""`, `PERGUNTA: ${input.question}`].join("\n");
+  for (const t of graderChain()) {
+    try {
+      const raw = await completeChat([{ role: "system", content: ASKED_SYSTEM }, { role: "user", content }], { ...t, json: true, temperature: 0, maxTokens: 1_000, timeoutMs: 40_000, signal: input.signal });
+      const data = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1)) as { testa?: unknown; tipo?: unknown; esperado?: unknown; criterios?: unknown };
+      if (data.testa === false) return null;
+      const expected = String(data.esperado ?? "").trim();
+      if (!expected) continue;
+      const kind = KINDS.includes(data.tipo as ProbeKind) ? (data.tipo as ProbeKind) : "recuperacao";
+      const criteria = Array.isArray(data.criterios) ? data.criterios.map((c) => String(c).trim().slice(0, 160)).filter(Boolean).slice(0, 4) : [];
+      return { kind, topic: input.topic, question: input.question.slice(0, 600), expected: expected.slice(0, 800), criteria };
+    } catch (cause) {
+      if (input.signal?.aborted) return null;
+      console.warn("Kally sabatina:", cause instanceof Error ? cause.message : cause);
+    }
+  }
+  return null;
+}

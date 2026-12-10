@@ -108,3 +108,21 @@ export function probeDifficulty(state: MasteryState | null): 1 | 2 | 3 {
   if (state.mastery === "dificuldade") return 1;
   return state.level >= 3 ? 3 : 2;
 }
+
+/**
+ * Sabatina: a pergunta que ficou em aberto no fim da resposta da Kally (o último parágrafo com "?"), sem o veredito
+ * da resposta anterior ("Certo.", "Quase.", "Não.") nem a marcação. null se a resposta não termina perguntando.
+ */
+export function lastQuestion(answer: string): string | null {
+  const paragraphs = answer.split(/\n\s*\n/).map((p) => p.replace(/[*_`>#]/g, "").replace(/\s+/g, " ").trim()).filter(Boolean);
+  const last = [...paragraphs].reverse().find((p) => p.includes("?"));
+  if (!last) return null;
+  let sentences = last.slice(0, last.lastIndexOf("?") + 1).split(/(?<=[.!?])\s+/);
+  // "Não. A corrente não se gasta. Qual é…?": sai o veredito e a frase do porquê, fica a pergunta (e o enunciado dela).
+  if (/^(certo|quase|n[aã]o)[.!]$/i.test(sentences[0] ?? "")) {
+    sentences = sentences.slice(1);
+    if (sentences.length > 1 && !sentences[0].endsWith("?")) sentences = sentences.slice(1);
+  }
+  const q = sentences.join(" ").trim();
+  return q.length >= 8 ? q.slice(-600) : null;
+}

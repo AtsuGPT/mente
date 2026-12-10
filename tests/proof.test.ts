@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { copiedShare, parseGrade, type Grade } from "@/server/kally/assess";
 import { masteryState, nextStability, retentionEvidence, weightOf, type Evidence } from "@/server/kally/mastery";
-import { classifyReply, nextProbeKind, shouldProbe, ASKS_TEST, type GateInput } from "@/server/kally/gate";
+import { classifyReply, lastQuestion, nextProbeKind, shouldProbe, ASKS_TEST, type GateInput } from "@/server/kally/gate";
 import { choosePedagogy } from "@/server/kally/pedagogy";
 
 const day = (n: number) => new Date(Date.UTC(2026, 11, 1 + n));
@@ -125,6 +125,13 @@ test("resposta à sonda: tentativa, pista, recusa ou outra coisa", () => {
   assert.ok(ASKS_TEST.test("quero ver se aprendi"));
   // Bancada de 10/12: pedir outro teste com a pergunta aberta era corrigido como resposta errada.
   assert.equal(classifyReply("Boa, então bora pro circuito série-paralelo. Mas antes me testa nessa também"), "outra");
+});
+
+test("sabatina: a pergunta em aberto no fim da resposta, sem o veredito", () => {
+  assert.equal(lastQuestion("Certo.\n\nAgora: num circuito em série, a corrente muda de um resistor para outro?"), "Agora: num circuito em série, a corrente muda de um resistor para outro?");
+  assert.equal(lastQuestion("Não. A corrente não se gasta na lâmpada. Num circuito com 2 resistores de 3 Ω ligados a 12 V, qual é a corrente?"), "Num circuito com 2 resistores de 3 Ω ligados a 12 V, qual é a corrente?");
+  assert.equal(lastQuestion("**Quase.** Falta uma parte.\n\n**Pergunta 3:** o que acontece com a tensão em paralelo?"), "Pergunta 3: o que acontece com a tensão em paralelo?");
+  assert.equal(lastQuestion("Certo. Muito bem."), null);
 });
 
 test("pedagogia: a correção decide a estratégia", () => {
