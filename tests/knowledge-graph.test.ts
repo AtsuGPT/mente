@@ -82,3 +82,22 @@ test("nada privado entra se não veio nos dados (a filtragem é de quem chama)",
   assert.ok(!ids(g).has("p:p2"));
   assert.ok(!g.edges.some((e) => e.target === "p:p2" || e.source === "p:p2"));
 });
+
+test("tópicos entre si: pré-requisito com direção, relacionado sem duplicar, parte_de e tópico de fora não desenham", () => {
+  const input = base();
+  input.conceptLinks = [
+    { fromId: "ohm", toId: "serie", kind: "prerequisito" },
+    { fromId: "serie", toId: "solto", kind: "relacionado" },
+    { fromId: "solto", toId: "serie", kind: "relacionado" },
+    { fromId: "serie", toId: "ohm", kind: "parte_de" },
+    { fromId: "ohm", toId: "de-outra-pessoa", kind: "prerequisito" },
+  ];
+  const g = buildKnowledgeGraph(input);
+  assert.ok(has(g, "k:ohm", "k:serie", "PREREQUISITE"));
+  assert.ok(!has(g, "k:serie", "k:ohm", "PREREQUISITE"));
+  assert.equal(g.edges.filter((e) => e.type === "RELATED_TO" && [e.source, e.target].sort().join() === "k:serie,k:solto").length, 1);
+  assert.ok(!g.edges.some((e) => e.target === "k:de-outra-pessoa"));
+  assert.equal(g.edges.filter((e) => e.source.startsWith("k:") && e.target.startsWith("k:")).length, 2);
+  // As contagens do tema não mudam com as arestas entre tópicos.
+  assert.equal(g.nodes.find((n) => n.id === "t:fis")!.counts!.topics, 2);
+});

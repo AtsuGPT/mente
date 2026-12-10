@@ -46,13 +46,18 @@ test("pedido de progresso e cartão", () => {
   assert.ok(asksProgress("o que eu já estudei?"));
   assert.ok(asksProgress("qual é o meu progresso"));
   assert.ok(!asksProgress("me explica progressão aritmética"));
+  const strong = { mean: 0.9, low: 0.75, high: 0.98, weight: 3, n: 3, enough: true };
+  const none = { mean: null, low: null, high: null, weight: 0, n: 0, enough: false };
   const block = progressBlock([
-    { title: "Lei de Ohm", mastery: "dominado", quizzes: 2, correct: 9, questions: 10, explanations: 1 },
-    { title: "Mitose", mastery: "estudando", quizzes: 0, correct: 0, questions: 0, explanations: 2 },
+    { title: "Lei de Ohm", stage: "demonstrado", level: 3, mastery: "dominado", dims: { compreensao: none, recuperacao: strong, aplicacao: strong, transferencia: none, retencao: none }, quizzes: 2, correct: 9, questions: 10, explanations: 1 },
+    { title: "Mitose", stage: "pendente", level: 1, mastery: "estudando", dims: {}, quizzes: 0, correct: 0, questions: 0, explanations: 2 },
+    { title: "Crase", stage: "pendente", level: 1, mastery: "estudando", dims: {}, quizzes: 1, correct: 5, questions: 5, explanations: 1 },
   ] as never);
   assert.match(block, /^```progresso\ntitulo: /);
-  assert.match(block, /- \[x\] Lei de Ohm \| dominado \| 9 de 10 certas/);
-  assert.match(block, /- \[ \] Mitose \| estudando \| explicado 2×/);
+  assert.match(block, /- \[x\] Lei de Ohm \| domínio demonstrado \| lembrar sem consultar: 90%, aplicar sozinho: 90%/);
+  assert.match(block, /- \[ \] Mitose \| falta comprovar \| explicado 2×/);
+  // Quiz perfeito sem outra evidência: ainda falta comprovar (múltipla escolha mede reconhecimento).
+  assert.match(block, /- \[ \] Crase \| falta comprovar \| 5 de 5 certas no quiz/);
 });
 
 test("pergunta da pasta: só tópico novo, conversa sem pasta e sem recusa", () => {
