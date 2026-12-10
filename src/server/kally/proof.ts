@@ -1,0 +1,263 @@
+import "server-only";
+import { db } from "@/lib/db";
+import { copiedShare, DIMENSION_OF, gradeAnswer, GRADER_AGREEMENT, makeProbe, type Grade, type Independence, type ProbeKind } from "./assess";
+import { classifyReply, probeDifficulty, type ReplyKind } from "./gate";
+import { masteryState, nextStability, reviewAt, type Evidence, type MasteryState } from "./mastery";
+import type { Dimension } from "./assess";
+
+/**
+ * Comprovação de aprendizagem no banco (Kally inteligente, 10/12/2026): liga as peças puras (assess, gate, mastery) às
+ * tabelas. Uma conversa tem no máximo uma sonda aberta; a próxima mensagem da pessoa pode respondê-la, pedir pista,
+ * recusar ou falar de outra coisa (aí a sonda espera e expira depois de 3 mensagens).
+ */
+
+type Who = { environmentId: string; userId: string };
+const DAY = 86_400_000;
+const EXPIRE_AFTER = 3;
+
+export type OpenProbe = NonNullable<Awaited<ReturnType<typeof openProbe>>>;
+
+export async function openProbe(conversationId: string | null) {
+  if (!conversationId) return null;
+  return db.kallyProbe.findFirst({ where: { conversationId, status: "aberta" }, orderBy: { createdAt: "desc" }, include: { topic: { select: { id: true, title: true } } } });
+}
+
+/** Evidências do banco no formato do mastery.ts. Quiz antigo (sem os campos novos) vale como múltipla escolha. */
+export function evidenceOf(events: { kind: string; dimension: string | null; score: number | null; independence: string | null; difficulty: number | null; confidence: number | null; multipleChoice: boolean; correct: number | null; total: number | null; createdAt: Date }[]): Evidence[] {
+  const out: Evidence[] = [];
+  for (const e of events) {
+    if (e.kind === "sonda" && e.dimension && e.score !== null) {
+      out.push({ dimension: e.dimension as Dimension, score: e.score, independence: (e.independence ?? "independente") as Independence, difficulty: e.difficulty ?? 2, confidence: e.confidence ?? 0.7, at: e.createdAt });
+    } else if (e.kind === "quiz" && e.total) {
+      out.push({ dimension: "recuperacao", score: (e.correct ?? 0) / e.total, independence: "independente", difficulty: 2, confidence: e.confidence ?? 0.6, at: e.createdAt, multipleChoice: true });
+    }
+  }
+  return out;
+}
+
+const ACTIVE = ["hipotese", "confirmada"];
+
+/** Recalcula o estado do conceito a partir das evidências e grava a cópia (estágio, nível, dimensões, rótulo antigo). */
+export async function recompute(topicId: string): Promise<MasteryState | null> {
+  const topic = await db.kallyLearningTopic.findUnique({
+    where: { id: topicId },
+    select: { explanations: true, stability: true, events: { orderBy: { createdAt: "asc" } }, misconceptions: { where: { status: { in: ACTIVE } }, select: { id: true } } },
+  });
+  if (!topic) return null;
+  const state = masteryState({ evidence: evidenceOf(topic.events), explanations: topic.explanations, activeMisconceptions: topic.misconceptions.length });
+  await db.kallyLearningTopic.update({ where: { id: topicId }, data: { stage: state.stage, level: state.level, dims: state.dims as object, mastery: state.mastery } });
+  return state;
+}
+
+export function stateFromRow(row: { dims: unknown; stage: string; level: number; mastery: string }): MasteryState | null {
+  const dims = row.dims as MasteryState["dims"] | null;
+  if (!dims || !("compreensao" in dims)) return null;
+  return { dims, stage: row.stage as MasteryState["stage"], level: row.level as MasteryState["level"], mastery: row.mastery as MasteryState["mastery"], missing: [] };
+}
+
+const norm = (t: string) => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+const STOP = new Set(["a", "o", "e", "de", "do", "da", "que", "acha", "como", "se", "um", "uma", "em", "no", "na", "os", "as", "com", "por", "para", "pra", "mesma", "mesmo", "coisa"]);
+const words = (t: string) => new Set(norm(t).split(" ").filter((w) => w.length > 2 && !STOP.has(w)));
+/** Duas hipóteses são a mesma se dividem metade das palavras com conteúdo. */
+export function sameMisconception(a: string, b: string) {
+  const x = words(a);
+  const y = words(b);
+  if (!x.size || !y.size) return false;
+  const shared = [...x].filter((w) => y.has(w)).length;
+  return shared / Math.min(x.size, y.size) >= 0.5;
+}
+
+/** Registra (ou reforça) uma hipótese de concepção equivocada; a segunda ocorrência a torna ativa. */
+export async function noteMisconception(topicId: string, label: string, evidenceId: string) {
+  const all = await db.kallyMisconception.findMany({ where: { topicId } });
+  const same = all.find((m) => m.status !== "descartada" && sameMisconception(m.label, label));
+  if (same) {
+    const hits = same.hits + 1;
+    const ev = [...((same.evidence as string[]) ?? []), evidenceId].slice(-10);
+    await db.kallyMisconception.update({ where: { id: same.id }, data: { hits, evidence: ev, status: same.status === "candidata" && hits >= 2 ? "hipotese" : same.status } });
+    return same.id;
+  }
+  const key = norm(label).slice(0, 80) || "sem-rotulo";
+  const created = await db.kallyMisconception.upsert({ where: { topicId_key: { topicId, key } }, update: { hits: { increment: 1 } }, create: { topicId, key, label: label.slice(0, 120), evidence: [evidenceId] } });
+  return created.id;
+}
+
+/** Hipótese ativa a testar (a mais sustentada), ou a candidata com mais ocorrências se não houver ativa. */
+export async function activeMisconception(topicId: string): Promise<{ id: string; label: string; status: string } | null> {
+  return db.kallyMisconception.findFirst({ where: { topicId, status: { in: ["hipotese", "confirmada"] } }, orderBy: [{ hits: "desc" }, { updatedAt: "desc" }], select: { id: true, label: true, status: true } });
+}
+
+export type ReplyOutcome =
+  | { kind: "tentativa"; grade: Grade | null; independence: Independence; attemptNumber: number; probe: OpenProbe; state: MasteryState | null; recentErrors: number }
+  | { kind: "pista"; probe: OpenProbe; hints: number }
+  | { kind: "recusa"; probe: OpenProbe }
+  | { kind: "outra"; probe: OpenProbe; expired: boolean };
+
+const CONSULTED = /\b(olhei|consultei|pesquisei|procurei|vi (no|na|em)|no (livro|caderno|material|google)|na (internet|apostila))\b/i;
+
+/** Decide a independência da tentativa: cópia do que a Kally disse, com pista, com consulta ou sozinha. */
+export function independenceOf(input: { answer: string; previousKally: string[]; hints: number; attempts: number; consulted: boolean }): Independence {
+  if (copiedShare(input.answer, input.previousKally) >= 0.5) return "reproduzida";
+  if (input.consulted) return "consulta";
+  if (input.hints > 0 || input.attempts > 0) return "pista";
+  return "independente";
+}
+
+/**
+ * A pessoa escreveu com uma sonda aberta: classifica e registra. Na tentativa, corrige (antes da resposta da Kally, que
+ * usa a correção para dar o retorno) e grava a evidência; o resto só atualiza a sonda.
+ */
+export async function handleProbeReply(input: { who: Who; probe: OpenProbe; message: string; history: { role: string; content: string }[]; conversationId: string; attachment: boolean; signal?: AbortSignal }): Promise<ReplyOutcome> {
+  const { probe } = input;
+  const kind: ReplyKind = classifyReply(input.message);
+  if (kind === "recusa") {
+    await db.$transaction([
+      db.kallyProbe.update({ where: { id: probe.id }, data: { status: "recusada", answeredAt: new Date() } }),
+      db.kallyLearningEvent.create({ data: { topicId: probe.topicId, kind: "recusa", probeKind: probe.kind, probeId: probe.id, conversationId: input.conversationId } }),
+      db.kallyLearningTopic.update({ where: { id: probe.topicId }, data: { declinedAt: new Date() } }),
+    ]);
+    return { kind: "recusa", probe };
+  }
+  if (kind === "pista") {
+    const hints = probe.hints + 1;
+    await db.$transaction([
+      db.kallyProbe.update({ where: { id: probe.id }, data: { hints } }),
+      db.kallyLearningEvent.create({ data: { topicId: probe.topicId, kind: "pista", probeKind: probe.kind, probeId: probe.id, conversationId: input.conversationId } }),
+    ]);
+    return { kind: "pista", probe, hints };
+  }
+  if (kind === "outra") {
+    const waited = probe.waited + 1;
+    const expired = waited >= EXPIRE_AFTER;
+    await db.kallyProbe.update({ where: { id: probe.id }, data: { waited, ...(expired ? { status: "expirada" } : {}) } });
+    return { kind: "outra", probe, expired };
+  }
+
+  // Tentativa. As respostas anteriores da Kally (sem a própria pergunta da sonda) servem para ver se é cópia.
+  const previousKally = input.history.filter((m) => m.role === "assistant").slice(-4).map((m) => m.content.replace(probe.question, ""));
+  const independence = independenceOf({ answer: input.message, previousKally, hints: probe.hints, attempts: probe.attempts, consulted: input.attachment || CONSULTED.test(input.message) });
+  const grade = await gradeAnswer({ kind: probe.kind as ProbeKind, topic: probe.topic.title, question: probe.question, expected: probe.expected, criteria: (probe.criteria as string[]) ?? [] }, input.message, undefined, input.signal);
+  const attemptNumber = probe.attempts + 1;
+  if (!grade) {
+    await db.kallyProbe.update({ where: { id: probe.id }, data: { attempts: attemptNumber, status: "respondida", answeredAt: new Date() } });
+    return { kind: "tentativa", grade: null, independence, attemptNumber, probe, state: null, recentErrors: 0 };
+  }
+  const dimension = DIMENSION_OF[probe.kind as ProbeKind];
+  const confidence = GRADER_AGREEMENT[probe.kind as ProbeKind] ?? 0.7;
+  const event = await db.kallyLearningEvent.create({
+    data: {
+      topicId: probe.topicId,
+      kind: "sonda",
+      probeKind: probe.kind,
+      dimension,
+      independence,
+      score: grade.score,
+      difficulty: probe.difficulty,
+      confidence,
+      response: input.message.slice(0, 3_000),
+      result: { verdict: grade.verdict, criteria: grade.criteria, errorType: grade.errorType, misconception: grade.misconception, prerequisite: grade.prerequisite, feedback: grade.feedback },
+      grader: grade.grader,
+      probeId: probe.id,
+      conversationId: input.conversationId,
+      detail: grade.verdict,
+    },
+  });
+  // A sonda fecha com acerto ou depois da segunda tentativa; parcial/errado na primeira fica aberta para completar.
+  const closes = grade.verdict === "certo" || attemptNumber >= 2 || independence === "reproduzida";
+  await db.kallyProbe.update({ where: { id: probe.id }, data: { attempts: attemptNumber, ...(closes ? { status: "respondida", answeredAt: new Date() } : {}) } });
+
+  // Concepção equivocada: nova hipótese ou reforço; a pergunta de diagnóstico confirma ou descarta a que testou.
+  if (probe.kind === "diagnostico" && probe.misconceptionId) {
+    const status = grade.verdict === "certo" ? "descartada" : grade.verdict === "errado" ? "confirmada" : null;
+    if (status) await db.kallyMisconception.update({ where: { id: probe.misconceptionId }, data: { status } }).catch(() => undefined);
+  }
+  if (grade.misconception && independence !== "reproduzida") await noteMisconception(probe.topicId, grade.misconception, event.id);
+
+  // Pré-requisito: o erro veio de um conceito mais básico → o conceito existe (ou nasce) com a aresta e a hipótese.
+  if (grade.prerequisite && grade.verdict !== "certo") await notePrerequisite(input.who, probe.topicId, grade.prerequisite, grade.misconception || `erro de ${grade.prerequisite} em ${probe.topic.title}`, event.id).catch((e) => console.warn("Kally pré-requisito:", e));
+
+  // Revisão espaçada por estabilidade (só nas dimensões de lembrar e usar).
+  const topic = await db.kallyLearningTopic.findUnique({ where: { id: probe.topicId }, select: { stability: true, events: { where: { kind: "sonda" }, select: { score: true }, orderBy: { createdAt: "desc" }, take: 8 } } });
+  const scores = topic?.events.map((e) => e.score ?? 0) ?? [];
+  const errorRate = scores.length ? scores.filter((s) => s < 0.6).length / scores.length : 0;
+  const recentErrors = (() => {
+    let n = 0;
+    for (const s of scores.slice(1)) {
+      if (s < 0.6) n++;
+      else break;
+    }
+    return n;
+  })();
+  if (topic && dimension !== "compreensao" && independence !== "reproduzida") {
+    const stability = nextStability({ stability: topic.stability, score: grade.score, independence, errorRate });
+    await db.kallyLearningTopic.update({ where: { id: probe.topicId }, data: { stability, nextReviewAt: reviewAt(stability), sinceEvidence: 0, lastStudiedAt: new Date() } });
+  } else {
+    await db.kallyLearningTopic.update({ where: { id: probe.topicId }, data: { sinceEvidence: 0, lastStudiedAt: new Date() } });
+  }
+  const state = await recompute(probe.topicId);
+  return { kind: "tentativa", grade, independence, attemptNumber, probe, state, recentErrors };
+}
+
+/** Conceito básico que causou o erro: acha ou cria o tópico, liga como pré-requisito (origem inferida) e anota a hipótese. */
+async function notePrerequisite(who: Who, topicId: string, title: string, label: string, evidenceId: string) {
+  const { resolveTopic } = await import("./learning");
+  const found = await resolveTopic(who, title, null);
+  if (!found || found.topic.id === topicId) return;
+  await db.kallyConceptLink.upsert({
+    where: { fromId_toId_kind: { fromId: found.topic.id, toId: topicId, kind: "prerequisito" } },
+    update: { origin: "inferida", confidence: 0.75 },
+    create: { fromId: found.topic.id, toId: topicId, kind: "prerequisito", origin: "inferida", confidence: 0.75 },
+  });
+  await noteMisconception(found.topic.id, label, evidenceId);
+  await recompute(found.topic.id);
+}
+
+/** Cria a sonda (gerada à parte, sem ver a resposta da pessoa) e devolve o texto para acrescentar no fim da resposta. */
+export async function createProbe(input: { who: Who; conversationId: string; topicId: string; topicTitle: string; kind: ProbeKind; recent: string; state: MasteryState | null; misconception: { id: string; label: string } | null; signal?: AbortSignal }): Promise<{ id: string; text: string; kind: ProbeKind } | null> {
+  const probe = await makeProbe({ kind: input.kind, topic: input.topicTitle, recent: input.recent, misconception: input.misconception?.label ?? null, signal: input.signal });
+  if (!probe) return null;
+  const row = await db.kallyProbe.create({
+    data: {
+      environmentId: input.who.environmentId,
+      userId: input.who.userId,
+      conversationId: input.conversationId,
+      topicId: input.topicId,
+      kind: probe.kind,
+      question: probe.question,
+      expected: probe.expected,
+      criteria: probe.criteria,
+      difficulty: probeDifficulty(input.state),
+      misconceptionId: input.kind === "diagnostico" ? (input.misconception?.id ?? null) : null,
+    },
+  });
+  return { id: row.id, text: probeText(probe.kind, probe.question), kind: probe.kind };
+}
+
+const LEAD: Record<ProbeKind, string> = {
+  recuperacao: "Pra fixar, sem olhar aí em cima:",
+  explicacao: "Me explica com as suas palavras:",
+  problema: "Tenta sozinho:",
+  transferencia: "Um desafio diferente:",
+  diagnostico: "Uma pergunta rápida:",
+};
+export const probeText = (kind: ProbeKind, question: string) => `\n\n**${LEAD[kind]}** ${question}\n\n*Se não quiser responder agora, é só dizer.*`;
+
+/** O que o gate precisa saber desta conversa e desta pessoa. */
+export async function gateFacts(who: Who, conversationId: string | null, topicId: string | null) {
+  const since = new Date(Date.now() - DAY);
+  const [last, today, declinedHere, topic] = await Promise.all([
+    conversationId ? db.kallyProbe.findFirst({ where: { conversationId }, orderBy: { createdAt: "desc" }, select: { createdAt: true } }) : null,
+    db.kallyProbe.count({ where: { environmentId: who.environmentId, userId: who.userId, createdAt: { gte: since } } }),
+    conversationId ? db.kallyProbe.count({ where: { conversationId, status: "recusada" } }) : 0,
+    topicId ? db.kallyLearningTopic.findUnique({ where: { id: topicId }, select: { declinedAt: true, nextReviewAt: true, sinceEvidence: true, dims: true, stage: true, level: true, mastery: true } }) : null,
+  ]);
+  const turnsSinceProbe = last && conversationId ? await db.kallyMessage.count({ where: { conversationId, role: "assistant", createdAt: { gt: last.createdAt } } }) : Infinity;
+  return {
+    turnsSinceProbe,
+    probesToday: today,
+    declinedRecently: declinedHere >= 2 || !!(topic?.declinedAt && Date.now() - topic.declinedAt.getTime() < DAY),
+    dueReview: !!(topic?.nextReviewAt && topic.nextReviewAt.getTime() <= Date.now() && topic.stage !== "exploracao"),
+    sinceEvidence: topic?.sinceEvidence ?? 0,
+    state: topic ? stateFromRow(topic) : null,
+  };
+}

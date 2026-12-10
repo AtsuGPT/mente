@@ -119,7 +119,7 @@ export function QuizBlock({ source }: { source: string }) {
         ? `Fiz o quiz e acertei ${right} de ${questions.length}. Errei: ${wrong.join("; ")}. Me explica o que eu errei?`
         : `Fiz o quiz e acertei todas as ${questions.length}. Quero um desafio um pouco mais difícil.`,
       topic
-        ? { quizResult: { tema: topic, total: questions.length, correct: right, wrong: questions.filter((q, i) => picked[i] !== null && !q.options[picked[i] as number].right).map((q) => q.prompt) } }
+        ? { quizResult: { tema: topic, total: questions.length, correct: right, wrong: questions.filter((q, i) => picked[i] !== null && !q.options[picked[i] as number].right).map((q) => q.prompt), picks: picked } }
         : undefined,
     );
   };

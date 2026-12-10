@@ -50,7 +50,12 @@ import { searchWeb, type WebResult } from "@/server/web-search";
 import { maybeArtifactTurn } from "@/server/artifacts/turn";
 import { asksVerdict, examGuide, examKey, findExamQuestion } from "@/server/kally/exam-solve";
 import { normalizeBlocks, recentInteractive } from "@/server/kally/blocks";
-import { asksProgress, learningContext, quizResultFrom, recordDoubt, recordExplanation, recordQuiz, topicFromMessage, type FolderQuestion } from "@/server/kally/learning";
+import { asksProgress, learningContext, quizResultFrom, recordDoubt, recordExplanation, recordQuiz, resolveTopic, topicFromMessage, topicKey, verifyQuiz, type FolderQuestion } from "@/server/kally/learning";
+import { activeMisconception, createProbe, gateFacts, handleProbeReply, openProbe, type ReplyOutcome } from "@/server/kally/proof";
+import { ASKS_TEST, classifyReply, shouldProbe, type GateDecision } from "@/server/kally/gate";
+import { choosePedagogy, type Pedagogy } from "@/server/kally/pedagogy";
+import { relatedPracticed, weakPrerequisite } from "@/server/kally/concepts";
+import { db } from "@/lib/db";
 import { asksSaveTopic, folderPromptFor } from "@/server/kally/folder-prompt";
 import { DEV_ENGINE_LABEL, parseDevSettings } from "@/server/kally-dev";
 import { findUserById } from "@/server/users";
@@ -166,14 +171,22 @@ export async function POST(request: Request, context: EnvContext) {
   // Entendimento (understand.ts): o roteador rápido decide o que é inequívoco; o interpretador (com o histórico recente)
   // só entra quando ele não tem certeza. Modos escolhidos pela pessoa, comandos e permissões vêm antes e não mudam.
   const fast = fastRoute({ message, history, requested, postCommand, hasReviewPayload, hasAttachment: !!attachment, canPublish: access.permissions.publish });
+  // Comprovação (proof.ts): com uma pergunta de verificação aberta nesta conversa, a mensagem pode ser a resposta dela,
+  // um pedido de pista ou uma recusa (gate.ts). Nesses casos o interpretador não roda: o assunto e a referência já se sabem.
+  const pendingProbe = conversation && !postCommand && !hasReviewPayload && body.retry !== true ? await openProbe(conversation.id).catch(() => null) : null;
+  const probeReplyKind = pendingProbe ? classifyReply(message) : null;
+  const answeringProbe = probeReplyKind === "tentativa" || probeReplyKind === "pista" || probeReplyKind === "recusa";
   let interpretation: Interpretation | null = null;
   let interpreterReport: { model: string; ms: number; ok: boolean; competencia: string | null } | null = null;
-  if (needsInterpreter(fast) && pipeline?.interpreter && (requested === "auto" || requested === "chat" || requested === "aprender") && !postCommand && !hasReviewPayload) {
+  if (needsInterpreter(fast) && pipeline?.interpreter && (requested === "auto" || requested === "chat" || requested === "aprender") && !postCommand && !hasReviewPayload && !answeringProbe) {
     const r = await interpret({ message, history, attachment });
     interpretation = r.result && r.result.competencia === "post" && asksOpinionOnly(message) ? { ...r.result, competencia: "conversa", tipo: r.result.tipo === "publicacao" ? "pergunta" : r.result.tipo } : r.result;
     interpreterReport = { model: remoteConfig().model, ms: r.ms, ok: !!r.result, competencia: r.result?.competencia ?? null };
   }
-  const understanding = settle(fast, interpretation, { publish: access.permissions.publish });
+  const settled = settle(fast, interpretation, { publish: access.permissions.publish });
+  const understanding = answeringProbe && pendingProbe
+    ? { ...settled, kind: "continuacao" as const, casual: false, certainty: "certa" as const, topic: pendingProbe.topic.title, referent: pendingProbe.question, reason: `resposta à pergunta de verificação (${probeReplyKind})` }
+    : settled;
   // O modo: o escolhido pela pessoa vale (Conversar continua conversa, exceto questão de prova, como antes); no Automático,
   // o do entendimento. Interpretação antiga, sem tipo: a regra de antes (competenceMode).
   if (requested === "auto") mode = interpretation && !interpretation.tipo ? competenceMode(interpretation, { publish: access.permissions.publish, textToReview: message.length > 400 }) : understanding.mode;
@@ -435,8 +448,13 @@ export async function POST(request: Request, context: EnvContext) {
   const conversationId = conversation?.id ?? null;
   // Aprendizagem: quem é, o assunto (do interpretador ou do próprio pedido) e se é um pedido de estudo.
   const who = { environmentId: access.environment.id, userId };
-  const studying = understanding.kind === "ensino" || understanding.kind === "esclarecimento" || understanding.kind === "prova" || understanding.kind === "orientacao" || competence === "estudo";
-  const quizResult = quizResultFrom(body.quizResult);
+  const studying =
+    understanding.kind === "ensino" || understanding.kind === "esclarecimento" || understanding.kind === "prova" || understanding.kind === "orientacao" || competence === "estudo" ||
+    // Kally inteligente: seguir o assunto ("e no caso de paralelo?") também é estudo quando o tema é conhecido.
+    ((understanding.kind === "continuacao" || understanding.kind === "pergunta") && !!understanding.topic && !answeringProbe);
+  // Nota do quiz conferida no servidor com as alternativas escolhidas (learning.ts verifyQuiz); app antigo: a dele.
+  const quizParsed = quizResultFrom(body.quizResult);
+  const quizResult = quizParsed ? verifyQuiz(quizParsed, history) : null;
   const theme = quizResult?.tema ?? understanding.topic ?? (studying ? topicFromMessage(message) : null);
   let progressCard: string | null = null;
   // Pergunta da pasta: o tópico que acabou de nascer nesta conversa sem pasta (learning.ts → folder-prompt.ts).
@@ -545,6 +563,12 @@ export async function POST(request: Request, context: EnvContext) {
       let postWeb: WebResult[] = [];
       let sourceHunt: { terms: string[]; consulted: number; sites: number; byKind: Record<string, number>; picked: number; removed: number; ms: number } | null = null;
       let quizReport: { checked: number; problems: number; rounds: number } | null = null;
+      // Comprovação (Kally inteligente): o que a mensagem fez com a sonda aberta, a estratégia e a sonda nova.
+      let proofOutcome: ReplyOutcome | null = null;
+      let gateDecision: GateDecision | null = null;
+      let pedagogy: Pedagogy | null = null;
+      let probePromise: Promise<{ id: string; text: string; kind: string } | null> | null = null;
+      let probeMade: { kind: string } | null = null;
       let blockReport: { tried: boolean; repaired: boolean } | null = null;
       let verifyReport: VerifyReport | null = null;
       let skillName: string | null = null;
@@ -596,11 +620,65 @@ export async function POST(request: Request, context: EnvContext) {
             const recorded = await recordQuiz(who, quizResult, conversationId).catch((e) => (console.warn("Kally aprendizagem:", e), null));
             folderQuestion = recorded?.folder ?? null;
           }
+          // Comprovação (Kally inteligente): a resposta a uma pergunta de verificação é corrigida ANTES de a Kally escrever
+          // (o retorno usa a correção); depois o motor pedagógico escolhe a estratégia e o gate decide se esta resposta
+          // termina com uma pergunta nova, gerada em paralelo com a resposta.
+          if (conversationId && pendingProbe && probeReplyKind) {
+            if (probeReplyKind === "tentativa") send({ status: "Conferindo sua resposta antes de comentar.", step: "conferindo-resposta" });
+            proofOutcome = await handleProbeReply({ who, probe: pendingProbe, message, history, conversationId, attachment: !!attachment, signal: cancel.signal }).catch((e) => (console.warn("Kally comprovação:", e), null));
+          }
+          if (conversationId && theme && !grill && !casual) {
+            const known = pendingProbe && answeringProbe ? { id: pendingProbe.topic.id, title: pendingProbe.topic.title } : await db.kallyLearningTopic.findUnique({ where: { environmentId_userId_key: { environmentId: who.environmentId, userId: who.userId, key: topicKey(theme) } }, select: { id: true, title: true } }).catch(() => null);
+            const facts = known ? await gateFacts(who, conversationId, known.id).catch(() => null) : null;
+            const mis = known ? await activeMisconception(known.id).catch(() => null) : null;
+            const state = (proofOutcome?.kind === "tentativa" ? proofOutcome.state : null) ?? facts?.state ?? null;
+            const stillOpen = await openProbe(conversationId).catch(() => null);
+            gateDecision = shouldProbe({
+              kind: understanding.kind,
+              casual,
+              topic: theme,
+              state,
+              explanationsSinceEvidence: (facts?.sinceEvidence ?? 0) + (studying ? 1 : 0),
+              turnsSinceProbe: facts?.turnsSinceProbe ?? Infinity,
+              probesToday: facts?.probesToday ?? 0,
+              declinedRecently: (facts?.declinedRecently ?? false) || proofOutcome?.kind === "recusa",
+              asksTest: ASKS_TEST.test(message),
+              openProbe: !!stillOpen,
+              interactiveRecent: recentInteractive(history),
+              dueReview: facts?.dueReview ?? false,
+              misconception: mis?.status === "hipotese" ? mis.label : null,
+              quizTurn: understanding.kind === "prova" || /\b(quiz|simulado)\b/i.test(message),
+            });
+            pedagogy = choosePedagogy({
+              kind: understanding.kind,
+              state,
+              attempt: proofOutcome?.kind === "tentativa" && proofOutcome.grade ? { grade: proofOutcome.grade, independence: proofOutcome.independence, probeKind: proofOutcome.probe.kind as never, expected: proofOutcome.probe.expected, attemptNumber: proofOutcome.attemptNumber } : null,
+              hint: proofOutcome?.kind === "pista" ? { question: proofOutcome.probe.question, expected: proofOutcome.probe.expected, hints: proofOutcome.hints } : null,
+              misconception: mis?.label ?? null,
+              weakPrerequisite: known ? await weakPrerequisite(known.id).catch(() => null) : null,
+              recentErrors: proofOutcome?.kind === "tentativa" ? proofOutcome.recentErrors : 0,
+              relatedForPractice: known && (understanding.kind === "prova" || understanding.kind === "conta") ? await relatedPracticed(known.id).catch(() => []) : [],
+              topic: theme,
+            });
+            if (gateDecision.probe) {
+              const topicRow = known ?? (await resolveTopic(who, theme, conversationId).catch(() => null))?.topic ?? null;
+              if (topicRow) {
+                const recent = [...history.slice(-4).map((m) => `${m.role === "user" ? "Pessoa" : "Kally"}: ${m.content.slice(0, 1_500)}`), `Pessoa: ${message}`].join("\n\n");
+                probePromise = createProbe({ who, conversationId, topicId: topicRow.id, topicTitle: topicRow.title, kind: gateDecision.probe, recent, state, misconception: gateDecision.probe === "diagnostico" ? mis : null, signal: cancel.signal }).catch((e) => (console.warn("Kally sonda:", e), null));
+              }
+            }
+          }
+          const proofNote = [
+            pedagogy ? `ESTRATÉGIA DE ENSINO DESTA RESPOSTA (${pedagogy.strategy}):\n${pedagogy.lines.join("\n")}` : null,
+            proofOutcome?.kind === "recusa" ? "A pessoa preferiu não responder à pergunta de verificação agora: tudo bem, não insista nem comente a recusa; siga com o que ela pediu." : null,
+            probePromise ? "Não termine com pergunta, oferta nem quiz: o app acrescenta uma pergunta de verificação curta logo depois da sua resposta." : null,
+            probePromise && ASKS_TEST.test(message) ? "A pessoa pediu para ser testada: responda em uma ou duas frases, sem explicar o conteúdo (a pergunta vem logo depois)." : null,
+          ].filter(Boolean).join("\n") || null;
           const learning = await learningContext(who, { message, theme, studying, lastAssistant: history.filter((m) => m.role === "assistant").at(-1)?.content ?? null }).catch(() => ({ guide: null, block: null }));
           progressCard = learning.block;
           // Contra excesso: escolhas ou quiz nas duas últimas respostas → não repetir agora, a menos que ela peça.
           const interactiveNote = recentInteractive(history) && understanding.kind !== "prova" ? "Recursos interativos: houve escolhas ou quiz há pouco nesta conversa; nesta resposta, não use bloco ```escolhas nem ```quiz, a menos que a pessoa peça." : null;
-          const guide = [interpretation ? interpretationGuide(interpretation) : null, referentGuide(understanding) || null, learning.guide, interactiveNote, resumedNote(savedHistory.at(-1)?.createdAt), exam ? examGuide(exam, asksVerdict(message)) : null].filter(Boolean).join("\n") || null;
+          const guide = [interpretation ? interpretationGuide(interpretation) : null, referentGuide(understanding) || null, learning.guide, proofNote, interactiveNote, resumedNote(savedHistory.at(-1)?.createdAt), exam ? examGuide(exam, asksVerdict(message)) : null].filter(Boolean).join("\n") || null;
           const spec = competence ? COMPETENCES[competence] : null;
           const competenceArgs = spec
             ? { competence: spec, examples, canDraft, depth: bigPost ? ("aprofundada" as const) : shortMaterial ? ("breve" as const) : interpretation?.profundidade ?? (BRIEF.test(message) ? ("breve" as const) : undefined), thinMaterial, environmentName: access.environment.name, categories, history, message, posts, web, attachment, reviewText: review?.text ?? null, guide, documents, userName: me?.displayName, general }
@@ -744,6 +822,18 @@ export async function POST(request: Request, context: EnvContext) {
             // O app mostra a linha "Conferi a resposta com as fontes" (ou "…e corrigi N trechos") embaixo da resposta.
             if (vMode === "ligado" && !verifyReport.error) send({ verified: { applied: verifyReport.applied, sources: usedMaterial.length > 0 } });
           }
+          // Pergunta de verificação (gate.ts): gerada em paralelo com a resposta; entra no fim, com o convite a recusar.
+          if (probePromise && !cancel.signal.aborted && t.answer.trim()) {
+            const made = await probePromise;
+            if (made && !cancel.signal.aborted) {
+              t.answer += made.text;
+              send({ text: made.text });
+              probeMade = { kind: made.kind };
+            }
+          }
+          if (showStats && (proofOutcome || gateDecision || pedagogy)) {
+            send({ proof: { reply: proofOutcome?.kind ?? null, verdict: proofOutcome?.kind === "tentativa" ? (proofOutcome.grade?.verdict ?? null) : null, independence: proofOutcome?.kind === "tentativa" ? proofOutcome.independence : null, misconception: proofOutcome?.kind === "tentativa" ? (proofOutcome.grade?.misconception || null) : null, strategy: pedagogy?.strategy ?? null, gate: gateDecision?.reason ?? null, probe: probeMade?.kind ?? null } });
+          }
           // Pedido de progresso: o cartão vem dos dados do banco, montado pelo servidor (o modelo não inventa números).
           if (progressCard && !cancel.signal.aborted) {
             t.answer += `
@@ -875,6 +965,8 @@ ${progressCard}` });
               : null,
             understanding: { certainty: fast.certainty, kind: understanding.kind, interpreted: understanding.interpreted, reason: understanding.reason, referent: !!understanding.referent },
             plan: { effort: plan.effort, think: plan.think, reason: plan.reason },
+            // comprovação: o que a mensagem fez com a sonda aberta, a correção (sem o texto), a estratégia e a sonda nova
+            proof: { reply: proofOutcome?.kind ?? null, verdict: proofOutcome?.kind === "tentativa" ? (proofOutcome.grade?.verdict ?? null) : null, independence: proofOutcome?.kind === "tentativa" ? proofOutcome.independence : null, gradeMs: proofOutcome?.kind === "tentativa" ? (proofOutcome.grade?.ms ?? null) : null, strategy: pedagogy?.strategy ?? null, gate: gateDecision?.reason ?? null, probe: probeMade?.kind ?? null },
             // fontes do post (quantas páginas e sites, sem o texto) e revisão de fidelidade
             postSources: sourceHunt,
             effort,

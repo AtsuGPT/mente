@@ -1,6 +1,9 @@
 import "server-only";
 import { Prisma } from "@/generated/prisma";
 import { db } from "@/lib/db";
+import { candidates, relate, sameAs, saveLinks, saveVector, titleVector } from "./concepts";
+import { recompute, stateFromRow } from "./proof";
+import { DIM_LABEL, DIMS } from "./mastery";
 
 /**
  * Memória de aprendizagem da Kally (17/11/2026): o que a pessoa estudou, com que resultado, onde tropeça e o que
@@ -80,7 +83,7 @@ const isUniqueViolation = (error: unknown) => error instanceof Prisma.PrismaClie
  * (é por ela que, no sim do cartão, todos os tópicos da conversa vão para a pasta). Procura e cria em dois passos, em
  * vez de upsert, porque é preciso saber se o tópico nasceu agora: só aí cabe perguntar a pasta.
  */
-async function topicFor(who: Who, title: string, conversationId: string | null) {
+export async function resolveTopic(who: Who, title: string, conversationId: string | null) {
   const key = topicKey(title);
   if (!key) return null;
   const clean = title.trim().slice(0, 60);
@@ -90,12 +93,24 @@ async function topicFor(who: Who, title: string, conversationId: string | null) 
   const where = { environmentId_userId_key: { environmentId: who.environmentId, userId: who.userId, key } };
   let topic = await db.kallyLearningTopic.findUnique({ where });
   let created = false;
+  // Identidade do conceito (concepts.ts): sem a mesma chave, o vetor do título acha candidatos e o modelo diz se algum é
+  // o mesmo assunto ("Série e paralelo" = "Associação de resistores"); se não, o conceito nasce ligado aos vizinhos.
+  const vector = topic ? null : await titleVector(clean);
+  let relations: Awaited<ReturnType<typeof relate>> = [];
+  if (!topic && vector) {
+    const near = await candidates(who, vector).catch(() => []);
+    relations = near.length ? await relate(clean, near) : [];
+    const same = sameAs(relations);
+    if (same) topic = await db.kallyLearningTopic.findUnique({ where: { id: same } });
+  }
   if (!topic) {
     try {
       topic = await db.kallyLearningTopic.create({
         data: { environmentId: who.environmentId, userId: who.userId, key, title: clean, nextReviewAt: nextReview("estudando"), conversationId: conversation?.id ?? null, categoryId: conversation?.categoryId ?? null },
       });
       created = true;
+      if (vector) await saveVector(topic.id, vector).catch(() => undefined);
+      if (relations.length) await saveLinks(topic.id, relations);
     } catch (error) {
       // Duas mensagens criando o mesmo assunto ao mesmo tempo: a outra criou primeiro; usa o dela.
       if (!isUniqueViolation(error)) throw error;
@@ -110,30 +125,32 @@ async function topicFor(who: Who, title: string, conversationId: string | null) 
 
 /** A Kally explicou o assunto (progresso, não domínio). Devolve a pergunta da pasta, quando couber. */
 export async function recordExplanation(who: Who, title: string, conversationId: string | null): Promise<FolderQuestion | null> {
-  const found = await topicFor(who, title, conversationId);
+  const found = await resolveTopic(who, title, conversationId);
   if (!found) return null;
   const t = found.topic;
   await db.$transaction([
     db.kallyLearningEvent.create({ data: { topicId: t.id, kind: "explicacao", conversationId } }),
-    db.kallyLearningTopic.update({ where: { id: t.id }, data: { explanations: { increment: 1 }, lastStudiedAt: new Date() } }),
+    db.kallyLearningTopic.update({ where: { id: t.id }, data: { explanations: { increment: 1 }, sinceEvidence: { increment: 1 }, lastStudiedAt: new Date() } }),
   ]);
+  await recompute(t.id);
   return found.folder;
 }
 
 /** A pessoa não entendeu algo do assunto. Devolve a pergunta da pasta, quando couber. */
 export async function recordDoubt(who: Who, title: string, detail: string, conversationId: string | null): Promise<FolderQuestion | null> {
-  const found = await topicFor(who, title, conversationId);
+  const found = await resolveTopic(who, title, conversationId);
   if (!found) return null;
   const t = found.topic;
-  const mastery = masteryOf({ ...t, doubts: t.doubts + 1 });
+  // Dúvida é parte de aprender, não evidência de incapacidade: conta como explicação a mais (sem domínio nem dificuldade).
   await db.$transaction([
     db.kallyLearningEvent.create({ data: { topicId: t.id, kind: "duvida", detail: detail.slice(0, 300), conversationId } }),
-    db.kallyLearningTopic.update({ where: { id: t.id }, data: { doubts: { increment: 1 }, mastery, lastStudiedAt: new Date(), nextReviewAt: nextReview(mastery) } }),
+    db.kallyLearningTopic.update({ where: { id: t.id }, data: { doubts: { increment: 1 }, sinceEvidence: { increment: 1 }, lastStudiedAt: new Date() } }),
   ]);
+  await recompute(t.id);
   return found.folder;
 }
 
-export type QuizResult = { tema: string; total: number; correct: number; wrong: string[] };
+export type QuizResult = { tema: string; total: number; correct: number; wrong: string[]; picks?: number[]; verified?: boolean };
 
 /** Valida o resultado de quiz que o app manda (nada do cliente entra no banco sem limite). */
 export function quizResultFrom(value: unknown): QuizResult | null {
@@ -144,27 +161,74 @@ export function quizResultFrom(value: unknown): QuizResult | null {
   const tema = typeof v.tema === "string" ? v.tema.trim().slice(0, 60) : "";
   if (!Number.isInteger(total) || !Number.isInteger(correct) || total < 1 || total > 30 || correct < 0 || correct > total || !tema) return null;
   const wrong = Array.isArray(v.wrong) ? v.wrong.filter((w): w is string => typeof w === "string").map((w) => w.slice(0, 200)).slice(0, 10) : [];
-  return { tema, total, correct, wrong };
+  const picks = Array.isArray(v.picks) && v.picks.length === total && v.picks.every((p) => Number.isInteger(p) && (p as number) >= 0 && (p as number) < 10) ? (v.picks as number[]) : undefined;
+  return { tema, total, correct, wrong, ...(picks ? { picks } : {}) };
+}
+
+/** Perguntas de um bloco ```quiz com as mesmas regras do app (mobile/src/components/markdown/quiz.tsx). */
+export function parseQuizBlock(source: string): { prompt: string; right: number; options: number }[] {
+  const out: { prompt: string; options: { right: boolean }[] }[] = [];
+  for (const raw of source.split("\n")) {
+    const line = raw.trim();
+    if (!line) continue;
+    const q = line.match(/^\?\s*(.+)$/) ?? line.match(/^(?:\d+[.)]|#+)\s*(.+\?)$/);
+    if (q) {
+      out.push({ prompt: q[1].trim(), options: [] });
+      continue;
+    }
+    const option = line.match(/^([-*+]|\[[ xX]\])\s+(.+)$/);
+    if (option && out.length) out[out.length - 1].options.push({ right: option[1] === "*" || /^\[[xX]\]$/.test(option[1]) });
+  }
+  return out.filter((x) => x.options.length >= 2 && x.options.filter((o) => o.right).length === 1).map((x) => ({ prompt: x.prompt, right: x.options.findIndex((o) => o.right), options: x.options.length }));
+}
+
+/**
+ * Nota do quiz calculada no servidor (Kally inteligente): o app manda as alternativas escolhidas (picks) e o servidor
+ * acha o bloco ```quiz do mesmo tema nas últimas respostas da Kally e confere. Sem picks (app antigo) ou sem o bloco,
+ * fica o que o app contou, com confiança menor.
+ */
+export function verifyQuiz(result: QuizResult, history: { role: string; content: string }[]): QuizResult {
+  if (!result.picks) return { ...result, verified: false };
+  const key = topicKey(result.tema);
+  for (const m of history.filter((h) => h.role === "assistant").slice(-4).reverse()) {
+    for (const block of m.content.matchAll(/```quiz\n([\s\S]*?)```/g)) {
+      const tema = block[1].match(/^\s*tema\s*:\s*(.+)$/im)?.[1] ?? "";
+      if (topicKey(tema) !== key) continue;
+      const questions = parseQuizBlock(block[1]);
+      if (questions.length !== result.picks.length) continue;
+      const correct = questions.filter((q, i) => q.right === result.picks![i]).length;
+      const wrong = questions.filter((q, i) => q.right !== result.picks![i]).map((q) => q.prompt.slice(0, 200));
+      return { ...result, total: questions.length, correct, wrong, verified: true };
+    }
+  }
+  return { ...result, verified: false };
 }
 
 /** Resultado de um quiz: a evidência que move o domínio. */
 export async function recordQuiz(who: Who, result: QuizResult, conversationId: string | null): Promise<{ mastery: Mastery; folder: FolderQuestion | null } | null> {
-  const found = await topicFor(who, result.tema, conversationId);
+  const found = await resolveTopic(who, result.tema, conversationId);
   if (!found) return null;
   const t = found.topic;
-  const next = { quizzes: t.quizzes + 1, questions: t.questions + result.total, correct: t.correct + result.correct, lastScore: result.correct / result.total, doubts: t.doubts };
-  const mastery = masteryOf(next);
+  const next = { quizzes: t.quizzes + 1, questions: t.questions + result.total, correct: t.correct + result.correct, lastScore: result.correct / result.total };
   const weak = [...result.wrong, ...t.weakPoints.split("\n").filter(Boolean)].filter((w, i, all) => all.indexOf(w) === i).slice(0, 5).join("\n");
+  // Quiz de múltipla escolha é evidência de reconhecimento: pesa pouco e só em recuperação (mastery.ts). Conferido no
+  // servidor vale confiança 1; o que só o app contou, 0,6.
   await db.$transaction([
-    db.kallyLearningEvent.create({ data: { topicId: t.id, kind: "quiz", correct: result.correct, total: result.total, detail: result.wrong.join("\n").slice(0, 1_000), conversationId } }),
-    db.kallyLearningTopic.update({ where: { id: t.id }, data: { ...next, mastery, weakPoints: weak, lastStudiedAt: new Date(), nextReviewAt: nextReview(mastery) } }),
+    db.kallyLearningEvent.create({ data: { topicId: t.id, kind: "quiz", correct: result.correct, total: result.total, detail: result.wrong.join("\n").slice(0, 1_000), conversationId, multipleChoice: true, dimension: "recuperacao", score: result.correct / result.total, confidence: result.verified ? 1 : 0.6, independence: "independente" } }),
+    db.kallyLearningTopic.update({ where: { id: t.id }, data: { ...next, weakPoints: weak, lastStudiedAt: new Date() } }),
   ]);
-  return { mastery, folder: found.folder };
+  const state = await recompute(t.id);
+  return { mastery: (state?.mastery ?? "estudando") as Mastery, folder: found.folder };
 }
 
 /** Progresso da pessoa; com categoryId, só os tópicos daquela pasta (tela da pasta). */
 export async function listLearning(who: Who, categoryId: string | null = null) {
-  return db.kallyLearningTopic.findMany({ where: { environmentId: who.environmentId, userId: who.userId, ...(categoryId ? { categoryId } : {}) }, orderBy: { lastStudiedAt: "desc" }, take: 60 });
+  return db.kallyLearningTopic.findMany({
+    where: { environmentId: who.environmentId, userId: who.userId, ...(categoryId ? { categoryId } : {}) },
+    orderBy: { lastStudiedAt: "desc" },
+    take: 60,
+    include: { misconceptions: { where: { status: { not: "descartada" } }, select: { label: true, status: true, hits: true } } },
+  });
 }
 
 export async function clearLearning(who: Who) {
@@ -178,14 +242,26 @@ export const asksProgress = (message: string) =>
 const dateBr = (d: Date) => new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" }).format(d);
 
 function describe(t: Awaited<ReturnType<typeof listLearning>>[number]) {
+  const state = stateFromRow(t);
+  const dims = state
+    ? DIMS.map((d) => {
+        const x = state.dims[d];
+        return x.n ? `${DIM_LABEL[d]} ${x.enough ? `${Math.round((x.mean ?? 0) * 100)}%` : "pouca evidência"}` : "";
+      }).filter(Boolean)
+    : [];
+  const stage = t.stage === "demonstrado" ? "domínio demonstrado" : t.stage === "pendente" ? "comprovação pendente" : "explorando";
+  const active = t.misconceptions.filter((m) => m.status === "hipotese" || m.status === "confirmada").map((m) => m.label);
   const parts = [
+    stage,
+    dims.length ? `evidências: ${dims.join(", ")}` : "",
+    active.length ? `possível confusão: ${active.join("; ")}` : "",
     t.quizzes ? `${t.quizzes} quiz${t.quizzes > 1 ? "zes" : ""}, ${t.correct} de ${t.questions} certas${t.lastScore !== null ? ` (último: ${Math.round(t.lastScore * 100)}%)` : ""}` : "sem quiz ainda",
     t.explanations ? `explicado ${t.explanations}×` : "",
     t.doubts ? `${t.doubts} dúvida${t.doubts > 1 ? "s" : ""}` : "",
     t.weakPoints ? `errou: ${t.weakPoints.split("\n").slice(0, 2).join("; ")}` : "",
     `última vez ${dateBr(t.lastStudiedAt)}`,
   ].filter(Boolean);
-  return `${t.title} — ${t.mastery}; ${parts.join("; ")}`;
+  return `${t.title} — ${parts.join("; ")}`;
 }
 
 /** Assuntos ligados à mensagem: pela chave do tema ou por palavras do título que aparecem na mensagem. */
@@ -241,7 +317,12 @@ export async function learningContext(who: Who, input: { message: string; theme:
 
 /** Bloco ```progresso que o app desenha (barra e lista), montado com os dados do banco, não pelo modelo. */
 export function progressBlock(topics: Awaited<ReturnType<typeof listLearning>>) {
-  const label: Record<string, string> = { dominado: "dominado", dificuldade: "com dificuldade", estudando: "estudando" };
-  const lines = topics.map((t) => `- [${t.mastery === "dominado" ? "x" : " "}] ${t.title} | ${label[t.mastery] ?? t.mastery} | ${t.quizzes ? `${t.correct} de ${t.questions} certas` : `explicado ${t.explanations}×`}`);
+  const label = (t: (typeof topics)[number]) => (t.stage === "demonstrado" ? "domínio demonstrado" : t.mastery === "dificuldade" ? "com dificuldade" : t.stage === "pendente" ? "falta comprovar" : "explorando");
+  const detail = (t: (typeof topics)[number]) => {
+    const s = stateFromRow(t);
+    const shown = s ? DIMS.filter((d) => s.dims[d].n).map((d) => `${DIM_LABEL[d]}: ${s.dims[d].enough ? `${Math.round((s.dims[d].mean ?? 0) * 100)}%` : "pouca evidência"}`) : [];
+    return shown.length ? shown.join(", ") : t.quizzes ? `${t.correct} de ${t.questions} certas no quiz` : `explicado ${t.explanations}×`;
+  };
+  const lines = topics.map((t) => `- [${t.stage === "demonstrado" ? "x" : " "}] ${t.title} | ${label(t)} | ${detail(t)}`);
   return `\`\`\`progresso\ntitulo: Seu progresso de estudo\n${lines.join("\n")}\n\`\`\``;
 }

@@ -1,0 +1,137 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { copiedShare, parseGrade } from "@/server/kally/assess";
+import { masteryState, nextStability, retentionEvidence, weightOf, type Evidence } from "@/server/kally/mastery";
+import { classifyReply, nextProbeKind, shouldProbe, ASKS_TEST, type GateInput } from "@/server/kally/gate";
+import { choosePedagogy } from "@/server/kally/pedagogy";
+
+const day = (n: number) => new Date(Date.UTC(2026, 11, 1 + n));
+const ev = (o: Partial<Evidence> & Pick<Evidence, "dimension" | "score">): Evidence => ({ independence: "independente", difficulty: 2, confidence: 0.85, at: day(0), ...o });
+
+test("um acerto isolado não é evidência suficiente nem domínio", () => {
+  const s = masteryState({ evidence: [ev({ dimension: "recuperacao", score: 1 })], explanations: 3, activeMisconceptions: 0 });
+  assert.equal(s.dims.recuperacao.enough, false);
+  assert.equal(s.stage, "pendente");
+  assert.equal(s.mastery, "estudando");
+});
+
+test("conversa longa sem evidência: pendente, nunca domínio", () => {
+  const s = masteryState({ evidence: [], explanations: 12, activeMisconceptions: 0 });
+  assert.equal(s.stage, "pendente");
+  assert.equal(s.mastery, "estudando");
+  assert.equal(s.level, 1);
+  assert.equal(s.dims.compreensao.mean, null);
+});
+
+test("quizzes de múltipla escolha sozinhos não chegam a domínio", () => {
+  const quiz = (n: number) => ev({ dimension: "recuperacao", score: 1, multipleChoice: true, confidence: 1, at: day(n) });
+  const s = masteryState({ evidence: [quiz(0), quiz(1), quiz(2), quiz(3), quiz(4), quiz(5)], explanations: 1, activeMisconceptions: 0 });
+  assert.notEqual(s.stage, "demonstrado");
+});
+
+test("duas dimensões fortes, independentes, viram domínio demonstrado", () => {
+  const e = [0, 1, 2].flatMap((n) => [ev({ dimension: "recuperacao", score: 1, at: day(n) }), ev({ dimension: "aplicacao", score: 1, at: day(n) })]);
+  const s = masteryState({ evidence: e, explanations: 2, activeMisconceptions: 0 });
+  assert.equal(s.stage, "demonstrado");
+  assert.equal(s.mastery, "dominado");
+  assert.equal(s.level, 3);
+});
+
+test("concepção equivocada ativa impede domínio e marca dificuldade", () => {
+  const e = [0, 1, 2].flatMap((n) => [ev({ dimension: "recuperacao", score: 1, at: day(n) }), ev({ dimension: "aplicacao", score: 1, at: day(n) })]);
+  const s = masteryState({ evidence: e, explanations: 2, activeMisconceptions: 1 });
+  assert.equal(s.stage, "pendente");
+  assert.equal(s.mastery, "dificuldade");
+});
+
+test("resposta copiada não pesa; com consulta não conta para lembrar", () => {
+  assert.equal(weightOf(ev({ dimension: "compreensao", score: 1, independence: "reproduzida" })), 0);
+  assert.equal(weightOf(ev({ dimension: "recuperacao", score: 1, independence: "consulta" })), 0);
+  assert.ok(weightOf(ev({ dimension: "aplicacao", score: 1, independence: "consulta" })) > 0);
+  assert.ok(weightOf(ev({ dimension: "aplicacao", score: 1, independence: "pista" })) < weightOf(ev({ dimension: "aplicacao", score: 1 })));
+});
+
+test("entender e aplicar ficam separados", () => {
+  const e = [0, 1, 2].flatMap((n) => [ev({ dimension: "compreensao", score: 1, at: day(n) }), ev({ dimension: "aplicacao", score: 0, at: day(n) })]);
+  const s = masteryState({ evidence: e, explanations: 2, activeMisconceptions: 0 });
+  assert.ok((s.dims.compreensao.mean ?? 0) > 0.7);
+  assert.ok((s.dims.aplicacao.mean ?? 1) < 0.3);
+  assert.equal(s.mastery, "dificuldade");
+  assert.notEqual(s.stage, "demonstrado");
+});
+
+test("retenção: só evidências dias depois da anterior", () => {
+  const e = [ev({ dimension: "recuperacao", score: 1, at: day(0) }), ev({ dimension: "recuperacao", score: 1, at: day(0) }), ev({ dimension: "recuperacao", score: 1, at: day(5) })];
+  assert.equal(retentionEvidence(e).length, 1);
+});
+
+test("estabilidade cresce com acerto sozinho, menos com pista, e encolhe com erro", () => {
+  const alone = nextStability({ stability: 2, score: 1, independence: "independente", errorRate: 0 });
+  const helped = nextStability({ stability: 2, score: 1, independence: "pista", errorRate: 0 });
+  assert.ok(alone > helped && helped > 2);
+  assert.ok(nextStability({ stability: 10, score: 0, independence: "independente", errorRate: 0.5 }) < 10);
+});
+
+test("cópia detectada por sequências de palavras", () => {
+  const kally = "A mitocôndria é a organela onde acontece a respiração celular, produzindo a maior parte do ATP da célula a partir da glicose.";
+  assert.ok(copiedShare("a mitocôndria é a organela onde acontece a respiração celular produzindo a maior parte do ATP", [kally]) > 0.8);
+  assert.ok(copiedShare("é na mitocôndria, ela pega a energia da glicose e transforma em ATP pra célula usar", [kally]) < 0.3);
+});
+
+test("correção: veredito manda na nota; concepção só quando errou", () => {
+  const g = parseGrade('{"criterios":[{"criterio":"a","ok":true},{"criterio":"b","ok":false}],"veredito":"parcial","errorType":"incompleto","misconception":"","feedback":"falta b"}', "x", 1);
+  assert.equal(g?.verdict, "parcial");
+  assert.equal(g?.score, 0.5);
+  const c = parseGrade('{"veredito":"certo","misconception":"algo","feedback":""}', "x", 1);
+  assert.equal(c?.score, 1);
+  assert.equal(c?.misconception, "");
+  assert.equal(parseGrade('{"veredito":"talvez"}', "x", 1), null);
+});
+
+const gate = (o: Partial<GateInput>): GateInput => ({ kind: "ensino", casual: false, topic: "lei de ohm", state: null, explanationsSinceEvidence: 2, turnsSinceProbe: Infinity, probesToday: 0, declinedRecently: false, asksTest: false, openProbe: false, interactiveRecent: false, dueReview: false, misconception: null, quizTurn: false, ...o });
+
+test("gate: oferece sonda depois de explicar, nunca no papo, respeita recusa e frequência", () => {
+  assert.equal(shouldProbe(gate({})).probe, "recuperacao");
+  assert.equal(shouldProbe(gate({ explanationsSinceEvidence: 1 })).probe, null);
+  assert.equal(shouldProbe(gate({ kind: "casual", casual: true })).probe, null);
+  assert.equal(shouldProbe(gate({ kind: "relato" })).probe, null);
+  assert.equal(shouldProbe(gate({ declinedRecently: true })).probe, null);
+  assert.equal(shouldProbe(gate({ turnsSinceProbe: 1 })).probe, null);
+  assert.equal(shouldProbe(gate({ openProbe: true })).probe, null);
+  assert.equal(shouldProbe(gate({ declinedRecently: true, asksTest: true, explanationsSinceEvidence: 0 })).probe, "recuperacao");
+  assert.equal(shouldProbe(gate({ misconception: "acha que corrente e tensão são iguais" })).probe, "diagnostico");
+});
+
+test("gate: o tipo da sonda segue a próxima dimensão sem evidência", () => {
+  const strong = { mean: 0.9, low: 0.7, high: 1, weight: 3, n: 3, enough: true };
+  const none = { mean: null, low: null, high: null, weight: 0, n: 0, enough: false };
+  const st = (o: Record<string, typeof strong>) => ({ dims: { compreensao: none, recuperacao: none, aplicacao: none, transferencia: none, retencao: none, ...o }, stage: "pendente" as const, level: 2 as const, mastery: "estudando" as const, missing: [] });
+  assert.equal(nextProbeKind(st({ recuperacao: strong }), 2, null), "problema");
+  assert.equal(nextProbeKind(st({ recuperacao: strong, aplicacao: strong }), 2, null), "transferencia");
+  assert.equal(nextProbeKind(null, 3, null), "explicacao");
+});
+
+test("resposta à sonda: tentativa, pista, recusa ou outra coisa", () => {
+  assert.equal(classifyReply("V = R vezes I"), "tentativa");
+  assert.equal(classifyReply("acho que é porque a tensão empurra os elétrons"), "tentativa");
+  assert.equal(classifyReply("não sei"), "pista");
+  assert.equal(classifyReply("me dá uma dica?"), "pista");
+  assert.equal(classifyReply("agora não, prefiro só ler mais um exemplo"), "recusa");
+  assert.equal(classifyReply("me explica o que é potência?"), "outra");
+  assert.equal(classifyReply("e no caso de paralelo?"), "outra");
+  assert.ok(ASKS_TEST.test("me testa pra ver se eu sei mesmo"));
+  assert.ok(ASKS_TEST.test("quero ver se aprendi"));
+});
+
+test("pedagogia: a correção decide a estratégia", () => {
+  const grade = (verdict: "certo" | "parcial" | "errado", misconception = "") => ({ verdict, score: verdict === "certo" ? 1 : verdict === "parcial" ? 0.5 : 0, criteria: [], errorType: "conceito" as const, misconception, prerequisite: "", feedback: "", grader: "x", ms: 1 });
+  const base = { kind: "continuacao" as const, state: null, hint: null, misconception: null, weakPrerequisite: null, recentErrors: 0, relatedForPractice: [], topic: "lei de ohm" };
+  const at = (g: ReturnType<typeof grade>, attemptNumber = 1) => ({ grade: g, independence: "independente" as const, probeKind: "recuperacao" as const, expected: "V = R·I", attemptNumber });
+  assert.equal(choosePedagogy({ ...base, attempt: at(grade("certo")) })?.strategy, "confirmar-e-avancar");
+  assert.equal(choosePedagogy({ ...base, attempt: at(grade("parcial")) })?.strategy, "socratico");
+  assert.equal(choosePedagogy({ ...base, attempt: at(grade("errado", "acha que corrente e tensão são iguais")) })?.strategy, "contraste");
+  assert.equal(choosePedagogy({ ...base, attempt: at(grade("errado")), recentErrors: 1 })?.strategy, "exemplo-resolvido");
+  assert.equal(choosePedagogy({ ...base, attempt: null, weakPrerequisite: "potências" })?.strategy, "pre-requisito");
+  assert.equal(choosePedagogy({ ...base, attempt: null, kind: "esclarecimento" })?.strategy, "outra-representacao");
+  assert.equal(choosePedagogy({ ...base, attempt: null, kind: "casual" }), null);
+});
