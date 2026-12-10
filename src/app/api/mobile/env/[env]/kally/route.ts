@@ -53,6 +53,7 @@ import { normalizeBlocks, recentInteractive } from "@/server/kally/blocks";
 import { asksProgress, learningContext, quizResultFrom, recordDoubt, recordExplanation, recordQuiz, resolveTopic, topicFromMessage, topicKey, verifyQuiz, type FolderQuestion } from "@/server/kally/learning";
 import { activeMisconception, createProbe, gateFacts, handleProbeReply, openProbe, recordGrillQuestion, type ReplyOutcome } from "@/server/kally/proof";
 import { ASKS_TEST, classifyReply, lastQuestion, shouldProbe, type GateDecision } from "@/server/kally/gate";
+import { saveTrace, type TraceInput } from "@/server/kally/trace";
 import { choosePedagogy, type Pedagogy } from "@/server/kally/pedagogy";
 import { relatedPracticed, weakPrerequisite } from "@/server/kally/concepts";
 import { db } from "@/lib/db";
@@ -570,6 +571,8 @@ export async function POST(request: Request, context: EnvContext) {
       let pedagogy: Pedagogy | null = null;
       let probePromise: Promise<{ id: string; text: string; kind: string } | null> | null = null;
       let probeMade: { kind: string } | null = null;
+      // Inspetor de contexto (trace.ts): o que entrou no prompt desta resposta, gravado no fim junto com o desempenho.
+      let traceInput: TraceInput | null = null;
       let blockReport: { tried: boolean; repaired: boolean } | null = null;
       let verifyReport: VerifyReport | null = null;
       let skillName: string | null = null;
@@ -713,6 +716,39 @@ export async function POST(request: Request, context: EnvContext) {
             : null;
           const prompt = grillPrompt ?? promptWith(reducedWeb);
           const fullPrompt = grillPrompt ?? (reducedWeb.length === web.length && reducedWeb.every((w, i) => w.snippet === web[i].snippet) ? prompt : promptWith(web));
+          {
+            const remote = t.route.target !== "local";
+            const used = remote ? fullPrompt : prompt;
+            traceInput = {
+              mode, competence, kind: understanding.kind, route: t.route.target, model: null, skill: skillName, grill,
+              history,
+              historyUsed: Math.max(0, used.filter((m) => m.role !== "system").length - 1),
+              posts: grill ? [] : posts.map((p) => ({ title: p.title, kind: p.kind, score: p.score })),
+              postsFound: grill ? 0 : found.length,
+              documents: grill ? [] : documents.map((d) => ({ title: d.title, text: d.text })),
+              web: grill ? [] : web,
+              webUsed: grill ? 0 : remote ? web.length : reducedWeb.length,
+              memories: grill ? [] : memories.map((m) => ({ text: m.text })),
+              examples: grill || !competenceArgs ? [] : examples.map((e) => ({ id: e.id })),
+              guide: grill
+                ? []
+                : [
+                    { name: "interpretacao", text: interpretation ? interpretationGuide(interpretation) : null },
+                    { name: "referencia", text: referentGuide(understanding) || null },
+                    { name: "aprendizagem", text: learning.guide },
+                    { name: "estrategia", text: proofNote },
+                    { name: "interativos", text: interactiveNote },
+                    { name: "prova", text: exam ? examGuide(exam, asksVerdict(message)) : null },
+                  ],
+              rules: grill
+                ? [{ name: "sabatina", text: used[0]?.content ?? "" }]
+                : [{ name: "base", text: baseRules() }, { name: "skill", text: skillName ? skillBlock(skillName) : "" }, { name: "perfil", text: profile ? profileBlock(profile) : "" }],
+              attachmentChars: grill ? 0 : (attachment?.text.length ?? 0),
+              message,
+              prompt: used.map((m) => ({ role: m.role, content: m.content })),
+              proof: null,
+            };
+          }
           t.modelName = lightConfig().model || remoteConfig().model;
           // Modo dev e pipeline do administrador: diz qual modelo responde e mostra as medições.
           // Servidor de testes (KALLY_EVAL=1): as métricas vão para qualquer conta.
@@ -946,6 +982,10 @@ ${progressCard}` });
           const fixedQuiz = !!quizReport && quizReport.problems > 0;
           if (t.intended && t.remoteFallback && t.intended !== used) recordOutcome(t.intended, t.lpf.cls, { ok: false });
           if (used) recordOutcome(used, t.lpf.cls, { ok: !failed && !!t.answer.trim() && !fixedQuiz, ms: t.firstText ? t.firstText - startedAt : undefined, outputTokens: t.stats?.outputTokens });
+        }
+        if (traceInput && conversationId && !failed) {
+          const proofTrace = { reply: proofOutcome?.kind ?? null, verdict: proofOutcome?.kind === "tentativa" ? (proofOutcome.grade?.verdict ?? null) : null, independence: proofOutcome?.kind === "tentativa" ? proofOutcome.independence : null, strategy: pedagogy?.strategy ?? null, gate: gateDecision?.reason ?? null, probe: probeMade?.kind ?? null };
+          void saveTrace({ environmentId: who.environmentId, userId: who.userId, conversationId, trace: { ...traceInput, model: t.stats?.model || t.modelName || null, proof: proofTrace } });
         }
         void (async () =>
           logPerf({
