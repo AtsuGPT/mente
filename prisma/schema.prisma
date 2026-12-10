@@ -268,7 +268,7 @@ model KallyMessage {
 /// Índice de significado da Kally (embeddings), por ambiente. Refeito sozinho quando o
 /// conteúdo muda (hash) e limpo quando some. Conversas só entram para a própria dona.
 model KallyChunk {
-  id            String   @id @default(cuid())
+  id            String                @id @default(cuid())
   environmentId String
   /// "post" ou "conversa".
   kind          String
@@ -281,7 +281,7 @@ model KallyChunk {
   /// Vetor (pgvector). Sem número fixo de dimensões: trocar o modelo de embeddings não exige mudar a tabela; a busca
   /// compara só vetores do mesmo tamanho da pergunta. Gravado e lido por SQL (src/server/vectors.ts).
   vector        Unsupported("vector")
-  updatedAt     DateTime @updatedAt
+  updatedAt     DateTime              @updatedAt
 
   environment Environment @relation(fields: [environmentId], references: [id], onDelete: Cascade)
 
@@ -293,31 +293,31 @@ model KallyChunk {
 /// pergunta e entram no contexto com a origem. "institucional" vale para todos e só o
 /// administrador da plataforma alimenta; "pessoal" pertence a uma pessoa e só ela consulta.
 model KallyDocument {
-  id         String   @id @default(cuid())
+  id            String   @id @default(cuid())
   /// "institucional" ou "pessoal".
-  scope      String
+  scope         String
   /// Dona do documento pessoal (nulo no institucional).
-  userId     String?
-  title      String
+  userId        String?
+  title         String
   /// Origem identificável: nome do arquivo ou referência informada por quem enviou.
-  origin     String
+  origin        String
   /// pdf, docx, texto, markdown, csv.
-  kind       String
+  kind          String
   /// sha256 do texto extraído: o mesmo conteúdo não é reindexado.
-  hash       String
-  chars      Int
+  hash          String
+  chars         Int
   /// Modelo de embeddings dos trechos; trocar de modelo exige reindexar.
-  embedModel String
+  embedModel    String
   /// "processando", "pronto" ou "erro".
-  status     String   @default("processando")
-  detail     String   @default("")
+  status        String   @default("processando")
+  detail        String   @default("")
   /// Ambiente e pasta onde o documento foi guardado (Tarefa 4, 27/11/2026). Nulos: vale para a base toda da pessoa.
   /// Na pasta, ele vem antes dos outros nas conversas daquela pasta (como os pensamentos da pasta); fora dela, continua
   /// sendo consultado normalmente.
   environmentId String?
   categoryId    String?
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   user        User?                @relation(fields: [userId], references: [id], onDelete: Cascade)
   environment Environment?         @relation(fields: [environmentId], references: [id], onDelete: SetNull)
@@ -329,7 +329,7 @@ model KallyDocument {
 }
 
 model KallyDocumentChunk {
-  id         String @id @default(cuid())
+  id         String                @id @default(cuid())
   documentId String
   position   Int
   /// Onde o trecho está no documento: "p. 3", "texto", "linhas 2–40".
@@ -347,21 +347,21 @@ model KallyDocumentChunk {
 /// sobre ela, objetivos, contexto). Por pessoa e por ambiente; só ela vê e apaga. Entra no prompt só quando o
 /// significado da mensagem se aproxima (src/server/kally/memory.ts). Conversa temporária não gera memória.
 model KallyMemory {
-  id             String    @id @default(cuid())
+  id             String                @id @default(cuid())
   environmentId  String
   userId         String
   text           String
   /// "preferencia", "fato", "objetivo" ou "contexto".
-  kind           String    @default("fato")
+  kind           String                @default("fato")
   /// Conversa de onde veio (nula se a conversa foi apagada).
   conversationId String?
   /// Vetor (pgvector), do mesmo modelo de embeddings das bases; gravado e lido por SQL (src/server/vectors.ts).
   vector         Unsupported("vector")
   embedModel     String
-  uses           Int       @default(0)
+  uses           Int                   @default(0)
   lastUsedAt     DateTime?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
 
   environment Environment @relation(fields: [environmentId], references: [id], onDelete: Cascade)
   user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -382,59 +382,184 @@ model KallyLearningTopic {
   categoryId     String?
   conversationId String?
 
-  category      Category?          @relation(fields: [categoryId], onDelete: SetNull, references: [id])
-  conversation  KallyConversation? @relation(fields: [conversationId], onDelete: SetNull, references: [id])
+  category      Category?              @relation(fields: [categoryId], onDelete: SetNull, references: [id])
+  conversation  KallyConversation?     @relation(fields: [conversationId], onDelete: SetNull, references: [id])
   /// assunto normalizado (minúsculo, sem acento), a chave de busca
   key           String
   /// o assunto como apareceu ("Lei de Ohm")
   title         String
   /// vezes que a Kally explicou o assunto (progresso, não domínio)
-  explanations  Int                @default(0)
+  explanations  Int                    @default(0)
   /// vezes que a pessoa disse que não entendeu algo do assunto
-  doubts        Int                @default(0)
-  quizzes       Int                @default(0)
+  doubts        Int                    @default(0)
+  quizzes       Int                    @default(0)
   /// questões respondidas e acertadas em quizzes (evidência de domínio)
-  questions     Int                @default(0)
-  correct       Int                @default(0)
+  questions     Int                    @default(0)
+  correct       Int                    @default(0)
   /// acerto do último quiz, de 0 a 1
   lastScore     Float?
   /// "estudando", "dificuldade" ou "dominado" (este, só com evidência de quiz)
-  mastery       String             @default("estudando")
+  mastery       String                 @default("estudando")
   /// até 5 enunciados errados recentes, um por linha
-  weakPoints    String             @default("")
-  lastStudiedAt DateTime           @default(now())
+  weakPoints    String                 @default("")
+  lastStudiedAt DateTime               @default(now())
   /// quando vale revisar (repetição espaçada simples)
   nextReviewAt  DateTime?
   /// última vez que a Kally sugeriu revisar; e quando a pessoa recusou (não insistir)
   suggestedAt   DateTime?
   declinedAt    DateTime?
-  createdAt     DateTime           @default(now())
-  updatedAt     DateTime           @updatedAt
+  /// Kally inteligente (10/12/2026): "exploracao", "pendente" (falta comprovar) ou "demonstrado" (mastery.ts)
+  stage         String                 @default("exploracao")
+  /// síntese visual 0–4 (não avaliado, exposto, compreende, aplica, transfere); a fonte de verdade são as evidências
+  level         Int                    @default(0)
+  /// cópia do estado por dimensão (mastery.ts), para listar rápido: { compreensao: { mean, low, high, weight, n, enough }, … }
+  dims          Json                   @default("{}")
+  /// estabilidade da memória em dias (revisão espaçada por estabilidade)
+  stability     Float                  @default(1)
+  /// explicações desde a última evidência (o gate decide quando oferecer uma pergunta de verificação)
+  sinceEvidence Int                    @default(0)
+  /// vetor do título (identidade do conceito: candidatos a "mesmo assunto"), gravado por SQL
+  vector        Unsupported("vector")?
+  embedModel    String?
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
 
-  environment Environment          @relation(fields: [environmentId], references: [id], onDelete: Cascade)
-  user        User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
-  events      KallyLearningEvent[]
+  environment    Environment          @relation(fields: [environmentId], references: [id], onDelete: Cascade)
+  user           User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  events         KallyLearningEvent[]
+  probes         KallyProbe[]
+  misconceptions KallyMisconception[]
+  linksFrom      KallyConceptLink[]   @relation("ConceptLinkFrom")
+  linksTo        KallyConceptLink[]   @relation("ConceptLinkTo")
 
   @@unique([environmentId, userId, key])
   @@index([environmentId, userId, lastStudiedAt])
   @@index([categoryId])
 }
 
-/// Evidência de aprendizagem: cada explicação, dúvida ou quiz, com data.
+/// Evidência de aprendizagem: cada explicação, dúvida, quiz, resposta a pergunta de verificação ou recusa, com data.
 model KallyLearningEvent {
   id             String   @id @default(cuid())
   topicId        String
-  /// "explicacao", "duvida" ou "quiz"
+  /// "explicacao", "duvida", "quiz", "sonda" (resposta a uma pergunta de verificação), "pista" ou "recusa"
   kind           String
   correct        Int?
   total          Int?
   detail         String   @default("")
   conversationId String?
+  /// Kally inteligente (10/12/2026). Sonda: recuperacao | explicacao | problema | transferencia | diagnostico
+  probeKind      String?
+  /// compreensao | recuperacao | aplicacao | transferencia
+  dimension      String?
+  /// independente | pista | consulta | acompanhada | reproduzida
+  independence   String?
+  /// 0 a 1 (da correção ou do quiz)
+  score          Float?
+  difficulty     Int?
+  /// concordância medida do corretor para o tipo de sonda (não a confiança que o modelo declara)
+  confidence     Float?
+  /// quiz de múltipla escolha: mede reconhecimento, pesa pouco
+  multipleChoice Boolean  @default(false)
+  /// a resposta original da pessoa (sonda)
+  response       String   @default("")
+  /// correção: veredito, critérios, tipo de erro, concepção, retorno
+  result         Json?
+  grader         String?
+  probeId        String?
   createdAt      DateTime @default(now())
 
   topic KallyLearningTopic @relation(fields: [topicId], references: [id], onDelete: Cascade)
 
   @@index([topicId, createdAt])
+}
+
+/// Pergunta de verificação em aberto (Kally inteligente, 10/12/2026): feita no fim de uma resposta, com o esperado e
+/// os critérios escritos ANTES de ver a resposta (assess.ts). A próxima mensagem pode ser a tentativa, um pedido de
+/// pista, uma recusa ou outro assunto (gate.ts); a sonda espera algumas mensagens e expira.
+model KallyProbe {
+  id              String    @id @default(cuid())
+  environmentId   String
+  userId          String
+  conversationId  String
+  topicId         String
+  /// recuperacao | explicacao | problema | transferencia | diagnostico
+  kind            String
+  question        String
+  expected        String
+  criteria        Json      @default("[]")
+  difficulty      Int       @default(2)
+  misconceptionId String?
+  /// "aberta", "respondida", "recusada" ou "expirada"
+  status          String    @default("aberta")
+  hints           Int       @default(0)
+  /// mensagens da pessoa desde que a sonda foi feita (expira depois de algumas sem resposta)
+  waited          Int       @default(0)
+  attempts        Int       @default(0)
+  createdAt       DateTime  @default(now())
+  answeredAt      DateTime?
+
+  topic KallyLearningTopic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, status])
+  @@index([environmentId, userId, createdAt])
+}
+
+/// Hipótese de concepção equivocada (Kally inteligente, 10/12/2026): nasce de uma correção que nomeia uma crença errada;
+/// a mesma em duas respostas diferentes vira "hipotese" (ativa); uma pergunta de diagnóstico confirma ou descarta.
+model KallyMisconception {
+  id        String   @id @default(cuid())
+  topicId   String
+  /// rótulo normalizado (para juntar a mesma hipótese)
+  key       String
+  label     String
+  /// "candidata", "hipotese", "confirmada" ou "descartada"
+  status    String   @default("candidata")
+  hits      Int      @default(1)
+  /// ids das evidências que a sustentam
+  evidence  Json     @default("[]")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  topic KallyLearningTopic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@unique([topicId, key])
+}
+
+/// Relação entre conceitos (Kally inteligente, 10/12/2026): pré-requisito mole, relacionado ou parte de. Nunca bloqueia;
+/// serve para diagnóstico e sugestão. origem: "kally" (proposta por modelo), "pessoa" ou "inferida".
+model KallyConceptLink {
+  id         String   @id @default(cuid())
+  fromId     String
+  toId       String
+  /// "prerequisito" (from é pré-requisito de to), "relacionado" ou "parte_de" (from é parte de to)
+  kind       String
+  weight     Float    @default(1)
+  origin     String   @default("kally")
+  confidence Float    @default(0.5)
+  createdAt  DateTime @default(now())
+
+  from KallyLearningTopic @relation("ConceptLinkFrom", fields: [fromId], references: [id], onDelete: Cascade)
+  to   KallyLearningTopic @relation("ConceptLinkTo", fields: [toId], references: [id], onDelete: Cascade)
+
+  @@unique([fromId, toId, kind])
+  @@index([toId])
+}
+
+/// Inspetor de contexto (Kally inteligente, 10/12/2026): o que entrou no prompt de uma resposta, por componente, com
+/// tamanho, nota e o que ficou de fora. Metadados sempre; o texto (content) só em ambiente de avaliação. Expira.
+model KallyTurnTrace {
+  id             String   @id @default(cuid())
+  environmentId  String
+  userId         String
+  conversationId String?
+  data           Json
+  content        Json?
+  createdAt      DateTime @default(now())
+  expiresAt      DateTime
+
+  @@index([environmentId, userId, createdAt])
+  @@index([conversationId, createdAt])
+  @@index([expiresAt])
 }
 
 model Artifact {

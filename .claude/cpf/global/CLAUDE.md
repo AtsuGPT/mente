@@ -22,6 +22,7 @@ Checkpoint (`cpf checkpoint save <id>` → preencher → `cpf checkpoint check <
 
 ## 5. Contexto e uso (métricas reais, nunca inventadas)
 Os hooks medem tokens reais; o limite vem de calibração, statusline ou valor presumido (marcado "estimado"). Abaixo de 50% ficam calados. 50–70%: eficiência. 70–85%: checkpoint e consolidar. >85% ou "acima do presumido": preservar estado, não iniciar trabalho longo, avisar. Limites da conta (5h/7d) só via statusline do CLI; sem ela, diga que não há acesso. Subagente só quando o usuário pedir (salvo `web-fetch`).
+Roteamento: `cpf route "<pedido>"` recomenda modelo e agente (`cpf-pesquisador`/`documentador` haiku, `implementador`/`revisor` sonnet, `arquiteto` opus); `cpf usage` mostra consumo por modelo e agente; `cpf check` reaproveita checagens que passaram.
 
 ## 6. Validar antes de dizer "pronto"
 Compare com o pedido → rode as checagens reais do projeto (testes, typecheck, build) → corrija → diga o que **não** foi testado.

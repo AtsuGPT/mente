@@ -12,13 +12,14 @@ import { buildKnowledgeGraph, type KnowledgeGraph } from "./graph";
  *  - pensamentos: os mesmos do mapa antigo (quem gerencia o conteúdo vê também os rascunhos; os outros, só o publicado
  *    que o papel deixa ver, inclusive privados só com canSeePrivate);
  *  - tópicos e conversas: só os da própria pessoa (cada um vê o seu estudo, mesmo numa pasta compartilhada);
- *  - artefatos: a mesma regra da biblioteca de artefatos.
+ *  - artefatos: a mesma regra da biblioteca de artefatos;
+ *  - relações entre tópicos (pré-requisito, relacionado): só entre tópicos da própria pessoa.
  * Nenhuma chamada de IA.
  */
 export async function getKnowledgeGraph(access: Access): Promise<KnowledgeGraph> {
   const environmentId = access.environment.id;
   const userId = access.userId;
-  const [categories, posts, topics, conversations, artifacts] = await Promise.all([
+  const [categories, posts, topics, conversations, artifacts, conceptLinks] = await Promise.all([
     db.category.findMany({ where: { environmentId }, select: { id: true, name: true, slug: true, color: true }, orderBy: [{ position: "asc" }, { name: "asc" }] }),
     db.post.findMany({
       where: access.permissions.manageContent ? { environmentId } : { ...publiclyVisible(), ...scopeFilter(access.scope) },
@@ -38,6 +39,14 @@ export async function getKnowledgeGraph(access: Access): Promise<KnowledgeGraph>
         })
       : [],
     db.artifact.findMany({ where: { ...visibleWhere(access), conversationId: { not: null } }, select: { id: true, title: true, conversationId: true, updatedAt: true } }),
+    // Relações entre os tópicos da própria pessoa (as duas pontas precisam ser dela).
+    userId
+      ? db.kallyConceptLink.findMany({
+          where: { kind: { in: ["prerequisito", "relacionado"] }, from: { environmentId, userId }, to: { environmentId, userId } },
+          select: { fromId: true, toId: true, kind: true },
+          take: 2_000,
+        })
+      : [],
   ]);
 
   const now = new Date();
@@ -57,6 +66,7 @@ export async function getKnowledgeGraph(access: Access): Promise<KnowledgeGraph>
     })),
     conversations: conversations.map((c) => ({ id: c.id, title: c.title, categoryId: c.categoryId, updatedAt: c.updatedAt, citedSlugs: citedPosts(c.messages.map((m) => m.sources)) })),
     artifacts,
+    conceptLinks,
   });
 }
 

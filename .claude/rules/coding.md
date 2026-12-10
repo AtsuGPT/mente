@@ -20,4 +20,5 @@ paths:
 2. `cd mobile && npm run typecheck` se tocou `mobile/`.
 3. `npm test` se tocou regra de servidor; acrescente teste em `tests/*.test.ts` para lógica nova pura.
 4. Mudança visual: rode e veja (skill `run`/Playwright) quando der; senão diga que não foi visto.
+Atalho: `node .claude/cpf/scripts/cpf.mjs check` roda as checagens acima (config `checks`) e reaproveita o "passou" quando os arquivos não mudaram.
 5. Sem `node_modules`? Instale (`npm ci`) ou declare que a checagem não rodou. Nunca afirme que passou sem rodar.

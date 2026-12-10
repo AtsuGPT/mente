@@ -230,7 +230,7 @@
       "goal": "CPF no PC se atualiza sozinho",
       "priority": "media",
       "class": "normal",
-      "state": "em-validacao",
+      "state": "concluida",
       "expected": "",
       "deps": [],
       "steps": [
@@ -250,10 +250,101 @@
       "next": "Usuário pedir o merge do PR #13; no PC: git pull + install-global (uma vez)",
       "blocker": "",
       "created": "2026-12-04T17:42:46Z",
-      "updated": "2026-12-04T18:27:10Z",
+      "updated": "2026-12-10T12:20:24Z",
       "notes": [
-        "2026-12-04T18:27:10Z Limite 400k por modelo incluído no PR #13"
+        "2026-12-04T18:27:10Z Limite 400k por modelo incluído no PR #13",
+        "2026-12-10T12:20:24Z PR #13 mesclado (6feec8d); usuário rodou install-global no PC"
       ]
+    },
+    {
+      "id": "T-007",
+      "title": "CPF: roteamento de modelos e economia de tokens",
+      "goal": "CPF: roteamento de modelos e economia de tokens",
+      "priority": "alta",
+      "class": "complexa",
+      "state": "em-andamento",
+      "expected": "",
+      "deps": [],
+      "steps": [
+        {
+          "text": "Auditoria do CPF e do que o Claude Code permite",
+          "done": true
+        },
+        {
+          "text": "Plano de arquitetura aprovado pelo usuário",
+          "done": true
+        },
+        {
+          "text": "Implementação em módulos (config, classificador, agentes, painel, cache de checagens)",
+          "done": true
+        },
+        {
+          "text": "Testes comparativos: modelo único × roteado × classificação local",
+          "done": false
+        },
+        {
+          "text": "Relatório com ganhos medidos e limitações",
+          "done": false
+        }
+      ],
+      "next": "Etapa 4: testes comparativos (3 tarefas × só Opus / roteado / classificador local); precisa do usuário autorizar subagentes e do PC para o Ollama",
+      "blocker": "",
+      "created": "2026-12-10T12:20:24Z",
+      "updated": "2026-12-10T13:56:41Z",
+      "notes": [
+        "2026-12-10T12:22:29Z Auditoria + plano em reports/roteamento-auditoria-plano.md; consulta à doc custou 142 mil tokens de subagente",
+        "2026-12-10T12:24:52Z Plano aprovado pelo usuário em 2026-12-10; implementação numa sessão nova",
+        "2026-12-10T12:34:01Z Etapa 3 pronta em 7 commits (route, hook, agentes, usage, check, docs); 21 testes",
+        "2026-12-10T13:56:41Z 2026-12-10: sessão Kally (66 min, 144 respostas, só Opus, 0 subagentes): economia medida 0% (US$ 12,25 est.). Custo da versão nova ~0 (dica 1x/sessão, classificador no Ollama local). Decisão: manter; reavaliar numa sessão que delegue (cpf usage)."
+      ]
+    },
+    {
+      "id": "T-008",
+      "title": "Kally inteligente: comprovação de aprendizagem e pedagogia adaptativa",
+      "goal": "A Kally só registra domínio com evidência independente, mede dimensões com incerteza, escolhe a estratégia de ensino, detecta concepções equivocadas e mostra o contexto que usou",
+      "priority": "alta",
+      "class": "complexa",
+      "state": "bloqueada",
+      "expected": "Etapas commitadas no ramo claude/kally-inteligente, PR aberto, bancadas antes/depois com números reais",
+      "deps": [],
+      "steps": [
+        {
+          "text": "Ambiente de avaliação (banco separado, site de teste) e bancadas de base (medição antes)",
+          "done": true
+        },
+        {
+          "text": "Dados confiáveis: nota do quiz no servidor, conceito identificado por vetor, sabatina grava",
+          "done": true
+        },
+        {
+          "text": "Sondas e correção com rubrica + bancada de calibração do avaliador",
+          "done": true
+        },
+        {
+          "text": "Dimensões com incerteza, Learning Gate e revisão espaçada nova",
+          "done": true
+        },
+        {
+          "text": "Motor pedagógico e concepções equivocadas",
+          "done": true
+        },
+        {
+          "text": "Grafo de conceitos com pré-requisitos moles",
+          "done": true
+        },
+        {
+          "text": "Inspetor de contexto (rastro do turno)",
+          "done": true
+        },
+        {
+          "text": "Medição final antes/depois, documentação e PR",
+          "done": false
+        }
+      ],
+      "next": "Com crédito: reiniciar nada; rodar tutor.ts --label depois2 --rep 2 --offset 56 --parallel 4 (contas aluno-57..72) e comparar com antes-a/antes-b; atualizar PR #16 e docs",
+      "blocker": "Chave do OpenRouter usada pelos sites de teste e pela bancada atingiu o limite total (US$ 3,00, não renova): falta medir a versão nova inteira",
+      "created": "2026-12-10T13:16:13Z",
+      "updated": "2026-12-10T14:25:11Z"
     }
   ]
 }

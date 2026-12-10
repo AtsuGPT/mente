@@ -164,7 +164,10 @@ export async function verifyAnswer(input: {
   };
   try {
     const data = await ask(true).catch(() => (input.signal?.aborted ? Promise.reject(new Error("cancelado")) : ask(false)));
-    const problems = (data.problemas ?? []).filter((p) => p && typeof p.problema === "string").slice(0, 12);
+    // Sem material, "fonte" e "naosei" não têm contra o que conferir (T-008, 10/12/2026): 57 de 109 trocas da bancada
+    // de tutoria foram assim, e conhecimento geral certo virava "o material não traz…".
+    const noMaterial = !input.material.trim();
+    const problems = (data.problemas ?? []).filter((p) => p && typeof p.problema === "string" && !(noMaterial && /^(fonte|naosei)$/.test(String(p.criterio ?? "").trim()))).slice(0, 12);
     // "Falta" que é só o material não ter a informação não é falta (a frase já diz isso): não vira aviso.
     const said = typeof data.falta === "string" ? data.falta.trim() : "";
     const missing = said && !/(material|resumo|documento|fonte)s? (consultad[oa]s? )?n[aã]o (cont[eé]m|traz|tem|possui|menciona|informa)|n[aã]o (est[aá]|consta) no (material|resumo|documento)/i.test(said) ? said : null;

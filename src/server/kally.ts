@@ -385,6 +385,15 @@ function recentHistory(history: { role: string; content: string }[], budget: num
  * competência, exemplos de referência e a interpretação prévia. A parte fixa vem primeiro, para
  * o Ollama reaproveitar o início do prompt entre pedidos; o que muda a cada pedido vem depois.
  */
+/** Turno de tutoria: o que vale no lugar do roteiro de "texto de estudo" (ver `tutoring` em buildCompetencePrompt). */
+const TUTORING_RULE = [
+  "ESTA RESPOSTA É UM TURNO DE TUTORIA, NÃO UMA AULA NOVA: a pessoa acabou de responder, tentar, errar ou mostrar o raciocínio dela.",
+  "O roteiro da TAREFA (abrir respondendo, desenvolver do intuitivo ao formal, exemplo resolvido, erro comum, subtítulos) não vale aqui; vale a ESTRATÉGIA DE ENSINO que vem no fim.",
+  "- Comece pela fala dela: o que está certo e o que não está, com o motivo. Resposta parcial, vaga ou repetida das suas palavras não recebe \"exato\" nem \"correto\".",
+  "- Se a explicação anterior não funcionou, mude o caminho (outro exemplo concreto, um contraexemplo, uma pergunta que mostre a contradição) em vez de repetir o mesmo texto com outras palavras.",
+  "- Curta e sem subtítulos: parágrafos curtos ou passos numerados. Confira cada conta e cada afirmação antes de escrever.",
+].join("\n");
+
 export function buildCompetencePrompt(input: {
   competence: CompetenceSpec;
   examples: ReferenceExample[];
@@ -412,6 +421,12 @@ export function buildCompetencePrompt(input: {
   userName?: string | null;
   /** Dúvida geral (need.ts): começo de assistente, sem as regras centradas no ambiente. */
   general?: boolean;
+  /**
+   * Turno de tutoria (T-008, 10/12/2026): a pessoa respondeu, tentou, errou ou mostrou o raciocínio, e há estratégia de
+   * ensino. Sai o roteiro de aula (exemplos de referência) e a estratégia vai para o fim do prompt, logo depois da
+   * pergunta: medido, ela ficava abafada por 13 mil caracteres de exemplos de aula e pelas regras gerais depois dela.
+   */
+  tutoring?: string | null;
 }): AiMessage[] {
   const c = input.competence;
   const documents = input.documents ?? [];
@@ -424,7 +439,8 @@ export function buildCompetencePrompt(input: {
     // Sem alvo, o qwen3 escrevia o dobro dos exemplos e era cortado no limite de tokens, no meio da frase.
     `- Tamanho: ${c.tamanho[input.depth ?? "media"]}. Termine sempre o texto: se estiver ficando longo, condense o final em vez de parar no meio.`,
   ];
-  if (input.examples.length) {
+  if (input.tutoring) late.push(`\n${TUTORING_RULE}`);
+  else if (input.examples.length) {
     late.push(
       "\nEXEMPLOS DE REFERÊNCIA. Mostram o nível esperado de precisão, profundidade e organização. O tema e os detalhes deles são outros: não copie frases nem conteúdo; o formato de entrega segue as regras de FORMATO acima.",
       ...input.examples.map((e, i) => `\n### Exemplo ${i + 1}\nPedido: ${e.pedido}\n\nResposta:\n${e.resposta}`),
@@ -461,7 +477,7 @@ export function buildCompetencePrompt(input: {
     ...head,
     { role: "system", content: late.join("\n") },
     { role: "user", content: material ? `${input.message}\n\n---\n${material}` : input.message },
-    { role: "system", content: `${holdDraft ? hold : c.lembrete} ${writingReminder(input.message, input.attachment?.text, input.reviewText, input.materialText, ...documents.map((doc) => doc.text))}${structureReminder(input.message, input.canDraft)}` },
+    { role: "system", content: `${input.tutoring ? `${input.tutoring}\n` : ""}${holdDraft ? hold : c.lembrete} ${writingReminder(input.message, input.attachment?.text, input.reviewText, input.materialText, ...documents.map((doc) => doc.text))}${structureReminder(input.message, input.canDraft)}` },
   ];
 }
 

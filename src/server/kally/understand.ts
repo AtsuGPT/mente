@@ -125,6 +125,9 @@ export function fastRoute(input: {
 
   // Pedido de post (as regras de detectIntent, medidas em 131 mensagens, ficam).
   if (legacy.mode === "ideia") return sure("publicacao", input.canPublish ? "ideia" : "chat", "pedido de post");
+  // "Quero revisar lei de Ohm": revisar um assunto é estudo, não revisão de texto (bancada de 10/12: virava "revisão",
+  // a Kally não registrava o assunto nem conferia o que a pessoa sabia). Sem texto citado e sem falar de texto.
+  if (legacy.mode === "revisar" && message.length < 160 && !/["“«]/.test(message) && !/\b(texto|reda[cç][aã]o|post|par[aá]grafo|frase|e-?mail|c[oó]digo|artigo|trabalho|resumo|carta|legenda)\b/i.test(m)) return unsure("desconhecida", "ensino", "chat", "revisar um assunto (estudo)");
   if (legacy.mode === "revisar") return sure("revisao", "revisar", "pedido de revisão");
 
   // Relato pessoal sem pedido: conversa natural, não modo Aprender ("aprendi a programar hoje!").
