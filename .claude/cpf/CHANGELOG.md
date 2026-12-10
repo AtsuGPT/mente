@@ -2,6 +2,11 @@
 
 Toda mudança no framework (núcleo, hooks, scripts, skills, orçamentos) com o motivo. Mais recente em cima.
 
+## 2026-12-10 — Classificador local (Ollama) passa a responder
+- `config.json → routing.localClassifier`: modelo `qwen3` → `qwen3:8b` e espera 8 s → 20 s. `qwen3` vira `qwen3:latest` no Ollama, que não estava instalado no PC (404); a primeira chamada com o modelo frio leva ~10 s.
+- `classifyLocal` envia `think: false`: o qwen3 raciocinava antes de responder (376 tokens, 39 s, sempre estourando o tempo). Sem isso: 2 tokens, 0,6 s, mesma resposta. Modelos sem raciocínio (gemma3) aceitam o parâmetro.
+- Motivo: no PC, `cpf route --local` sempre caía nas regras.
+
 ## 2026-12-10 — T-007, módulo 7: documentação do roteamento
 - README do CPF: seção "Roteamento de modelos e economia de tokens" (o que dá e o que não dá, tabela dos agentes, custo fixo da delegação, Ollama só como classificador, configuração e como desligar), comandos `route`/`usage`/`check`, hooks e mapa atualizados.
 - Núcleo do projeto e núcleo global: 1 linha cada em §5 apontando `route`, `usage`, agentes `cpf-*` e `check`. `rules/coding.md`: atalho `cpf check`.
