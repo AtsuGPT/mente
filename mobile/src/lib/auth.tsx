@@ -83,7 +83,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const result = await api.register(input);
         await start(result.token, result.user);
       },
-      signOut: () => clear(),
+      // Revoga no servidor antes de apagar o token local; sem rede, sai do mesmo jeito.
+      signOut: async () => {
+        await api.logout().catch(() => undefined);
+        await clear();
+      },
       deleteAccount: async (password) => {
         await api.deleteAccount(password);
         await esquecerConsentimento();

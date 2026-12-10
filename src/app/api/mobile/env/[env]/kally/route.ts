@@ -83,13 +83,13 @@ export async function GET(request: Request, context: EnvContext) {
   const access = await envAccess(context);
   if (access instanceof Response) return access;
   if (!access.userId) return error("Entre com sua conta para conversar com a Kally.", 401);
-  // ?pasta=<id>: as conversas da pessoa naquela pasta (tela da pasta). Só as próprias, também para o dev da plataforma.
+  // ?pasta=<id>: as conversas da pessoa naquela pasta (tela da pasta). Sempre só as próprias.
   const folder = new URL(request.url).searchParams.get("pasta");
   if (folder) {
     if (!(await findCategory(folder, access.environment.id))) return error("Pasta não encontrada.", 404);
-    return json({ conversations: await listConversations(access.environment.id, access.userId, false, folder), allUsers: false });
+    return json({ conversations: await listConversations(access.environment.id, access.userId, folder), allUsers: false });
   }
-  return json({ conversations: await listConversations(access.environment.id, access.userId, access.platformDev), allUsers: access.platformDev });
+  return json({ conversations: await listConversations(access.environment.id, access.userId), allUsers: false });
 }
 
 /**

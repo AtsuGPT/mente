@@ -31,8 +31,9 @@ import Animated, {
   type WithTimingConfig,
 } from "react-native-reanimated";
 import * as Haptics from "expo-haptics";
+import { MotionIcon } from "@/components/ui/motion-icon";
 import { LinearGradient } from "expo-linear-gradient";
-import { colors, elevation, fonts, gradients, radius, space, tint, type } from "@/theme/tokens";
+import { alpha, colors, elevation, fonts, gradients, radius, space, tint, type } from "@/theme/tokens";
 import { Surface } from "./surface";
 import { easing, enter, spring, timing } from "@/theme/motion";
 import { Icon, type IconName } from "./icon";
@@ -128,7 +129,7 @@ export function Touchable({ style, onPressIn, onPressOut, onHoverIn, onHoverOut,
  * Onda de luz do clique: um círculo claro nasce no ponto tocado e se abre até sumir. Fica dentro de uma camada
  * recortada no formato do botão (o botão em si não corta nada: contorno de foco e brilho continuam por fora).
  */
-function useRipple(size: number, color = "rgba(199,183,250,0.26)") {
+function useRipple(size: number, color = alpha(colors.violet300, 0.26)) {
   const reduce = useReducedMotion();
   const x = useSharedValue(0);
   const y = useSharedValue(0);
@@ -185,9 +186,9 @@ type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 /** Cores de repouso, mouse por cima e pressionado. Transparentes como rgba para interpolar sem cinza. */
 const buttonPalette: Record<ButtonVariant, { bg: string; hover: string; pressed: string; fg: string; border: string }> = {
   // O primário pinta um gradiente por baixo; aqui só a camada de escurecer ao tocar.
-  primary: { bg: "rgba(0,0,0,0)", hover: "rgba(255,255,255,0.06)", pressed: "rgba(0,0,0,0.28)", fg: "#FFFFFF", border: "rgba(199,183,250,0.32)" },
+  primary: { bg: "rgba(0,0,0,0)", hover: "rgba(255,255,255,0.06)", pressed: "rgba(0,0,0,0.28)", fg: "#FFFFFF", border: alpha(colors.violet300, 0.32) },
   secondary: { bg: "rgba(24,22,30,0.9)", hover: "rgba(32,30,40,0.95)", pressed: "rgba(40,37,50,1)", fg: colors.text, border: colors.lineStrong },
-  ghost: { bg: "rgba(24,22,30,0)", hover: "rgba(24,22,30,0.8)", pressed: "rgba(132,97,240,0.14)", fg: colors.violet300, border: "rgba(0,0,0,0)" },
+  ghost: { bg: "rgba(24,22,30,0)", hover: "rgba(24,22,30,0.8)", pressed: alpha(colors.violet500, 0.14), fg: colors.violet300, border: "rgba(0,0,0,0)" },
   danger: { bg: colors.dangerSoft, hover: "#36141A", pressed: "#42171D", fg: colors.danger, border: "#4A1C22" },
 };
 
@@ -224,7 +225,7 @@ export function Button({
   // O rótulo some e o indicador aparece no mesmo lugar: a largura do botão não muda.
   const content = useAnimatedStyle(() => ({ opacity: 1 - busy.value }));
   const spinner = useAnimatedStyle(() => ({ opacity: busy.value }));
-  const ripple = useRipple(compact ? 120 : 180, variant === "primary" ? "rgba(255,255,255,0.3)" : "rgba(199,183,250,0.2)");
+  const ripple = useRipple(compact ? 120 : 180, variant === "primary" ? "rgba(255,255,255,0.3)" : alpha(colors.violet300, 0.2));
   return (
     <Touchable
       accessibilityRole="button"
@@ -246,7 +247,7 @@ export function Button({
         </View>
       ) : null}
       <Animated.View style={[styles.buttonContent, content]}>
-        {icon ? <Icon name={icon} size={18} color={palette.fg} /> : null}
+        {icon ? <MotionIcon name={icon} size={18} color={palette.fg} press={press} /> : null}
         <Text style={[type.uiMedium, { color: palette.fg }]}>{label}</Text>
       </Animated.View>
       {variant === "primary" ? <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.clip, styles.shade, shade]} /> : null}
@@ -282,11 +283,11 @@ export function IconButton({ name, onPress, label, color = colors.text, active }
       }}
       press={press}
       hover={hover}
-      pressScale={0.9}
+      pressScale={0.94}
       style={[styles.iconButton, surface]}
     >
       {ripple.layer(styles.iconButtonClip)}
-      <Icon name={name} size={20} color={active ? colors.violet300 : color} />
+      <MotionIcon name={name} size={20} color={active ? colors.violet300 : color} press={press} />
     </Touchable>
   );
 }
@@ -341,7 +342,7 @@ export function Chip({ label, selected, onPress, dot, count }: { label: string; 
   const on = useToggle(!!selected);
   const hover = useSharedValue(0);
   const surface = useAnimatedStyle(() => ({
-    backgroundColor: interpolateColor(on.value, [0, 1], [interpolateColor(hover.value, [0, 1], ["rgba(14,13,18,0.9)", "rgba(28,26,34,0.95)"]), tint.selected]),
+    backgroundColor: interpolateColor(on.value, [0, 1], [interpolateColor(hover.value, [0, 1], [colors.surface, colors.surfacePressed]), tint.selected]),
     borderColor: interpolateColor(on.value, [0, 1], [interpolateColor(hover.value, [0, 1], [colors.line, colors.lineStrong]), tint.selectedBorder]),
   }));
   const text = useAnimatedStyle(() => ({ color: interpolateColor(on.value, [0, 1], [colors.muted, colors.violet200]) }));
@@ -389,7 +390,7 @@ export function Divider({ style }: { style?: StyleProp<ViewStyle> }) {
 export function SectionLabel({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   return (
     <View style={[{ flexDirection: "row", alignItems: "center", gap: space.sm }, style]}>
-      <LinearGradient colors={[colors.violet400, "rgba(132,97,240,0)"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ width: 18, height: 2, borderRadius: 1 }} />
+      <LinearGradient colors={[colors.violet400, alpha(colors.violet500, 0)]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ width: 18, height: 2, borderRadius: 1 }} />
       <AppText variant="label" color={colors.muted}>{children}</AppText>
     </View>
   );

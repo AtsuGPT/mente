@@ -579,24 +579,21 @@ type Owned = { userId: string; user: { username: string; displayName: string } }
 const withOwner = <T extends Owned>({ userId: ownerId, user, ...rest }: T, viewerId: string) => ({ ...rest, owner: ownerId === viewerId ? null : user });
 
 /** Conversas da pessoa; com allUsers (só o dev da plataforma), as de todos neste ambiente. */
-export async function listConversations(environmentId: string, userId: string, allUsers = false, categoryId: string | null = null) {
+export async function listConversations(environmentId: string, userId: string, categoryId: string | null = null) {
   const rows = await db.kallyConversation.findMany({
     // Conversas de uma pasta: sempre só as da própria pessoa, mesmo numa pasta compartilhada.
-    where: categoryId ? { environmentId, userId, categoryId } : allUsers ? { environmentId } : { environmentId, userId },
+    where: categoryId ? { environmentId, userId, categoryId } : { environmentId, userId },
     select: { ...conversationSelect, ...ownerSelect, ...(categoryId ? { _count: { select: { topics: true } } } : {}) },
     orderBy: { updatedAt: "desc" },
-    take: allUsers ? 200 : 50,
+    take: 50,
   });
   return rows.map(({ _count, ...row }: typeof rows[number] & { _count?: { topics: number } }) => ({ ...withOwner(row, userId), ...(_count ? { topics: _count.topics } : {}) }));
 }
 
-/**
- * Só a dona da conversa, no mesmo ambiente, a encontra. readAsDev (só para LER, nunca para
- * continuar ou apagar) deixa o dev da plataforma abrir a de qualquer pessoa do ambiente.
- */
-export async function getConversation(environmentId: string, userId: string, id: string, readAsDev = false) {
+/** Só a dona da conversa, no mesmo ambiente, a encontra (nem o dev da plataforma lê a de outra pessoa). */
+export async function getConversation(environmentId: string, userId: string, id: string) {
   const conversation = await db.kallyConversation.findFirst({
-    where: readAsDev ? { id, environmentId } : { id, environmentId, userId },
+    where: { id, environmentId, userId },
     select: { ...conversationSelect, ...ownerSelect, messages: { select: { id: true, role: true, content: true, sources: true, createdAt: true }, orderBy: { createdAt: "asc" } } },
   });
   if (!conversation) return null;

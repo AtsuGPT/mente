@@ -1,3 +1,5 @@
+import { appearance, type AccentName, type ReadingFont, type ThemeName } from "./appearance";
+
 /**
  * Sistema visual da Mente (app e site), versão 3: preto como base absoluta, cinzas muito
  * escuros (com um sopro de violeta) para dar profundidade, e o roxo só onde ele significa algo:
@@ -5,43 +7,100 @@
  * superfícies roxas; gradientes só como luz sutil.
  *
  * Contrastes sobre bg (#000): text 19.4:1, muted 8.7:1, faint 5.3:1, violet300 12.0:1,
- * violet400 7.9:1. violet500 só para linhas, brilhos e preenchimentos. Texto branco sobre o
+ * violet400 7.9:1. Desde a aparência 4 (10/12/2026) o fundo, o tom de destaque e a fonte de leitura vêm da escolha
+ * da pessoa (appearance.ts); o padrão é exatamente a v3. violet500 só para linhas, brilhos e preenchimentos. Texto branco sobre o
  * roxo primário (pior ponto #5F33D2): 7.0:1.
  */
 
+/** Fundos: Noite é o preto absoluto da v3; Grafite é escuro sem ser preto puro (cansa menos em leituras longas). */
+export const NEUTRALS = {
+  noite: {
+    bg: "#000000",
+    surface: "#0B0A0E",
+    surfaceRaised: "#131217",
+    surfacePressed: "#1C1A22",
+    glass: "rgba(14,13,18,0.88)",
+    line: "#1C1A22",
+    lineStrong: "#2A2732",
+    text: "#F2EFFA",
+    muted: "#AAA4BF",
+    faint: "#867FA1",
+    surfaceGradient: ["#0F0E13", "#0A090D"],
+    surfaceRaisedGradient: ["#17151C", "#111015"],
+    bubble: ["#1A1724", "#15121E"],
+  },
+  grafite: {
+    bg: "#121116",
+    surface: "#1A1920",
+    surfaceRaised: "#222029",
+    surfacePressed: "#2A2832",
+    glass: "rgba(26,25,32,0.9)",
+    line: "#2A2732",
+    lineStrong: "#37333F",
+    text: "#EEEBF5",
+    muted: "#A9A3BB",
+    faint: "#8E88A5",
+    surfaceGradient: ["#1D1C23", "#18171D"],
+    surfaceRaisedGradient: ["#25232C", "#1F1D25"],
+    bubble: ["#28243A", "#221E31"],
+  },
+} as const satisfies Record<ThemeName, unknown>;
+
+/**
+ * Cores de destaque: a mesma escala (950 → 200) em quatro tons. O 600 é o fundo dos botões (texto branco ≥ 5:1),
+ * 300 e 400 servem de texto sobre o fundo, 500 só para linhas e brilhos. orchid é o acento quente de cada tom.
+ */
+export const ACCENTS = {
+  violeta: { 950: "#130B26", 900: "#1E1240", 800: "#2F1C64", 700: "#4A2B9B", 600: "#6236D4", 500: "#8461F0", 400: "#A58BF7", 300: "#C7B7FA", 200: "#E4DBFD", orchid: "#B65CF2", primary: ["#7246E4", "#5A30CB"], primaryPressed: ["#6A40DC", "#4E28B8"] },
+  orquidea: { 950: "#1E0B29", 900: "#2E1240", 800: "#481C64", 700: "#6E2B98", 600: "#8A32C4", 500: "#B05CEB", 400: "#C88BF4", 300: "#DFB9F9", 200: "#EFDCFC", orchid: "#E070C8", primary: ["#9A42D6", "#8030BC"], primaryPressed: ["#9038CC", "#7028A8"] },
+  cobre: { 950: "#24140A", 900: "#3A2112", 800: "#5C341C", 700: "#7A4824", 600: "#8F5229", 500: "#C98A5C", 400: "#DBA57C", 300: "#EDCAAE", 200: "#F6E3D4", orchid: "#E8A27A", primary: ["#9E5C2E", "#864C23"], primaryPressed: ["#945428", "#7A441F"] },
+  indigo: { 950: "#0B1026", 900: "#121A40", 800: "#1D2B66", 700: "#2C409B", 600: "#3A55CC", 500: "#6480F0", 400: "#8CA2F6", 300: "#BAC7FA", 200: "#DDE3FD", orchid: "#7E9CFF", primary: ["#4864DC", "#3650C4"], primaryPressed: ["#405CD2", "#2E46B2"] },
+} as const satisfies Record<AccentName, unknown>;
+
+const N = NEUTRALS[appearance.theme];
+const A = ACCENTS[appearance.accent];
+
+/** "#RRGGBB" + opacidade → "rgba(...)" (para tingir com a cor de destaque escolhida). */
+export function alpha(hex: string, opacity: number) {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+  if (!m) return hex;
+  return `rgba(${parseInt(m[1], 16)},${parseInt(m[2], 16)},${parseInt(m[3], 16)},${opacity})`;
+}
+
 export const colors = {
-  bg: "#000000",
-  /** Topo das telas e cabeçalhos: o mesmo preto (o fundo não é mais tingido). */
-  bgTop: "#000000",
-  surface: "#0B0A0E",
-  surfaceRaised: "#131217",
-  surfacePressed: "#1C1A22",
-  glass: "rgba(14,13,18,0.88)",
+  bg: N.bg,
+  /** Topo das telas e cabeçalhos: o mesmo fundo (o fundo não é mais tingido). */
+  bgTop: N.bg,
+  surface: N.surface,
+  surfaceRaised: N.surfaceRaised,
+  surfacePressed: N.surfacePressed,
+  glass: N.glass,
 
-  line: "#1C1A22",
-  lineStrong: "#2A2732",
+  line: N.line,
+  lineStrong: N.lineStrong,
 
-  violet950: "#130B26",
-  violet900: "#1E1240",
-  violet800: "#2F1C64",
-  violet700: "#4A2B9B",
-  violet600: "#6236D4",
-  violet500: "#8461F0",
-  violet400: "#A58BF7",
-  violet300: "#C7B7FA",
-  violet200: "#E4DBFD",
+  /** Escala da cor de destaque (o nome "violet" ficou da v3; o tom segue a escolha da pessoa). */
+  violet950: A[950],
+  violet900: A[900],
+  violet800: A[800],
+  violet700: A[700],
+  violet600: A[600],
+  violet500: A[500],
+  violet400: A[400],
+  violet300: A[300],
+  violet200: A[200],
   /** Acento quente da Kally (nunca para texto). */
-  orchid: "#B65CF2",
+  orchid: A.orchid,
 
-  text: "#F2EFFA",
-  muted: "#AAA4BF",
-  faint: "#867FA1",
+  text: N.text,
+  muted: N.muted,
+  faint: N.faint,
 
   danger: "#F2777A",
   dangerSoft: "#2A1013",
   success: "#8FDDB0",
   warning: "#E8C07D",
-} as const;
+};
 
 export const accent = {
   primary: colors.violet600,
@@ -49,48 +108,56 @@ export const accent = {
   primaryPressed: colors.violet700,
   primarySoft: colors.violet900,
   ring: colors.violet400,
-} as const;
+};
 
-/** Roxo translúcido para seleção e estados ativos (sem pintar superfícies inteiras). */
+/** Destaque translúcido para seleção e estados ativos (sem pintar superfícies inteiras). */
 export const tint = {
   /** Fundo de item selecionado (aba, chip, linha). */
-  selected: "rgba(132,97,240,0.16)",
+  selected: alpha(colors.violet500, 0.16),
   /** Borda de item selecionado. */
-  selectedBorder: "rgba(165,139,247,0.38)",
+  selectedBorder: alpha(colors.violet400, 0.38),
   /** Toque/hover em superfícies neutras. */
   pressed: "rgba(255,255,255,0.05)",
-} as const;
+};
 
-/** Painéis translúcidos sobre o preto: figuras e símbolo dentro dos posts, quadros de destaque. */
+/** Painéis translúcidos sobre o fundo: figuras e símbolo dentro dos posts, quadros de destaque. */
 export const panels = {
   /** Quadro pequeno (símbolo ou figura ao lado do texto). */
-  tile: "rgba(19,11,38,0.55)",
+  tile: alpha(colors.violet950, 0.55),
   /** Quadro grande (figura sozinha, símbolo interativo). */
   stage: "rgba(10,7,18,0.6)",
-  border: "rgba(165,139,247,0.22)",
-} as const;
+  border: alpha(colors.violet400, 0.22),
+};
 
 /** Gradientes (início → fim). Sempre discretos: profundidade, não decoração. */
 export const gradients = {
-  /** Fundo das telas: preto puro (mantido como par para quem desenha o fundo). */
+  /** Fundo das telas: cor única (mantido como par para quem desenha o fundo). */
   screen: [colors.bg, colors.bg] as const,
-  /** Botão primário e envio: roxo quase chapado, com luz leve no alto. */
-  primary: ["#7246E4", "#5A30CB"] as const,
-  primaryPressed: ["#6A40DC", "#4E28B8"] as const,
-  /** Corpo das superfícies: cinza quase preto, um pouco mais claro no alto. */
-  surface: ["#0F0E13", "#0A090D"] as const,
-  surfaceRaised: ["#17151C", "#111015"] as const,
+  /** Botão primário e envio: cor de destaque quase chapada, com luz leve no alto. */
+  primary: A.primary,
+  primaryPressed: A.primaryPressed,
+  /** Corpo das superfícies: cinza escuro, um pouco mais claro no alto. */
+  surface: N.surfaceGradient,
+  surfaceRaised: N.surfaceRaisedGradient,
   /** Borda das superfícies: fio claro e neutro que se apaga para baixo. */
   border: ["rgba(255,255,255,0.10)", "rgba(255,255,255,0.04)"] as const,
-  borderActive: ["rgba(165,139,247,0.62)", "rgba(132,97,240,0.2)"] as const,
-  /** Mensagens da pessoa: cinza escuro levemente violeta (o roxo fica no fio da borda). */
-  bubble: ["#1A1724", "#15121E"] as const,
-} as const;
+  borderActive: [alpha(colors.violet400, 0.62), alpha(colors.violet500, 0.2)] as const,
+  /** Mensagens da pessoa: cinza escuro (a cor fica no fio da borda). */
+  bubble: N.bubble,
+};
+
+/**
+ * Fonte de leitura (pensamentos, títulos e respostas da Kally): Newsreader (padrão), Instrument Sans ou Atkinson
+ * Hyperlegible (letras bem distintas, para dislexia e baixa visão). A interface fica sempre em Instrument Sans.
+ */
+export const READING = {
+  serif: { serif: "Newsreader_400Regular", serifItalic: "Newsreader_400Regular_Italic", serifMedium: "Newsreader_500Medium" },
+  sans: { serif: "InstrumentSans_400Regular", serifItalic: "InstrumentSans_400Regular_Italic", serifMedium: "InstrumentSans_500Medium" },
+  facil: { serif: "AtkinsonHyperlegible_400Regular", serifItalic: "AtkinsonHyperlegible_400Regular_Italic", serifMedium: "AtkinsonHyperlegible_700Bold" },
+} as const satisfies Record<ReadingFont, unknown>;
 
 export const fonts = {
-  serif: "Newsreader_400Regular",
-  serifItalic: "Newsreader_400Regular_Italic",
-  serifMedium: "Newsreader_500Medium",
+  ...READING[appearance.font],
   sans: "InstrumentSans_400Regular",
   sansMedium: "InstrumentSans_500Medium",
   sansSemibold: "InstrumentSans_600SemiBold",

@@ -22,6 +22,7 @@ import type {
   PostCard,
   KallyAttachment,
   KallyConversation,
+  LibraryImage,
   KallyDocument,
   KallyFolderChoice,
   KallyLearningTopic,
@@ -151,6 +152,8 @@ export const api = {
   register: (input: { username: string; displayName: string; password: string }) =>
     request<TokenResponse>("/api/mobile/auth/register", { method: "POST", json: input }),
   me: () => request<{ user: User }>("/api/mobile/me"),
+  /** Invalida no servidor os tokens da pessoa (todos os aparelhos). */
+  logout: () => request<{ ok: true }>("/api/mobile/auth/logout", { method: "POST" }),
   deleteAccount: (senha: string) => request<{ ok: true }>("/api/mobile/me/apagar", { method: "POST", json: { senha } }),
 
   /** "Como a Kally te conhece": o perfil da própria pessoa. */
@@ -219,6 +222,8 @@ export function envApi(environmentId: string) {
     kallyFolderConversations: (categoryId: string) =>
       request<{ conversations: (KallyConversation & { topics?: number })[] }>(`${base}/kally${query({ pasta: categoryId })}`),
     /** Progresso de estudo da pessoa; com categoryId, só os tópicos da pasta. */
+    /** Biblioteca da Kally: imagens dos pensamentos que a pessoa pode ler. */
+    kallyLibraryImages: () => request<{ images: LibraryImage[] }>(`${base}/kally/biblioteca`),
     kallyProgress: (categoryId?: string) => request<{ topics: KallyLearningTopic[] }>(`${base}/kally/progresso${categoryId ? query({ pasta: categoryId }) : ""}`),
     kallyConversation: (id: string) =>
       request<KallyConversation & { messages: KallyMessage[]; generating?: boolean }>(`${base}/kally/${encodeURIComponent(id)}`),

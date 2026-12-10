@@ -11,7 +11,7 @@ import { ArtifactCard } from "@/components/artifact/artifact-card";
 import { AppText, Button, Chip, Skeleton, StateView, TextField, Touchable } from "@/components/ui/primitives";
 import { Icon } from "@/components/ui/icon";
 import { enter } from "@/theme/motion";
-import { colors, radius, space } from "@/theme/tokens";
+import { alpha, colors, radius, space } from "@/theme/tokens";
 import { useContainer, useLayout } from "@/theme/layout";
 
 /**
@@ -169,5 +169,5 @@ const styles = StyleSheet.create({
   folderLabel: { alignSelf: "center", marginRight: space.xs },
   skeleton: { height: 120, borderRadius: radius.lg },
   empty: { alignItems: "center", gap: space.sm, paddingVertical: space.xxl, paddingHorizontal: space.lg },
-  fab: { position: "absolute", width: 56, height: 56, borderRadius: radius.pill, alignItems: "center", justifyContent: "center", backgroundColor: colors.violet600, borderWidth: 1, borderColor: "rgba(199,183,250,0.32)" },
+  fab: { position: "absolute", width: 56, height: 56, borderRadius: radius.pill, alignItems: "center", justifyContent: "center", backgroundColor: colors.violet600, borderWidth: 1, borderColor: alpha(colors.violet300, 0.32) },
 });

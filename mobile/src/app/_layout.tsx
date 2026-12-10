@@ -13,13 +13,18 @@ import { Newsreader_500Medium } from "@expo-google-fonts/newsreader/500Medium";
 import { InstrumentSans_400Regular } from "@expo-google-fonts/instrument-sans/400Regular";
 import { InstrumentSans_500Medium } from "@expo-google-fonts/instrument-sans/500Medium";
 import { InstrumentSans_600SemiBold } from "@expo-google-fonts/instrument-sans/600SemiBold";
+import { InstrumentSans_400Regular_Italic } from "@expo-google-fonts/instrument-sans/400Regular_Italic";
+import { AtkinsonHyperlegible_400Regular } from "@expo-google-fonts/atkinson-hyperlegible/400Regular";
+import { AtkinsonHyperlegible_400Regular_Italic } from "@expo-google-fonts/atkinson-hyperlegible/400Regular_Italic";
+import { AtkinsonHyperlegible_700Bold } from "@expo-google-fonts/atkinson-hyperlegible/700Bold";
+import { appearance } from "@/theme/appearance";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { EnvironmentProvider, useEnvironment } from "@/lib/environment";
 import { AppText, Button } from "@/components/ui/primitives";
 import { ConvergenceSymbol } from "@/components/convergence-symbol";
 import { ScreenBackdrop, ScreenFrame } from "@/components/ui/surface";
 import { AlertHost } from "@/components/ui/alert-host";
-import { colors, fonts, space } from "@/theme/tokens";
+import { alpha, colors, fonts, space } from "@/theme/tokens";
 import { duration, enter } from "@/theme/motion";
 import { TypeScaleProvider } from "@/theme/type-scale";
 import { definirTela, instalarCapturaDeErros, reportarErro } from "@/lib/erros";
@@ -82,24 +87,29 @@ function WebFrame({ children }: { children: React.ReactNode }) {
       "input:focus-visible:not([id^=frame-focus]),textarea:focus-visible:not([id^=frame-focus]){outline:2px solid " + colors.violet400 + ";outline-offset:2px}[id^=frame-focus]:focus{outline:none}" +
       // Barra de rolagem própria: fina, arredondada, lavanda discreta que acende quando é usada.
       "::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-corner{background:transparent}" +
-      "::-webkit-scrollbar-thumb{border-radius:99px;border:3px solid transparent;background:linear-gradient(180deg,rgba(199,183,250,.32),rgba(132,97,240,.26)) padding-box}" +
-      "::-webkit-scrollbar-thumb:hover{background:linear-gradient(180deg,rgba(199,183,250,.68),rgba(132,97,240,.6)) padding-box}::-webkit-scrollbar-thumb:active{background:" + colors.violet400 + " padding-box}" +
+      "::-webkit-scrollbar-thumb{border-radius:99px;border:3px solid transparent;background:linear-gradient(180deg," + alpha(colors.violet300, 0.32) + "," + alpha(colors.violet500, 0.26) + ") padding-box}" +
+      "::-webkit-scrollbar-thumb:hover{background:linear-gradient(180deg," + alpha(colors.violet300, 0.68) + "," + alpha(colors.violet500, 0.6) + ") padding-box}::-webkit-scrollbar-thumb:active{background:" + colors.violet400 + " padding-box}" +
       // Navegadores sem ::-webkit-scrollbar (Firefox): a versão padrão, fina e na mesma cor.
-      "@supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;scrollbar-color:rgba(165,139,247,.35) transparent}}";
+      "@supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;scrollbar-color:" + alpha(colors.violet400, 0.35) + " transparent}}";
     if (!document.getElementById(style.id)) document.head.appendChild(style);
   }, []);
   return <>{children}</>;
 }
 
+/** Fontes da interface e da leitura; as da leitura alternativa só carregam quando escolhidas (Conta → Aparência). */
+const FONTS = {
+  Newsreader_400Regular,
+  Newsreader_400Regular_Italic,
+  Newsreader_500Medium,
+  InstrumentSans_400Regular,
+  InstrumentSans_500Medium,
+  InstrumentSans_600SemiBold,
+  ...(appearance.font === "sans" ? { InstrumentSans_400Regular_Italic } : {}),
+  ...(appearance.font === "facil" ? { AtkinsonHyperlegible_400Regular, AtkinsonHyperlegible_400Regular_Italic, AtkinsonHyperlegible_700Bold } : {}),
+};
+
 export default function RootLayout() {
-  const [loaded, error] = useFonts({
-    Newsreader_400Regular,
-    Newsreader_400Regular_Italic,
-    Newsreader_500Medium,
-    InstrumentSans_400Regular,
-    InstrumentSans_500Medium,
-    InstrumentSans_600SemiBold,
-  });
+  const [loaded, error] = useFonts(FONTS);
 
   useEffect(() => {
     if (loaded || error) void SplashScreen.hideAsync().catch(() => undefined);

@@ -43,7 +43,7 @@ export const MOBILE_TOKEN_MAX_AGE_SECONDS = 60 * 60 * 24 * 30; // 30 dias
  * requisição, pela participação (Membership). O subject "mobile-user" invalida os
  * tokens da versão anterior, que carregavam um papel fixo.
  */
-export type MobilePayload = { uid: string };
+export type MobilePayload = { uid: string; sv?: number };
 
 export async function signMobileToken(payload: MobilePayload, secret: string): Promise<string> {
   return new SignJWT(payload)
@@ -64,7 +64,9 @@ export async function verifyMobileToken(
       algorithms: ["HS256"],
       subject: "mobile-user",
     });
-    return typeof payload.uid === "string" && payload.uid ? { uid: payload.uid } : null;
+    if (typeof payload.uid !== "string" || !payload.uid) return null;
+    // Tokens anteriores à versão de sessão (sem "sv") valem como versão 0 até expirarem.
+    return { uid: payload.uid, sv: typeof payload.sv === "number" ? payload.sv : 0 };
   } catch {
     return null;
   }
