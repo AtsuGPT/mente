@@ -23,7 +23,7 @@ import { SourceSheet } from "@/components/kally/chat/source-sheet";
 import { EnvironmentHeader, goToEnvironments, ROLE_LABEL } from "@/components/environment-header";
 import { VoiceButton } from "@/components/voice-button";
 import { AppText, Button, Chip, IconButton, StateView, Touchable } from "@/components/ui/primitives";
-import { Icon, type IconName } from "@/components/ui/icon";
+import { Icon } from "@/components/ui/icon";
 import { colors, fonts, gradients, space } from "@/theme/tokens";
 import { KeyboardScreen } from "@/components/keyboard-screen";
 import { KallyOrbital, useKallyActivity, type KallyOrbitalState } from "@/components/kally/orbital";
@@ -40,8 +40,8 @@ import { QuizContext } from "@/components/markdown/quiz";
 import { KallyFileCard } from "@/components/kally-file-card";
 import { ArtifactChatContext, artifactKey, type ArtifactChat } from "@/components/artifact/chat-artifact";
 import { lastArtifactIn } from "@/lib/artifact";
-import { ATTACH_LABEL, type Message, type DevStats, type ReviewKind, type PendingAttachment, type DevEngine, type DevConfig, DEV_ENGINES, DEV_ENGINE_LABEL, devEngineFrom, DEV_KEY, type AnswerConfig, ANSWER_KEY, ANSWER_DEFAULT, MODEL_LABEL, EFFORT_LABEL, IS_WEB, DEV_OFF, newId } from "@/components/kally/chat/model";
-import { DevSheet, AnswerSheet, PostPicker } from "@/components/kally/chat/sheets";
+import { ATTACH_LABEL, type Message, type DevStats, type ReviewKind, type PendingAttachment, type DevEngine, type DevConfig, DEV_ENGINES, DEV_ENGINE_LABEL, devEngineFrom, DEV_KEY, type AnswerConfig, ANSWER_DEFAULT, IS_WEB, DEV_OFF, newId } from "@/components/kally/chat/model";
+import { DevSheet, PostPicker } from "@/components/kally/chat/sheets";
 import { DraftCard, ToEditor, ReviewCard } from "@/components/kally/chat/cards";
 import { SendButton, ComposerFrame } from "@/components/kally/chat/composer";
 import { visualFromAnswer, BuildBars, KallyMark, useSecondTicker, PulseDot, Shimmer } from "@/components/kally/chat/indicators";
@@ -52,14 +52,10 @@ import { styles } from "@/components/kally/chat/styles";
  * desenvolver ideias, revisar, aprender e pesquisar. Conversas são temporárias por
  * padrão (nada fica no servidor); a pessoa escolhe salvar ao começar.
  */
-const MODES: { mode: KallyMode; label: string; hint: string; icon: IconName; needsPublish?: boolean }[] = [
-  { mode: "auto", label: "Automático", hint: "A Kally entende o que você quer", icon: "sparkle" },
-  { mode: "chat", label: "Conversar", hint: "Papo livre, com o ambiente quando ajudar", icon: "chat" },
-  { mode: "ideia", label: "Idealizar", hint: "Desenvolver uma ideia até virar post", icon: "bulb", needsPublish: true },
-  { mode: "revisar", label: "Revisar", hint: "Revisão de um texto ou pensamento", icon: "edit" },
-  { mode: "aprender", label: "Aprender", hint: "Explicações por etapas, com perguntas", icon: "book" },
-];
-const modeLabel = (mode?: string) => MODES.find((m) => m.mode === mode)?.label;
+// Uma Kally só (10/12/2026): sem modos para escolher. O rótulo do caminho que ela seguiu só aparece para quem cuida da
+// plataforma (admin ou dev), no rodapé da resposta.
+const MODE_LABEL: Record<string, string> = { ideia: "Idealizar", revisar: "Revisar", aprender: "Aprender" };
+const modeLabel = (mode?: string) => (mode ? MODE_LABEL[mode] : undefined);
 
 export default function KallyScreen() {
   const { user } = useAuth();
@@ -89,7 +85,7 @@ function Kally() {
   // No computador a conversa fica mais larga e mais junta, para caber mais mensagens na tela (pedido de 27/11).
   const column = { flex: 1, width: "100%" as const, maxWidth: (wide ? 1000 : maxWidths.content) + gutter * 2, alignSelf: "center" as const };
   const { api, environment, permissions, role } = useCurrentEnvironment();
-  const [mode, setMode] = useState<KallyMode>("auto");
+  const mode: KallyMode = "auto";
   const [modeMenu, setModeMenu] = useState(false);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [save, setSave] = useState(false);
@@ -138,8 +134,8 @@ function Kally() {
     accountApi.kallyDocuments().then((r) => setBaseEnabled(r.enabled), () => setBaseEnabled(false));
   }, [signedUser]);
   const [devSheet, setDevSheet] = useState(false);
-  const [answerCfg, setAnswerCfgState] = useState<AnswerConfig>(ANSWER_DEFAULT);
-  const [answerSheet, setAnswerSheet] = useState(false);
+  // Modelo e esforço são escolhidos pela Kally (roteamento no servidor); não há mais o "Modo aprofundado".
+  const answerCfg: AnswerConfig = ANSWER_DEFAULT;
   // Resposta em andamento (para o botão Parar) e mensagens na fila (enviadas enquanto a Kally respondia).
   const abortRef = useRef<AbortController | null>(null);
   const stopRequested = useRef(false);
@@ -274,15 +270,7 @@ function Kally() {
     setDevState(next);
     void setItem(DEV_KEY, JSON.stringify(next)).catch(() => undefined);
   };
-  useEffect(() => {
-    void getItem(ANSWER_KEY).then((saved) => {
-      if (saved) setAnswerCfgState({ ...ANSWER_DEFAULT, ...(JSON.parse(saved) as Partial<AnswerConfig>) });
-    }).catch(() => undefined);
-  }, []);
-  const setAnswerCfg = (next: AnswerConfig) => {
-    setAnswerCfgState(next);
-    void setItem(ANSWER_KEY, JSON.stringify(next)).catch(() => undefined);
-  };
+
   const notice = (content: string) => setMessages((current) => [...current, { id: newId(), role: "assistant", content, local: true }]);
 
   /** /dev, /dev on, /dev off (ou "padrão"), /dev 120b | 20b. Tratado aqui; nada vai ao modelo. */
@@ -626,8 +614,8 @@ function Kally() {
       outgoing = "/parar — encerre a sabatina com o placar e o que eu mais errei.";
       setGrill(null);
     }
-    const reviewing = mode === "revisar" && (reviewTarget || content.length > 400);
-    if (!content && !(mode === "revisar" && reviewTarget)) return;
+    const reviewing = !!reviewTarget;
+    if (!content && !reviewTarget) return;
     if (attachment?.status === "processing") {
       setQueued(raw);
       setDraft("");
@@ -844,8 +832,6 @@ function Kally() {
     }
   }
 
-  const available = MODES.filter((m) => !m.needsPublish || permissions.publish);
-  const current = MODES.find((m) => m.mode === mode) ?? MODES[0];
   const lastAnswerId = [...messages].reverse().find((m) => m.role === "assistant" && !m.local)?.id;
   const renderItem = useCallback(
     ({ item }: { item: Message; index: number }) => (
@@ -900,7 +886,7 @@ function Kally() {
   const presence = useKallyPresence({ keyboardInset, level: voiceLevel, listening, answering: loading, gutter, wide });
   const dim = usePresenceDim(presence);
   // Respondendo: com a caixa vazia o botão é Parar; com texto, a mensagem vai para a fila.
-  const sendDisabled = loading ? false : queued !== null || (!draft.trim() && !(mode === "revisar" && reviewTarget));
+  const sendDisabled = loading ? false : queued !== null || (!draft.trim() && !reviewTarget);
   // Quiz da Kally (quiz.tsx): o resultado vai como uma mensagem da pessoa, pelo sendRef (o valor do contexto fica
   // estável e as bolhas, que são memo, não redesenham).
   const quizSend = useCallback((text: string, extra?: Record<string, unknown>) => void sendRef.current?.(text, extra ? { extra } : {}), []);
@@ -1093,11 +1079,11 @@ function Kally() {
         </View>
       ) : null}
 
-      {mode === "revisar" ? (
+      {reviewTarget ? (
         <View style={styles.reviewBar}>
           <Touchable onPress={() => setPicking(true)} style={[styles.tool, { flex: 1 }]}>
             <Icon name="doc" size={14} color={colors.violet300} />
-            <AppText variant="small" numberOfLines={1} color={colors.violet200} style={{ flex: 1 }}>{reviewTarget ? reviewTarget.title : "Escolher pensamento (ou cole o texto)"}</AppText>
+            <AppText variant="small" numberOfLines={1} color={colors.violet200} style={{ flex: 1 }}>{reviewTarget.title}</AppText>
           </Touchable>
           <Chip label="Textual" selected={reviewKind === "textual"} onPress={() => setReviewKind("textual")} />
           <Chip label="Intelectual" selected={reviewKind === "intelectual"} onPress={() => setReviewKind("intelectual")} />
@@ -1123,10 +1109,10 @@ function Kally() {
           onBlur={() => {
             composerFocus.value = withTiming(0, timing.short);
           }}
-          placeholder={mode === "revisar" ? (reviewTarget ? "Algum foco? (opcional)" : "Cole o texto para revisar…") : mode === "ideia" ? "Conte sua ideia…" : mode === "aprender" ? "O que você quer aprender?" : permissions.publish ? "Fale com a Kally… (/post cria um post)" : "Fale com a Kally…"}
+          placeholder={reviewTarget ? "Algum foco? (opcional)" : permissions.publish ? "Fale com a Kally… (/post cria um post)" : "Fale com a Kally…"}
           placeholderTextColor={colors.faint}
           selectionColor={colors.violet400}
-          maxLength={mode === "revisar" ? 4000 : 4000}
+          maxLength={4000}
           multiline
           accessibilityLabel="Mensagem para a Kally"
           nativeID="frame-focus-kally"
@@ -1136,12 +1122,9 @@ function Kally() {
           <Touchable onPress={attach} disabled={attachment?.status === "processing"} accessibilityLabel="Anexar arquivo" pressScale={0.9} style={styles.roundTool}>
             <Icon name="clip" size={17} color={colors.violet300} />
           </Touchable>
-          <Touchable onPress={() => setModeMenu(true)} style={[styles.tool, styles.toolShrink, mode !== "auto" && styles.toolOn]} accessibilityLabel={`Modo: ${current.label}. Tocar para trocar`} pressScale={0.95}>
-            <Icon name={current.icon} size={14} color={mode !== "auto" ? colors.violet200 : colors.muted} />
-            <AppText variant="small" numberOfLines={1} color={mode !== "auto" ? colors.violet200 : colors.muted} style={{ flexShrink: 1 }}>{current.label}</AppText>
-            <View style={{ transform: [{ rotate: "-90deg" }] }}>
-              <Icon name="back" size={11} color={mode !== "auto" ? colors.violet200 : colors.faint} strokeWidth={2} />
-            </View>
+          <Touchable onPress={() => setModeMenu(true)} style={[styles.tool, styles.toolShrink, (grill || dev.active) && styles.toolOn]} accessibilityLabel="Ferramentas: revisar um pensamento, sabatina" pressScale={0.95}>
+            <Icon name="sparkle" size={14} color={grill || dev.active ? colors.violet200 : colors.muted} />
+            <AppText variant="small" numberOfLines={1} color={grill || dev.active ? colors.violet200 : colors.muted} style={{ flexShrink: 1 }}>Ferramentas</AppText>
           </Touchable>
           <Touchable onPress={() => setWeb((v) => !v)} style={[styles.tool, web && styles.toolOn]} accessibilityRole="switch" accessibilityState={{ checked: web }} aria-checked={web} accessibilityLabel="Permitir pesquisa na internet" pressScale={0.95}>
             <Icon name="globe" size={14} color={web ? colors.violet200 : colors.muted} />
@@ -1177,12 +1160,12 @@ function Kally() {
       <FolderSheet prompt={folderAsk?.prompt ?? null} onClose={() => setFolderAsk(null)} onAnswer={answerFolder} />
 
       <Sheet visible={modeMenu} onClose={() => setModeMenu(false)}>
-            <AppText variant="label" color={colors.faint} style={{ marginBottom: space.sm }}>Como a Kally deve ajudar</AppText>
-            <Touchable onPress={() => afterMenu(() => setAnswerSheet(true))} style={styles.modeRow}>
-              <Icon name="sparkle" size={18} color={colors.violet300} />
+            <AppText variant="label" color={colors.faint} style={{ marginBottom: space.sm }}>Ferramentas</AppText>
+            <Touchable onPress={() => afterMenu(() => setPicking(true))} style={styles.modeRow}>
+              <Icon name="edit" size={18} color={colors.violet300} />
               <View style={{ flex: 1 }}>
-                <AppText variant="uiMedium">Modo aprofundado</AppText>
-                <AppText variant="small" color={colors.faint}>{MODEL_LABEL[answerCfg.model]} · {EFFORT_LABEL[answerCfg.effort]}</AppText>
+                <AppText variant="uiMedium">Revisar um pensamento</AppText>
+                <AppText variant="small" color={colors.faint}>Escolha o texto; para revisar outro, é só colar e pedir</AppText>
               </View>
             </Touchable>
             <Touchable onPress={() => afterMenu(() => (grill ? void send("/parar") : setDraft("/grill ")))} style={[styles.modeRow, grill && styles.modeRowOn]}>
@@ -1201,37 +1184,8 @@ function Kally() {
               </View>
             </Touchable>
             ) : null}
-            {available.map((m) => (
-              <Touchable key={m.mode} onPress={() => { setMode(m.mode); setModeMenu(false); }} style={[styles.modeRow, m.mode === mode && styles.modeRowOn]}>
-                <Icon name={m.icon} size={18} color={m.mode === mode ? colors.violet200 : colors.muted} />
-                <View style={{ flex: 1 }}>
-                  <AppText variant="uiMedium" color={m.mode === mode ? colors.violet200 : colors.text}>{m.label}</AppText>
-                  <AppText variant="small" color={colors.faint}>{m.hint}</AppText>
-                </View>
-                {m.mode === mode ? <Icon name="check" size={16} color={colors.violet300} /> : null}
-              </Touchable>
-            ))}
       </Sheet>
 
-      <AnswerSheet
-        visible={answerSheet}
-        value={answerCfg}
-        onClose={() => setAnswerSheet(false)}
-        onSave={(next) => {
-          setAnswerCfg(next);
-          setAnswerSheet(false);
-          notice(
-            `Respostas com **${MODEL_LABEL[next.model]}** e esforço **${EFFORT_LABEL[next.effort].toLowerCase()}**.` +
-              (next.effort === "normal"
-                ? ""
-                : next.effort === "aprofundado"
-                  ? " A resposta vem em partes e leva no máximo 5 minutos."
-                  : next.model === "local"
-                    ? " A resposta vem em partes e demora mais (3 a 6 minutos)."
-                    : ` A resposta vem em partes e demora mais (3 a 6 minutos${next.model === "remote" ? "" : " com a Kally 32"}).`),
-          );
-        }}
-      />
       <DevSheet visible={devSheet} value={dev} onClose={() => setDevSheet(false)} onSave={(next) => { setDev(next); setDevSheet(false); notice(next.active ? `Modo desenvolvedor **ligado**: todas as respostas com **${DEV_ENGINE_LABEL[next.engine]}**.` : "Modo desenvolvedor **desligado**. A Kally volta a escolher o modelo."); }} />
 
       <PostPicker visible={picking} onClose={() => setPicking(false)} onPick={(post) => { setReviewTarget(post); setPicking(false); }} />
@@ -1301,7 +1255,7 @@ const Bubble = memo(function Bubble({ item, pending, technical, onSaveAnswer, on
         <View style={styles.assistantHead}>
           <KallyMark failed={!!item.failed} />
           <AppText variant="label" color={item.failed ? colors.danger : colors.faint} numberOfLines={1} style={{ flexShrink: 1 }}>
-            {item.local ? "Mente" : `Kally${item.dev && technical ? " · dev" : ""}${item.model && technical ? ` · ${item.model}` : ""}${item.mode && item.mode !== "chat" ? ` · ${modeLabel(item.mode) ?? item.mode}` : ""}`}
+            {item.local ? "Mente" : `Kally${item.dev && technical ? " · dev" : ""}${item.model && technical ? ` · ${item.model}` : ""}${item.mode && item.mode !== "chat" && technical ? ` · ${modeLabel(item.mode) ?? item.mode}` : ""}`}
           </AppText>
         </View>
       )}
