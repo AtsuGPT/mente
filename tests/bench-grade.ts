@@ -56,7 +56,7 @@ async function main() {
     const target: GraderTarget = model === "remote" ? { target: "remote", think: true } : { target: "api", api: { model, reasoning: "effort" } };
     const jobs = GOLD.flatMap((item) => Array.from({ length: REP }, (_, rep) => ({ item, rep })));
     const started = Date.now();
-    const grades = await pool(jobs, 6, async ({ item }) => ({ item, grade: await gradeAnswer({ kind: item.kind, topic: item.topic, question: item.question, expected: item.expected, criteria: [] }, item.response, target) }));
+    const grades = await pool(jobs, 6, async ({ item }) => ({ item, grade: await gradeAnswer({ kind: item.kind, topic: item.topic, question: item.question, expected: item.expected, criteria: [] }, item.response, target).then((g) => (g === "fora" ? null : g)) }));
     const valid = grades.filter((g): g is { item: (typeof GOLD)[number]; grade: Grade } => !!g.grade);
     const pairs = valid.map((g) => [ORDER[g.item.gold], ORDER[g.grade.verdict]] as [number, number]);
     const byKind: Record<string, unknown> = {};

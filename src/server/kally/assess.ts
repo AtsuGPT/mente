@@ -67,7 +67,7 @@ export type Grade = {
  * 0,89; Claude Haiku 5.5 0,83; o gpt-oss-120b (principal) falhou em 88 de 90 com JSON e raciocínio. Diagnóstico ainda
  * sem medida própria: o valor de explicação. Atualize ao trocar o corretor ou o texto do corretor.
  */
-export const GRADER_VERSION = "assess-v1";
+export const GRADER_VERSION = "assess-v2";
 export const GRADER_MODEL = "deepseek/deepseek-v4.1-flash-1017";
 export const GRADER_AGREEMENT: Record<ProbeKind, number> = {
   recuperacao: 0.95,
@@ -81,6 +81,7 @@ export type Probe = { kind: ProbeKind; topic: string; question: string; expected
 
 const GRADER_SYSTEM = [
   "Você corrige a resposta de um estudante a uma pergunta de verificação de aprendizagem. Você recebe o TIPO da pergunta, a PERGUNTA, o ESPERADO (escrito antes, por outro corretor) com os critérios essenciais, e a RESPOSTA do estudante.",
+  "Antes de corrigir: a RESPOSTA tenta responder a PERGUNTA? Se a mensagem fala de outra coisa (conta o resultado de um quiz, pede outro assunto ou outro teste, aponta um erro da tutora, comenta sem responder), responda só {\"veredito\":\"nao_respondeu\"}. Resposta vaga, curta, errada ou com \"acho que\" AINDA é tentativa: corrija normalmente.",
   "Regras de correção:",
   "- Julgue o conteúdo, não a forma: outras palavras, gírias, erros de digitação e respostas curtas valem se as ideias essenciais estiverem certas. Não exija o vocabulário do esperado nem tamanho.",
   "- \"certo\": todos os elementos essenciais presentes e nada conceitualmente errado. \"parcial\": parte essencial certa e parte faltando, imprecisa, ou um deslize de conta com o raciocínio certo. \"errado\": a ideia central está errada, ausente, ou a resposta é vaga a ponto de não mostrar o conceito.",
@@ -118,13 +119,17 @@ export function graderChain(target?: GraderTarget): GraderTarget[] {
 const VERDICTS: Verdict[] = ["certo", "parcial", "errado"];
 const ERRORS: ErrorType[] = ["nenhum", "conceito", "calculo", "leitura", "incompleto", "vago"];
 
-export function parseGrade(raw: string, grader: string, ms: number): Grade | null {
+/** "fora": a mensagem não tentava responder a pergunta (não vira evidência; a sonda continua esperando). */
+export type GradeResult = Grade | "fora" | null;
+
+export function parseGrade(raw: string, grader: string, ms: number): GradeResult {
   let data: Record<string, unknown>;
   try {
     data = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1)) as Record<string, unknown>;
   } catch {
     return null;
   }
+  if (data.veredito === "nao_respondeu") return "fora";
   const verdict = VERDICTS.includes(data.veredito as Verdict) ? (data.veredito as Verdict) : null;
   if (!verdict) return null;
   const criteria = Array.isArray(data.criterios)
@@ -144,7 +149,7 @@ export function parseGrade(raw: string, grader: string, ms: number): Grade | nul
 }
 
 /** Corrige uma resposta. null se o corretor falhar (a resposta segue sem virar evidência). */
-export async function gradeAnswer(probe: Probe, answer: string, target?: GraderTarget, signal?: AbortSignal): Promise<Grade | null> {
+export async function gradeAnswer(probe: Probe, answer: string, target?: GraderTarget, signal?: AbortSignal): Promise<GradeResult> {
   const started = Date.now();
   const content = [
     `TIPO: ${probe.kind}`,

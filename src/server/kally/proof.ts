@@ -84,7 +84,15 @@ export async function noteMisconception(topicId: string, label: string, evidence
 
 /** Hipótese ativa a testar (a mais sustentada), ou a candidata com mais ocorrências se não houver ativa. */
 export async function activeMisconception(topicId: string): Promise<{ id: string; label: string; status: string } | null> {
-  return db.kallyMisconception.findFirst({ where: { topicId, status: { in: ["hipotese", "confirmada"] } }, orderBy: [{ hits: "desc" }, { updatedAt: "desc" }], select: { id: true, label: true, status: true } });
+  const select = { id: true, label: true, status: true } as const;
+  const orderBy = [{ hits: "desc" as const }, { updatedAt: "desc" as const }];
+  // A candidata também conta (era o que este comentário prometia e o código não fazia): na bancada de 10/12, em 8
+  // mensagens a mesma crença raramente aparecia duas vezes, a hipótese nunca ficava ativa e a Kally não atacava a
+  // confusão (C5 2/2 → 0/2). A pergunta de diagnóstico continua exigindo hipótese (route.ts).
+  return (
+    (await db.kallyMisconception.findFirst({ where: { topicId, status: { in: ["hipotese", "confirmada"] } }, orderBy, select })) ??
+    (await db.kallyMisconception.findFirst({ where: { topicId, status: "candidata" }, orderBy, select }))
+  );
 }
 
 export type ReplyOutcome =
@@ -126,17 +134,22 @@ export async function handleProbeReply(input: { who: Who; probe: OpenProbe; mess
     ]);
     return { kind: "pista", probe, hints };
   }
-  if (kind === "outra") {
+  const other = async (): Promise<ReplyOutcome> => {
     const waited = probe.waited + 1;
     const expired = waited >= EXPIRE_AFTER;
     await db.kallyProbe.update({ where: { id: probe.id }, data: { waited, ...(expired ? { status: "expirada" } : {}) } });
     return { kind: "outra", probe, expired };
-  }
+  };
+  if (kind === "outra") return other();
 
   // Tentativa. As respostas anteriores da Kally (sem a própria pergunta da sonda) servem para ver se é cópia.
   const previousKally = input.history.filter((m) => m.role === "assistant").slice(-4).map((m) => m.content.replace(probe.question, ""));
   const independence = independenceOf({ answer: input.message, previousKally, hints: probe.hints, attempts: probe.attempts, consulted: input.attachment || CONSULTED.test(input.message) });
-  const grade = await gradeAnswer({ kind: probe.kind as ProbeKind, topic: probe.topic.title, question: probe.question, expected: probe.expected, criteria: (probe.criteria as string[]) ?? [] }, input.message, undefined, input.signal);
+  const graded = await gradeAnswer({ kind: probe.kind as ProbeKind, topic: probe.topic.title, question: probe.question, expected: probe.expected, criteria: (probe.criteria as string[]) ?? [] }, input.message, undefined, input.signal);
+  // O corretor viu que a mensagem não respondia a pergunta (resultado de quiz, pedido novo, correção da tutora): não é
+  // evidência. Na bancada de 10/12, um aluno que sabia virou "dificuldade" com mensagens assim corrigidas como erradas.
+  if (graded === "fora") return other();
+  const grade = graded;
   const attemptNumber = probe.attempts + 1;
   if (!grade) {
     await db.kallyProbe.update({ where: { id: probe.id }, data: { attempts: attemptNumber, status: "respondida", answeredAt: new Date() } });

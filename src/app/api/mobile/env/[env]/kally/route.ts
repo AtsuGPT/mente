@@ -174,7 +174,8 @@ export async function POST(request: Request, context: EnvContext) {
   // Comprovação (proof.ts): com uma pergunta de verificação aberta nesta conversa, a mensagem pode ser a resposta dela,
   // um pedido de pista ou uma recusa (gate.ts). Nesses casos o interpretador não roda: o assunto e a referência já se sabem.
   const pendingProbe = conversation && !postCommand && !hasReviewPayload && body.retry !== true ? await openProbe(conversation.id).catch(() => null) : null;
-  const probeReplyKind = pendingProbe ? classifyReply(message) : null;
+  // Resultado de quiz (o app manda junto com "Fiz o quiz…"): o quiz é a evidência dele; a pergunta aberta espera.
+  const probeReplyKind = pendingProbe && !body.quizResult ? classifyReply(message) : null;
   const answeringProbe = probeReplyKind === "tentativa" || probeReplyKind === "pista" || probeReplyKind === "recusa";
   let interpretation: Interpretation | null = null;
   let interpreterReport: { model: string; ms: number; ok: boolean; competencia: string | null } | null = null;

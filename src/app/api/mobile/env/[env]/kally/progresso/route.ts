@@ -1,5 +1,6 @@
 import { findCategory } from "@/server/categories";
 import { clearLearning, listLearning } from "@/server/kally/learning";
+import { stateFromRow } from "@/server/kally/proof";
 import { envAccess, error, json, type EnvContext } from "../../../../_lib/http";
 
 export const runtime = "nodejs";
@@ -27,6 +28,12 @@ export async function GET(request: Request, context: EnvContext) {
       weakPoints: t.weakPoints ? t.weakPoints.split("\n") : [],
       lastStudiedAt: t.lastStudiedAt,
       nextReviewAt: t.nextReviewAt,
+      // Kally inteligente: o estágio e as dimensões medidas (com "enough" quando há evidência suficiente) e as
+      // concepções equivocadas em aberto. Campos novos; o app antigo os ignora.
+      stage: t.stage,
+      level: t.level,
+      dims: stateFromRow(t)?.dims ?? null,
+      misconceptions: t.misconceptions,
     })),
   });
 }

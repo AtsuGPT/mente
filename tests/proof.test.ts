@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { copiedShare, parseGrade } from "@/server/kally/assess";
+import { copiedShare, parseGrade, type Grade } from "@/server/kally/assess";
 import { masteryState, nextStability, retentionEvidence, weightOf, type Evidence } from "@/server/kally/mastery";
 import { classifyReply, nextProbeKind, shouldProbe, ASKS_TEST, type GateInput } from "@/server/kally/gate";
 import { choosePedagogy } from "@/server/kally/pedagogy";
@@ -79,13 +79,15 @@ test("cópia detectada por sequências de palavras", () => {
 });
 
 test("correção: veredito manda na nota; concepção só quando errou", () => {
-  const g = parseGrade('{"criterios":[{"criterio":"a","ok":true},{"criterio":"b","ok":false}],"veredito":"parcial","errorType":"incompleto","misconception":"","feedback":"falta b"}', "x", 1);
+  const g = parseGrade('{"criterios":[{"criterio":"a","ok":true},{"criterio":"b","ok":false}],"veredito":"parcial","errorType":"incompleto","misconception":"","feedback":"falta b"}', "x", 1) as Grade;
   assert.equal(g?.verdict, "parcial");
   assert.equal(g?.score, 0.5);
-  const c = parseGrade('{"veredito":"certo","misconception":"algo","feedback":""}', "x", 1);
+  const c = parseGrade('{"veredito":"certo","misconception":"algo","feedback":""}', "x", 1) as Grade;
   assert.equal(c?.score, 1);
   assert.equal(c?.misconception, "");
   assert.equal(parseGrade('{"veredito":"talvez"}', "x", 1), null);
+  // Mensagem que não tentava responder (resultado de quiz, pedido novo): não vira evidência.
+  assert.equal(parseGrade('{"veredito":"nao_respondeu"}', "x", 1), "fora");
 });
 
 const gate = (o: Partial<GateInput>): GateInput => ({ kind: "ensino", casual: false, topic: "lei de ohm", state: null, explanationsSinceEvidence: 2, turnsSinceProbe: Infinity, probesToday: 0, declinedRecently: false, asksTest: false, openProbe: false, interactiveRecent: false, dueReview: false, misconception: null, quizTurn: false, ...o });
@@ -121,6 +123,8 @@ test("resposta à sonda: tentativa, pista, recusa ou outra coisa", () => {
   assert.equal(classifyReply("e no caso de paralelo?"), "outra");
   assert.ok(ASKS_TEST.test("me testa pra ver se eu sei mesmo"));
   assert.ok(ASKS_TEST.test("quero ver se aprendi"));
+  // Bancada de 10/12: pedir outro teste com a pergunta aberta era corrigido como resposta errada.
+  assert.equal(classifyReply("Boa, então bora pro circuito série-paralelo. Mas antes me testa nessa também"), "outra");
 });
 
 test("pedagogia: a correção decide a estratégia", () => {

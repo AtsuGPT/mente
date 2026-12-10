@@ -96,6 +96,8 @@ export function classifyReply(message: string): ReplyKind {
   if (DECLINE.test(m) && m.length < 160) return "recusa";
   if (HINT.test(m) && m.length < 80) return "pista";
   if (NEW_REQUEST.test(m) && /\?\s*$/.test(m)) return "outra";
+  // "me testa nessa também", "faz outra pergunta": pedido de teste novo, não resposta.
+  if (ASKS_TEST.test(m) && m.length < 240) return "outra";
   if (/\?\s*$/.test(m) && m.length < 60 && !/\d/.test(m)) return "outra";
   return "tentativa";
 }
