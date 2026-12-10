@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import { folderTone } from "@shared/color";
 import { API_URL, REQUEST_TIMEOUT_MS } from "./config";
 import { cabecalhoConsentimentoIa, garantirConsentimentoIa } from "./consentimento-ia";
@@ -62,8 +63,12 @@ export function setUnauthorizedHandler(handler: (() => void) | null) {
   onUnauthorized = handler;
 }
 
+/**
+ * Vai em todo pedido (por isso mora aqui): o token e, no iPhone, `X-Cliente-Mente: ios`, que faz o servidor esconder
+ * os ambientes dos quais a pessoa não participa até existir a moderação (App Store 1.2).
+ */
 export function authHeaders(): Record<string, string> {
-  return authToken ? { Authorization: `Bearer ${authToken}` } : {};
+  return { ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}), ...(Platform.OS === "ios" ? { "X-Cliente-Mente": "ios" } : {}) };
 }
 
 /** ia: o pedido manda dados à IA de outras empresas; antes, a pessoa precisa ter permitido (consentimento-ia.ts). */

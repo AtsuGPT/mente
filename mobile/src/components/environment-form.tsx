@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ScrollView, StyleSheet, Switch, View } from "react-native";
+import { Platform, ScrollView, StyleSheet, Switch, View } from "react-native";
 import { HEX_COLOR } from "@shared/color";
 import type { EnvironmentInput } from "@/lib/api";
 import type { FieldErrors } from "@/lib/types";
@@ -76,13 +76,16 @@ export function EnvironmentForm({
         <TextField value={color} onChangeText={setColor} error={errors.color?.[0] ?? (!valid ? "Use o formato #RRGGBB." : undefined)} autoCapitalize="characters" maxLength={7} />
       </View>
 
-      <View style={styles.switchRow}>
-        <View style={{ flex: 1 }}>
-          <AppText variant="uiMedium">Aberto a visitantes</AppText>
-          <AppText variant="small" color={colors.muted}>Quem não participa pode ler os pensamentos públicos. Os privados continuam só para participantes.</AppText>
+      {/* No iPhone o servidor não mostra ambientes a quem não participa (App Store 1.2), então a opção fica só na web e no Android. */}
+      {Platform.OS === "ios" ? null : (
+        <View style={styles.switchRow}>
+          <View style={{ flex: 1 }}>
+            <AppText variant="uiMedium">Aberto a visitantes</AppText>
+            <AppText variant="small" color={colors.muted}>Quem não participa pode ler os pensamentos públicos. Os privados continuam só para participantes.</AppText>
+          </View>
+          <Switch value={guestAccess} onValueChange={setGuestAccess} trackColor={{ true: colors.violet600, false: colors.lineStrong }} thumbColor={colors.text} />
         </View>
-        <Switch value={guestAccess} onValueChange={setGuestAccess} trackColor={{ true: colors.violet600, false: colors.lineStrong }} thumbColor={colors.text} />
-      </View>
+      )}
 
       <Button label={submitLabel} icon="check" loading={busy} disabled={!name.trim() || !valid} onPress={() => void submit()} />
     </View>
