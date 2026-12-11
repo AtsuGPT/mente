@@ -19,10 +19,14 @@ export type Motivo = (typeof MOTIVOS)[number];
 /** O que some só para quem lê: autores que ela bloqueou e pensamentos que ela denunciou. */
 export async function ocultosPara(userId: string | null): Promise<{ hiddenAuthorIds?: string[]; hiddenPostIds?: string[] }> {
   if (!userId) return {};
+  // Roda em toda leitura de ambiente: se a migração da moderação ainda não rodou, segue sem ocultar em vez de derrubar o app.
   const [bloqueios, denuncias] = await Promise.all([
     db.block.findMany({ where: { blockerId: userId }, select: { blockedId: true } }),
     db.report.findMany({ where: { reporterId: userId }, select: { postId: true } }),
-  ]);
+  ]).catch((cause: unknown) => {
+    console.error("[moderacao] ocultosPara falhou (migração 20261211000000_moderacao aplicada?)", cause);
+    return [[], []] as [{ blockedId: string }[], { postId: string }[]];
+  });
   return {
     ...(bloqueios.length ? { hiddenAuthorIds: bloqueios.map((b) => b.blockedId) } : {}),
     ...(denuncias.length ? { hiddenPostIds: denuncias.map((d) => d.postId) } : {}),
