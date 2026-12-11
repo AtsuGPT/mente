@@ -341,10 +341,10 @@
           "done": false
         }
       ],
-      "next": "Publicado (PR #16). Pendente: 5 critérios de tests/eval/CRITERIOS.md (erro de conteúdo 31%, juiz verifica/adapta/equilíbrio <3,5, C2, C6, p90 do turno); PR #17 (Kally sem modos) aguarda merge",
+      "next": "PR #16 e #17 publicados. Pendente: 5 critérios de tests/eval/CRITERIOS.md (erro de conteúdo 31%, juiz verifica/adapta/equilíbrio <3,5, C2, C6, p90 do turno)",
       "blocker": "",
       "created": "2026-12-10T13:16:13Z",
-      "updated": "2026-12-10T23:23:35Z"
+      "updated": "2026-12-11T00:19:25Z"
     }
   ]
 }
