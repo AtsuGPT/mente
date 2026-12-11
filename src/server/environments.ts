@@ -115,7 +115,8 @@ export type AccessError = { error: string; status: number };
  * Quem pode o quê neste ambiente. Conhecer o id não basta: sem participação,
  * só se lê um ambiente que aceita convidados, e apenas os pensamentos públicos.
  */
-export async function resolveAccess(environmentRef: string, userId: string | null): Promise<Access | AccessError> {
+/** semVisitantes: trata o ambiente como fechado a visitantes (app do iPhone, ver semVisitantes() em mobile/_lib/http.ts). */
+export async function resolveAccess(environmentRef: string, userId: string | null, options: { semVisitantes?: boolean } = {}): Promise<Access | AccessError> {
   // Id ou slug só têm letras, números e hífens; qualquer outra coisa (um byte nulo na URL derrubava a consulta com 500)
   // é um ambiente que não existe.
   if (!/^[A-Za-z0-9-]{1,80}$/.test(environmentRef)) return { error: "Ambiente não encontrado.", status: 404 };
@@ -132,7 +133,7 @@ export async function resolveAccess(environmentRef: string, userId: string | nul
   if (environment.archivedAt && membership?.role !== "OWNER") return { error: "Ambiente não encontrado.", status: 404 };
 
   const platformDev = await isPlatformDev(userId);
-  const permissions = permissionsFor(membership, environment.guestAccess);
+  const permissions = permissionsFor(membership, environment.guestAccess && !options.semVisitantes);
   if (!permissions.view) {
     return userId
       ? { error: "Você não participa deste ambiente. Peça um convite a quem o administra.", status: 403 }
@@ -185,7 +186,7 @@ export async function environmentImage(environment: { id: string }) {
  * Ambientes de quem pede (participação) e os abertos a convidados, sem duplicar.
  * Para o dev da plataforma, também os fechados a visitantes dos quais não participa (dev).
  */
-export async function listEnvironmentsFor(userId: string | null) {
+export async function listEnvironmentsFor(userId: string | null, options: { semVisitantes?: boolean } = {}) {
   const memberships = userId
     ? await db.membership.findMany({
         where: { userId, environment: { OR: [{ archivedAt: null }, { ownerId: userId }] } },
@@ -194,11 +195,13 @@ export async function listEnvironmentsFor(userId: string | null) {
       })
     : [];
   const mineIds = new Set(memberships.map((m) => m.environment.id));
-  const open = await db.environment.findMany({
-    where: { guestAccess: true, archivedAt: null, id: { notIn: [...mineIds] } },
-    select: environmentSelect,
-    orderBy: { createdAt: "asc" },
-  });
+  const open = options.semVisitantes
+    ? []
+    : await db.environment.findMany({
+        where: { guestAccess: true, archivedAt: null, id: { notIn: [...mineIds] } },
+        select: environmentSelect,
+        orderBy: { createdAt: "asc" },
+      });
   // Quem não vê os privados também não vê quantos existem: conta como visitante.
   const seesPrivate = new Set(memberships.filter((m) => permissionsFor(m, m.environment.guestAccess).seePrivate).map((m) => m.environment.id));
   const memberStats = await counts([...seesPrivate], false);

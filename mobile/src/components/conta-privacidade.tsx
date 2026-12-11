@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Linking, StyleSheet, View } from "react-native";
 import { Alert } from "@/lib/alert";
 import { useAuth } from "@/lib/auth";
+import { absoluteUrl } from "@/lib/config";
 import { goToEnvironments } from "@/components/environment-header";
 import { garantirConsentimentoIa, recusarIa, TEXTO_CONSENTIMENTO_IA, useConsentimentoIa } from "@/lib/consentimento-ia";
 import { Sheet } from "@/components/ui/sheet";
@@ -12,7 +13,9 @@ import { colors, space } from "@/theme/tokens";
 /**
  * Privacidade na tela Conta (App Store 5.1.1(v) e 5.1.2(i)):
  *  - a permissão para a Kally mandar dados à IA de outras empresas, que se dá e se retira aqui;
- *  - apagar a conta, com a senha de novo, explicando antes o que some.
+ *  - apagar a conta, com a senha de novo, explicando antes o que some;
+ *  - o link para os termos de uso e a política de privacidade (App Store 5.1.1(i)). As páginas /termos e /privacidade
+ *    do site precisam estar publicadas antes de mandar o app para a Apple.
  */
 
 /** Linha com o estado da permissão. Tocar dá ou retira, sempre com o texto inteiro à vista. */
@@ -41,6 +44,28 @@ export function PermissaoIaRow() {
         </AppText>
       </View>
       <AppText variant="small" color={permitido ? colors.violet300 : colors.faint}>{permitido ? "Sim" : "Não"}</AppText>
+    </Touchable>
+  );
+}
+
+/** Linha que abre os termos de uso e a política de privacidade no navegador. */
+export function TermosPrivacidadeRow() {
+  const abrir = () => {
+    Alert.alert("Termos e privacidade", "Qual documento você quer abrir?", [
+      { text: "Termos de uso", onPress: () => void Linking.openURL(absoluteUrl("/termos")) },
+      { text: "Política de privacidade", onPress: () => void Linking.openURL(absoluteUrl("/privacidade")) },
+      { text: "Cancelar", style: "cancel" },
+    ]);
+  };
+  return (
+    <Touchable accessibilityRole="button" accessibilityLabel="Termos de uso e política de privacidade" onPress={abrir} pressScale={0.985} style={styles.row}>
+      <View style={styles.icon}>
+        <Icon name="lock" size={17} color={colors.muted} />
+      </View>
+      <View style={{ flex: 1, gap: 1 }}>
+        <AppText variant="uiMedium">Termos e privacidade</AppText>
+        <AppText variant="small" color={colors.faint}>Termos de uso e política de privacidade do Minha Mente</AppText>
+      </View>
     </Touchable>
   );
 }
