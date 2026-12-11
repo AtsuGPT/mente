@@ -63,8 +63,9 @@ const nextConfig: NextConfig = {
       // Sem página em "/": entrega o app.
       afterFiles: [{ source: "/", destination: "/index.html" }],
       // Rotas do app, só quando nenhuma página, rota ou arquivo do Next corresponde.
-      // /api, /_next e /uploads ficam de fora para que um endereço inexistente dê 404 de verdade.
-      fallback: [{ source: "/:path((?!(?:api|_next|uploads)(?:/|$)).+)", destination: "/index.html" }],
+      // /api, /_next, /uploads, /_expo e /assets ficam de fora para que um endereço inexistente dê 404 de verdade
+      // (um .js do app respondido com a página fica guardado no navegador e deixa a tela preta).
+      fallback: [{ source: "/:path((?!(?:api|_next|uploads|_expo|assets)(?:/|$)).+)", destination: "/index.html" }],
     };
   },
 };
