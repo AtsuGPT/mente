@@ -13,7 +13,7 @@ import { GlassIcon, type GlassIconName } from "@/components/ui/glass-icon";
 import { AppText, Button, Touchable } from "@/components/ui/primitives";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { formatHandle } from "@/lib/format";
-import { ApagarConta, PermissaoIaRow } from "@/components/conta-privacidade";
+import { ApagarConta, PermissaoIaRow, TermosPrivacidadeRow } from "@/components/conta-privacidade";
 import { alpha, colors, fonts, radius, space, tint } from "@/theme/tokens";
 import { useLayout } from "@/theme/layout";
 
@@ -224,6 +224,8 @@ function AccountBlock({ user, baseEnabled, signOut }: { user: ReturnType<typeof 
             ) : null}
             <View style={styles.separator} />
             <PermissaoIaRow />
+            <View style={styles.separator} />
+            <TermosPrivacidadeRow />
           </View>
           <Button
             label="Sair da conta"

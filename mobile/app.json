@@ -9,7 +9,11 @@
     "userInterfaceStyle": "dark",
     "backgroundColor": "#07060B",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "space.minhamente.app",
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -44,7 +48,9 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "A Mente usa suas fotos para inserir imagens nos pensamentos."
+          "photosPermission": "A Mente usa suas fotos para inserir imagens nos pensamentos.",
+          "cameraPermission": false,
+          "microphonePermission": "A Mente usa o microfone para você falar ideias à Kally."
         }
       ],
       [
