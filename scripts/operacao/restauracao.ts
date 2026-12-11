@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { motorPara, type Contagens } from "./banco";
 import { chaveDe, decifrar, sha256, sha256Arquivo } from "./cifra";
-import { urlDoBanco, type Config } from "./config";
+import { foraConectada, urlDoBanco, type Config } from "./config";
 import { carimbo } from "./retencao";
 import { gravarJson, lerJson, registrar } from "./avisos";
 import type { Ficha } from "./backup";
@@ -74,7 +74,9 @@ export function testarRestauracao(config: Config): string[] {
     copyFileSync(path.join(config.pastaBackups, fichaLocal.arquivo), copiaLocal);
     verificados.push(conferir(config, "local", copiaLocal, fichaLocal));
 
-    if (config.pastaFora) {
+    if (config.pastaFora && !foraConectada(config)) {
+      verificados.push("fora do PC: desconectada, não testada");
+    } else if (config.pastaFora) {
       const cifrado = maisNovo(config.pastaFora, ".cifrado");
       if (!cifrado) throw new Error(`nenhuma cópia cifrada em ${config.pastaFora}`);
       const nome = cifrado.slice(0, "mente-AAAAMMDD-HHMM".length);
@@ -84,11 +86,11 @@ export function testarRestauracao(config: Config): string[] {
       try {
         dados = decifrar(readFileSync(path.join(config.pastaFora, cifrado)), chaveDe(config.chave));
       } catch (e) {
-        throw new Error(`OneDrive: a cópia não decifra (${(e as Error).message}); chave errada ou arquivo corrompido`);
+        throw new Error(`fora do PC: a cópia não decifra (${(e as Error).message}); chave errada ou arquivo corrompido`);
       }
-      if (sha256(dados) !== fichaFora.sha256) throw new Error("OneDrive: a cópia decifrada não bate com a ficha");
+      if (sha256(dados) !== fichaFora.sha256) throw new Error("fora do PC: a cópia decifrada não bate com a ficha");
       writeFileSync(copiaFora, dados);
-      verificados.push(conferir(config, "OneDrive", copiaFora, fichaFora));
+      verificados.push(conferir(config, "fora do PC", copiaFora, fichaFora));
     }
     return verificados;
   } finally {

@@ -304,7 +304,7 @@
       "goal": "A Kally só registra domínio com evidência independente, mede dimensões com incerteza, escolhe a estratégia de ensino, detecta concepções equivocadas e mostra o contexto que usou",
       "priority": "alta",
       "class": "complexa",
-      "state": "bloqueada",
+      "state": "em-andamento",
       "expected": "Etapas commitadas no ramo claude/kally-inteligente, PR aberto, bancadas antes/depois com números reais",
       "deps": [],
       "steps": [
@@ -341,10 +341,10 @@
           "done": false
         }
       ],
-      "next": "Com crédito: reiniciar nada; rodar tutor.ts --label depois2 --rep 2 --offset 56 --parallel 4 (contas aluno-57..72) e comparar com antes-a/antes-b; atualizar PR #16 e docs",
-      "blocker": "Chave do OpenRouter usada pelos sites de teste e pela bancada atingiu o limite total (US$ 3,00, não renova): falta medir a versão nova inteira",
+      "next": "PR #16 e #17 publicados. Pendente: 5 critérios de tests/eval/CRITERIOS.md (erro de conteúdo 31%, juiz verifica/adapta/equilíbrio <3,5, C2, C6, p90 do turno)",
+      "blocker": "",
       "created": "2026-12-10T13:16:13Z",
-      "updated": "2026-12-10T14:25:11Z"
+      "updated": "2026-12-11T00:19:25Z"
     }
   ]
 }

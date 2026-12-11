@@ -39,7 +39,8 @@ export default function KallySpaceScreen() {
   const { gutter } = useLayout();
   return (
     <View style={{ flex: 1 }}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={[styles.tabs, { paddingHorizontal: gutter }]}>
+      {/* flexShrink 0: sem isso, com muitas conversas a lista abaixo espreme os filtros e passa por cima deles. */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={[styles.tabs, { paddingHorizontal: gutter }]}>
         {SECTIONS.map((s) => <Chip key={s.id} label={s.label} selected={section === s.id} onPress={() => setSection(s.id)} />)}
       </ScrollView>
       {section === "conversas" ? <Conversations /> : section === "topicos" ? <Topics /> : section === "projetos" ? <Projects /> : section === "artefatos" ? <Artifacts /> : <Library />}

@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 /**
@@ -15,7 +15,7 @@ export type Config = {
   repo: string;
   /** Onde ficam os backups locais e as fichas (.json). */
   pastaBackups: string;
-  /** Cópia fora do PC (pasta sincronizada do OneDrive). Vazio = sem cópia fora. */
+  /** Cópia fora do PC (pasta do OneDrive ou de um SSD externo). Vazio = sem cópia fora. */
   pastaFora: string;
   /** Chave AES-256 em base64 (32 bytes). Guarde também no gerenciador de senhas: sem ela a cópia do OneDrive não abre. */
   chave: string;
@@ -65,6 +65,14 @@ export const LIMITES_PADRAO: Limites = {
   restauracaoDiasMax: 8,
   lembreteHoras: 6,
 };
+
+/**
+ * A pasta fora do PC está alcançável agora? A pasta-mãe precisa existir: num disco removível (SSD externo)
+ * desconectado, o ponto de montagem some e a cópia é pulada, em vez de falhar ou cair no disco do próprio PC.
+ */
+export function foraConectada(config: Pick<Config, "pastaFora">): boolean {
+  return !!config.pastaFora && existsSync(path.dirname(config.pastaFora));
+}
 
 export const CAMINHO_PADRAO = "C:\\Users\\satan\\minha-mente-servicos\\operacao.json";
 

@@ -6,7 +6,8 @@
 export type KnowledgeNodeType = "THEME" | "TOPIC" | "SUBTOPIC" | "DOCUMENT" | "NOTE" | "POST" | "RESOURCE";
 export type KnowledgeEdgeType = "CONTAINS" | "HAS_RESOURCE" | "RELATED_TO" | "PREREQUISITE";
 export type Mastery = "estudando" | "dificuldade" | "dominado";
-export type KnowledgeLink = { kind: "pasta"; slug: string } | { kind: "pensamento"; slug: string } | { kind: "conversa"; id: string } | { kind: "artefato"; id: string };
+// Pensamento em rascunho leva `id` e `draft`: a leitura só serve publicados, então o rascunho abre no editor.
+export type KnowledgeLink = { kind: "pasta"; slug: string } | { kind: "pensamento"; slug: string; id?: string; draft?: boolean } | { kind: "conversa"; id: string } | { kind: "artefato"; id: string };
 /** Ação do app (não vem do servidor): conversa nova com a Kally sobre um tópico, já na pasta do tema. */
 export type StudyLink = { kind: "estudo"; categoryId: string; folderName: string; topic: string };
 

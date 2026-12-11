@@ -113,10 +113,24 @@ test("backup + teste de restauração: ficha, cópia cifrada e contagens que bat
     const verificados = testarRestauracao(c.config);
     assert.equal(verificados.length, 2);
     assert.match(verificados[0], /local .* 2 tabelas, 17 linhas/);
-    assert.match(verificados[1], /OneDrive .* 2 tabelas, 17 linhas/);
+    assert.match(verificados[1], /fora do PC .* 2 tabelas, 17 linhas/);
     assert.ok(rodarTesteRestauracao(c.config));
     // a pasta temporária some depois do teste
     assert.equal(readdirSync(tmpdir()).filter((a) => a.startsWith("mm-restauracao-")).length, 0);
+  } finally {
+    c.fim();
+  }
+});
+
+test("SSD externo desconectado: backup e teste seguem sem a cópia fora e não criam a pasta", () => {
+  const c = cenario();
+  try {
+    const config = { ...c.config, pastaFora: path.join(c.raiz, "ssd-ausente", "minha-mente-backups") };
+    assert.ok(rodarBackup(config, new Date("2026-11-28T06:00:00Z")));
+    assert.deepEqual(readdirSync(c.raiz).filter((a) => a.startsWith("ssd-ausente")), []);
+    const verificados = testarRestauracao(config);
+    assert.equal(verificados.length, 2);
+    assert.match(verificados[1], /fora do PC: desconectada/);
   } finally {
     c.fim();
   }
@@ -127,7 +141,7 @@ test("teste de restauração pega backup alterado, chave errada e tabela que o a
   try {
     fazerBackup(c.config, new Date("2026-11-28T06:00:00Z"));
     // chave errada: a cópia do OneDrive não abre
-    assert.throws(() => testarRestauracao({ ...c.config, chave: novaChave() }), /OneDrive: a cópia não decifra/);
+    assert.throws(() => testarRestauracao({ ...c.config, chave: novaChave() }), /fora do PC: a cópia não decifra/);
     // o schema ganhou uma tabela que o backup não tem
     writeFileSync(path.join(c.config.repo, "prisma", "schema.prisma"), "model User {\n}\nmodel Post {\n}\nmodel Denuncia {\n}\n");
     assert.throws(() => testarRestauracao(c.config), /faltam tabelas do app atual: Denuncia/);

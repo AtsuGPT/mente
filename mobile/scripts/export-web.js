@@ -36,6 +36,16 @@ for (const entry of new Set([...previous, ...exported])) {
 }
 fs.rmSync(legacyDir, { recursive: true, force: true });
 for (const entry of exported) fs.cpSync(path.join(stagingDir, entry), path.join(publicDir, entry), { recursive: true });
-fs.writeFileSync(manifestPath, JSON.stringify({ exportedAt: new Date().toISOString(), entries: exported }, null, 2) + "\n");
+const exportedAt = new Date().toISOString();
+// Marca de versão nos scripts e estilos da página: um arquivo com o mesmo hash pode ter ficado guardado errado no
+// navegador (em 10/12/2026 o Next antigo entregou a página no lugar do .js e o Cloudflare manda guardar /_expo por 4 h).
+// Com ?v= mudando a cada exportação, o navegador busca de novo a cada publicação.
+const indexPath = path.join(publicDir, "index.html");
+if (fs.existsSync(indexPath)) {
+  const v = exportedAt.replace(/\D/g, "").slice(0, 14);
+  const html = fs.readFileSync(indexPath, "utf8").replace(/((?:src|href)="\/_expo\/[^"?]+\.(?:js|css))"/g, `$1?v=${v}"`);
+  fs.writeFileSync(indexPath, html);
+}
+fs.writeFileSync(manifestPath, JSON.stringify({ exportedAt, entries: exported }, null, 2) + "\n");
 fs.rmSync(stagingDir, { recursive: true, force: true });
 console.log(`App web copiado para ${path.relative(process.cwd(), publicDir) || "."}: ${exported.join(", ")}`);
