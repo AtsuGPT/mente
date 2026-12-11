@@ -1,5 +1,5 @@
 import { Children, Fragment, useEffect, useState, type ReactNode } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { Linking, ScrollView, StyleSheet, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Alert } from "@/lib/alert";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -16,6 +16,9 @@ import { formatHandle } from "@/lib/format";
 import { ApagarConta, PermissaoIaRow } from "@/components/conta-privacidade";
 import { alpha, colors, fonts, radius, space, tint } from "@/theme/tokens";
 import { useLayout } from "@/theme/layout";
+
+/** Contato publicado (App Store 1.2). Sem EXPO_PUBLIC_CONTATO_EMAIL no build, a linha não aparece. */
+const CONTATO_EMAIL = process.env.EXPO_PUBLIC_CONTATO_EMAIL?.trim() ?? "";
 
 const ROLE_HINT: Record<string, string> = {
   OWNER: "Você é o proprietário: controla tudo, inclusive participantes e configurações.",
@@ -224,6 +227,20 @@ function AccountBlock({ user, baseEnabled, signOut }: { user: ReturnType<typeof 
             ) : null}
             <View style={styles.separator} />
             <PermissaoIaRow />
+            <View style={styles.separator} />
+            <Row icon="user" label="Pessoas bloqueadas" hint="Os pensamentos delas não aparecem para você" href="/bloqueios" />
+            {user.legacyKind === "ADMIN" ? (
+              <>
+                <View style={styles.separator} />
+                <Row icon="eye" label="Denúncias" hint="Revise em até 24 horas: ocultar ou manter" href="/denuncias" />
+              </>
+            ) : null}
+            {CONTATO_EMAIL ? (
+              <>
+                <View style={styles.separator} />
+                <Row icon="send" label="Fale com a gente" hint={CONTATO_EMAIL} onPress={() => void Linking.openURL(`mailto:${CONTATO_EMAIL}`)} />
+              </>
+            ) : null}
           </View>
           <Button
             label="Sair da conta"

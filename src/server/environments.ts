@@ -7,6 +7,7 @@ import { Prisma, type MemberRole } from "@/generated/prisma";
 import { publiclyVisible } from "./categories";
 import { getProfileImage, setProfileImage } from "./site-settings";
 import { DEFAULT_ENVIRONMENT_ID, type Scope } from "./scope";
+import { ocultosPara } from "./moderacao";
 
 /**
  * Ambientes: espaços independentes, cada um com seus pensamentos, categorias,
@@ -142,7 +143,7 @@ export async function resolveAccess(environmentRef: string, userId: string | nul
     userId,
     role: membership?.role ?? "GUEST",
     permissions,
-    scope: { environmentId: environment.id, canSeePrivate: permissions.seePrivate, viewerId: userId },
+    scope: { environmentId: environment.id, canSeePrivate: permissions.seePrivate, viewerId: userId, ...(await ocultosPara(userId)) },
     platformDev,
   };
 }

@@ -12,7 +12,8 @@ import { ROLES } from "@/lib/auth/role";
 export const DEFAULT_ENVIRONMENT_ID = "mente";
 
 /** viewerId: quem lê. Sem "ver privados", a pessoa ainda vê os privados que ela mesma escreveu. */
-export type Scope = { environmentId: string; canSeePrivate: boolean; viewerId?: string | null };
+/** hiddenAuthorIds/hiddenPostIds: quem a pessoa bloqueou e o que ela denunciou somem só para ela (moderacao.ts). */
+export type Scope = { environmentId: string; canSeePrivate: boolean; viewerId?: string | null; hiddenAuthorIds?: string[]; hiddenPostIds?: string[] };
 
 /** Escopo do site: ambiente "mente"; INTIMO e ADMIN veem os privados, como sempre. */
 export async function webScope(): Promise<Scope> {
