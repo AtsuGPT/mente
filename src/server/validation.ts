@@ -2,6 +2,7 @@ import { z } from "zod";
 import { HEX_COLOR } from "@/lib/color";
 import { fromDatetimeLocal } from "@/lib/format";
 import { SLUG_PATTERN, slugify } from "@/lib/slug";
+import { conteudoBarrado } from "./filtro-conteudo";
 
 const slugField = z
   .string()
@@ -74,6 +75,10 @@ export function parsePostForm(formData: FormData) {
   }
   if (dateError) {
     return { success: false as const, fieldErrors: { publishedAt: [dateError] } as FieldErrors };
+  }
+  // Filtro de conteúdo (App Store 1.2, moderacao.ts).
+  if (conteudoBarrado(`${result.data.title}\n${result.data.content}`)) {
+    return { success: false as const, fieldErrors: { content: ["O texto tem termos ofensivos que a Mente não publica. Revise antes de salvar."] } as FieldErrors };
   }
   return { success: true as const, data: result.data };
 }

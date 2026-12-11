@@ -3,6 +3,7 @@ import { RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } fro
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from "react-native-reanimated";
 import { takeOrigin } from "@/lib/feedback";
+import { Alert } from "@/lib/alert";
 import { readingMinutes, stripMarkdown } from "@shared/text";
 import { useCurrentEnvironment } from "@/lib/environment";
 import { formatDateLong, formatDateShort, formatNumber } from "@/lib/format";
@@ -22,6 +23,8 @@ export default function PostScreen() {
   const container = useContainer("reading");
   const { size } = useLayout();
   const [canEdit, setCanEdit] = useState(false);
+  const [canReport, setCanReport] = useState(false);
+  const [canBlock, setCanBlock] = useState(false);
   const [post, setPost] = useState<PostFull | null>(null);
   const [related, setRelated] = useState<PostCard[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -47,6 +50,8 @@ export default function PostScreen() {
       setPost(result.post);
       setRelated(result.related);
       setCanEdit(result.canEdit);
+      setCanReport(Boolean(result.canReport));
+      setCanBlock(Boolean(result.canBlock));
       setError(null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Não foi possível abrir este pensamento.");
@@ -58,6 +63,43 @@ export default function PostScreen() {
   }, [load]);
 
   const primary = post?.categories[0];
+
+  // Moderação (App Store 1.2): denunciar o pensamento ou bloquear quem escreveu. Depois, ele some para quem pediu.
+  const falhou = (cause: unknown) => Alert.alert("Não deu certo", cause instanceof Error ? cause.message : "Tente de novo.");
+  const denunciar = (motivo: string) =>
+    api
+      .reportPost(slug, motivo)
+      .then(() => {
+        Alert.alert("Denúncia enviada", "Obrigado. Este pensamento não aparece mais para você, e a equipe revisa a denúncia em até 24 horas.");
+        router.back();
+      })
+      .catch(falhou);
+  const bloquear = () =>
+    Alert.alert("Bloquear quem escreveu?", "Os pensamentos dessa pessoa deixam de aparecer para você em todos os ambientes. Dá para desbloquear em Conta.", [
+      { text: "Cancelar", style: "cancel" },
+      {
+        text: "Bloquear",
+        style: "destructive",
+        onPress: () =>
+          void api
+            .blockAuthor(slug)
+            .then(() => router.back())
+            .catch(falhou),
+      },
+    ]);
+  // No máximo 3 botões por alerta: o Android não mostra mais que isso.
+  const escolherMotivo = () =>
+    Alert.alert("Denunciar pensamento", "Qual é o problema?", [
+      { text: "Spam", onPress: () => void denunciar("spam") },
+      { text: "Ofensivo, assédio ou ilegal", onPress: () => void denunciar("ofensivo") },
+      { text: "Cancelar", style: "cancel" },
+    ]);
+  const moderar = () =>
+    Alert.alert("Denunciar ou bloquear", "O que você quer fazer?", [
+      { text: "Denunciar", onPress: escolherMotivo },
+      ...(canBlock ? [{ text: "Bloquear quem escreveu", style: "destructive" as const, onPress: bloquear }] : []),
+      { text: "Cancelar", style: "cancel" as const },
+    ]);
 
   return (
     <>
@@ -108,6 +150,12 @@ export default function PostScreen() {
               <Divider style={{ marginVertical: space.xl }} />
             </Animated.View>
             <Markdown reveal={4}>{post.content}</Markdown>
+
+            {canReport ? (
+              <Touchable accessibilityRole="button" accessibilityLabel="Denunciar ou bloquear" onPress={moderar} style={{ marginTop: space.xl, alignSelf: "flex-start" }}>
+                <AppText variant="small" color={colors.faint}>Denunciar ou bloquear</AppText>
+              </Touchable>
+            ) : null}
 
             {/* A leitura assistida (IA) não foi alterada nesta etapa: vale só para o ambiente original. */}
             {environment.id === "mente" && stripMarkdown(post.content).length > 100 ? <ThoughtAssistant slug={post.slug} revision={post.updatedAt} /> : null}

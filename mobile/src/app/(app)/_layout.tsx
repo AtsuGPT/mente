@@ -23,6 +23,8 @@ export default function EnvironmentStack() {
       <Stack.Screen name="aparencia" options={{ title: "Aparência" }} />
       <Stack.Screen name="kally-espaco" options={{ title: "Espaço da Kally" }} />
       <Stack.Screen name="sobre" options={{ title: "Sobre" }} />
+      <Stack.Screen name="bloqueios" options={{ title: "Pessoas bloqueadas" }} />
+      <Stack.Screen name="denuncias" options={{ title: "Denúncias" }} />
       {/* Artefato: ver vale para quem vê o ambiente; criar, editar e apagar são conferidos na tela e no servidor. */}
       <Stack.Screen name="artefato/[id]" options={{ title: "Artefato" }} />
       <Stack.Screen name="painel/participantes" options={{ title: "Participantes" }} />

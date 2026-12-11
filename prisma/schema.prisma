@@ -59,6 +59,9 @@ model User {
   artifactVersions   ArtifactVersion[]
   artifactFavorites  ArtifactFavorite[]
   integrationKeys    IntegrationKey[]
+  reportsMade        Report[]             @relation("ReportsMade")
+  blocksMade         Block[]              @relation("BlocksMade")
+  blocksReceived     Block[]              @relation("BlocksReceived")
 }
 
 /// "Como a Kally te conhece" (Tarefa 3, 27/11/2026): o que a pessoa conta de si na tela Conta para a Kally calibrar
@@ -175,6 +178,7 @@ model Post {
   environment Environment @relation(fields: [environmentId], references: [id]) // fase-b
   author      User?       @relation(fields: [authorId], references: [id], onDelete: SetNull)
   categories  Category[]
+  reports     Report[]
 
   @@unique([environmentId, number])
   @@unique([environmentId, slug])
@@ -666,4 +670,38 @@ model IntegrationKey {
   environment Environment @relation(fields: [environmentId], references: [id], onDelete: Cascade)
 
   @@index([userId, environmentId])
+}
+
+/// Denúncia de um pensamento (App Store, diretriz 1.2). Some com a conta de quem denunciou e com o pensamento.
+/// Quem denuncia deixa de ver o pensamento na hora; a revisão (src/server/moderacao.ts) oculta para todos ou mantém.
+model Report {
+  id         String    @id @default(cuid())
+  postId     String
+  reporterId String
+  /// spam, ofensivo, assedio, ilegal ou outro.
+  reason     String
+  details    String    @default("")
+  /// Nulo enquanto aberta; "ocultado" ou "mantido" depois da revisão.
+  outcome    String?
+  resolvedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  post     Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  reporter User @relation("ReportsMade", fields: [reporterId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, reporterId])
+  @@index([resolvedAt, createdAt])
+}
+
+/// Bloqueio entre contas (App Store, diretriz 1.2): quem bloqueia deixa de ver os pensamentos de quem foi bloqueado.
+model Block {
+  blockerId String
+  blockedId String
+  createdAt DateTime @default(now())
+
+  blocker User @relation("BlocksMade", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked User @relation("BlocksReceived", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@id([blockerId, blockedId])
+  @@index([blockedId])
 }

@@ -151,6 +151,15 @@ function query(params: Record<string, string | number | undefined>) {
 export type EnvironmentInput = { name: string; description: string; color: string; icon: string; guestAccess: boolean };
 
 /** Rotas de conta, lista de ambientes e convites (fora de um ambiente). */
+export type BlockedUser = { id: string; username: string; displayName: string; desde: string };
+export type ReportItem = {
+  id: string;
+  reason: string;
+  details: string;
+  createdAt: string;
+  post: { id: string; title: string; content: string; status: string; environment: { name: string }; author: { username: string; displayName: string } | null };
+};
+
 export const api = {
   login: (username: string, password: string) =>
     request<TokenResponse>("/api/mobile/auth/login", { method: "POST", json: { username, password } }),
@@ -160,6 +169,13 @@ export const api = {
   /** Invalida no servidor os tokens da pessoa (todos os aparelhos). */
   logout: () => request<{ ok: true }>("/api/mobile/auth/logout", { method: "POST" }),
   deleteAccount: (senha: string) => request<{ ok: true }>("/api/mobile/me/apagar", { method: "POST", json: { senha } }),
+
+  /** Moderação (App Store 1.2): contas bloqueadas e, para o administrador, a fila de denúncias. */
+  blocks: () => request<{ bloqueios: BlockedUser[] }>("/api/mobile/me/bloqueios"),
+  unblock: (userId: string) => request<{ ok: true }>(`/api/mobile/me/bloqueios/${encodeURIComponent(userId)}`, { method: "DELETE" }),
+  reports: () => request<{ denuncias: ReportItem[] }>("/api/mobile/moderacao"),
+  resolveReport: (id: string, acao: "ocultar" | "manter") =>
+    request<{ ok: true }>(`/api/mobile/moderacao/${encodeURIComponent(id)}`, { method: "POST", json: { acao } }),
 
   /** "Como a Kally te conhece": o perfil da própria pessoa. */
   kallyProfile: () => request<{ profile: KallyProfile }>("/api/mobile/me/kally-perfil"),
@@ -190,7 +206,12 @@ export function envApi(environmentId: string) {
     feed: (params: { categoria?: string; q?: string; de?: string; ate?: string; pagina?: number } = {}) =>
       request<FeedPage>(`${base}/feed${query(params)}`),
     categories: () => request<{ categories: (Category & { count: number })[] }>(`${base}/categories`),
-    post: (slug: string) => request<{ post: PostFull; related: PostCard[]; canEdit: boolean }>(`${base}/posts/${encodeURIComponent(slug)}`),
+    post: (slug: string) =>
+      request<{ post: PostFull; related: PostCard[]; canEdit: boolean; canReport?: boolean; canBlock?: boolean }>(`${base}/posts/${encodeURIComponent(slug)}`),
+    /** Moderação (App Store 1.2): denunciar o pensamento e bloquear quem escreveu. */
+    reportPost: (slug: string, motivo: string, detalhe = "") =>
+      request<{ ok: true }>(`${base}/posts/${encodeURIComponent(slug)}/denunciar`, { method: "POST", json: { motivo, detalhe } }),
+    blockAuthor: (slug: string) => request<{ ok: true }>(`${base}/posts/${encodeURIComponent(slug)}/bloquear-autor`, { method: "POST" }),
     /** Mapa de Conhecimento: temas, tópicos e materiais que a pessoa vê, com as relações reais (sem IA). */
     knowledge: () => request<KnowledgeGraph>(`${base}/conhecimento`),
 

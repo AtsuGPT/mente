@@ -101,7 +101,7 @@ imagem da Tarefa 7 (Postgres 17 + pgvector): backup, cópia cifrada e as duas re
 Diretrizes de revisão da Apple (developer.apple.com/app-store/review/guidelines):
 
 - **1.2, conteúdo entre pessoas:** filtro do que é publicado, botão de denunciar com resposta rápida, bloquear quem abusa e
-  um contato publicado. A parte de denúncias e moderação já nasce com esses quatro itens.
+  um contato publicado. Feito em `src/server/moderacao.ts` (veja "Moderação" abaixo).
 - **5.1.1(v):** quem cria conta no app precisa conseguir **apagar a conta dentro do app**. Feito (veja abaixo).
 - **5.1.2(i):** dizer com clareza quando dados pessoais vão para um serviço de IA de terceiros (a Kally usa o OpenRouter) e
   pedir permissão explícita antes. Feito (veja abaixo).
@@ -139,6 +139,19 @@ empresas". Código em `mobile/src/lib/consentimento-ia.ts`.
 - Mudou o provedor, o país ou o uso? Suba a versão nos dois arquivos (app e servidor): todo mundo é perguntado de novo.
 - Quando a Tarefa 7 abrir o schema, vale guardar a permissão também no banco (quando e qual versão), como prova.
 - Na ficha da App Store, declarar os dados enviados à IA (conteúdo do usuário, ligado à conta) no rótulo de privacidade.
+
+## Moderação (App Store 1.2)
+
+- **Filtro:** ao salvar um pensamento, `conteudoBarrado()` (`src/server/filtro-conteudo.ts`) recusa ofensas graves da
+  lista, por palavra inteira e sem acento. `MODERACAO_TERMOS_EXTRA` acrescenta termos sem mexer no código.
+- **Denunciar:** no pensamento, "Denunciar ou bloquear". O pensamento some na hora para quem denunciou, e o aviso vai
+  pelo ntfy (`MODERACAO_NTFY_TOPICO`). A fila fica em Conta › Denúncias, só para a conta de administrador do `.env`:
+  "Ocultar" volta o pensamento a rascunho (o autor ainda vê) e fecha as denúncias dele; "Manter" fecha só aquela.
+  A Apple espera resposta em até 24 h.
+- **Bloquear:** some tudo o que a conta bloqueada escreveu, em todos os ambientes, só para quem bloqueou
+  (`hiddenAuthorIds` no escopo). Desbloquear em Conta › Pessoas bloqueadas.
+- **Contato:** `EXPO_PUBLIC_CONTATO_EMAIL` no build do app mostra Conta › "Fale com a gente".
+- Denúncias e bloqueios somem com a conta (cascata em `Report` e `Block`).
 
 ## O que aprender aqui
 

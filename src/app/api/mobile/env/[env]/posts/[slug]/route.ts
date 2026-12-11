@@ -18,7 +18,10 @@ export async function GET(_request: Request, context: Context) {
   const post = await getPublishedPostBySlug(slug, access.scope);
   if (!post) return error("Pensamento não encontrado.", 404);
   const owner = await db.post.findUnique({ where: { id: post.id }, select: { authorId: true } });
-  return json({ post, related: await listRelatedPosts(post, 3, access.scope), canEdit: canEditPost(access, { authorId: owner?.authorId ?? null }) });
+  const authorId = owner?.authorId ?? null;
+  // canReport: só com conta e em pensamento de outra pessoa (denunciar e bloquear, App Store 1.2).
+  const canReport = Boolean(access.userId && authorId !== access.userId);
+  return json({ post, related: await listRelatedPosts(post, 3, access.scope), canEdit: canEditPost(access, { authorId }), canReport, canBlock: canReport && authorId !== null });
 }
 
 export { preflight as OPTIONS } from "../../../../_lib/http";
