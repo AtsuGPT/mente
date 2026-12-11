@@ -1,12 +1,12 @@
 import { createEnvironment, listEnvironmentsFor, parseEnvironmentInput } from "@/server/environments";
-import { currentUserId, error, json, readJson, requireUser } from "../_lib/http";
+import { currentUserId, error, json, readJson, requireUser, semVisitantes } from "../_lib/http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /** Ambientes de quem pede ("mine") e os abertos a convidados ("open"). Sem conta, só os abertos. */
 export async function GET() {
-  return json(await listEnvironmentsFor(await currentUserId()));
+  return json(await listEnvironmentsFor(await currentUserId(), { semVisitantes: await semVisitantes() }));
 }
 
 /** Cria um ambiente; quem cria vira o proprietário. */

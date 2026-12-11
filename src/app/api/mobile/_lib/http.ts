@@ -1,5 +1,6 @@
 import "server-only";
 import { isIP } from "node:net";
+import { headers } from "next/headers";
 import { getMobileUser } from "@/lib/auth/session";
 import { isAccessError, resolveAccess, type Access, type Permissions } from "@/server/environments";
 
@@ -18,7 +19,7 @@ function corsHeaders(): Record<string, string> {
   if (!origin) return {};
   return {
     "Access-Control-Allow-Origin": origin,
-    "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Consentimento-IA",
+    "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Consentimento-IA, X-Cliente-Mente",
     "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
     Vary: "Origin",
   };
@@ -51,6 +52,15 @@ export function clientIp(request: Request): string {
 }
 
 /** Id da pessoa do token, ou null (visitante sem conta). */
+/**
+ * O app do iPhone manda `X-Cliente-Mente: ios`. Até existir a moderação (denunciar, bloquear, filtro), o iPhone não
+ * mostra o que é de ambientes dos quais a pessoa não participa (App Store, diretriz 1.2): sem lista de abertos e sem
+ * leitura como visitante. Web e Android seguem iguais.
+ */
+export async function semVisitantes(): Promise<boolean> {
+  return (await headers()).get("x-cliente-mente")?.toLowerCase() === "ios";
+}
+
 export async function currentUserId(): Promise<string | null> {
   return (await getMobileUser())?.uid ?? null;
 }
@@ -77,7 +87,7 @@ export type EnvContext = { params: Promise<{ env: string }> };
  */
 export async function envAccess(context: { params: Promise<{ env: string }> }, need?: keyof Permissions): Promise<Access | Response> {
   const { env } = await context.params;
-  const access = await resolveAccess(env, await currentUserId());
+  const access = await resolveAccess(env, await currentUserId(), { semVisitantes: await semVisitantes() });
   if (isAccessError(access)) return error(access.error, access.status);
   if (need && !access.permissions[need]) return error("Você não tem permissão para isso neste ambiente.", 403);
   return access;
