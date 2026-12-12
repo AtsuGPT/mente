@@ -352,7 +352,7 @@
       "goal": "Tirar a cara de IA: roxo só como destaque, hierarquia tipográfica, bordas visíveis, tokens únicos",
       "priority": "alta",
       "class": "complexa",
-      "state": "em-validacao",
+      "state": "concluida",
       "expected": "Tokens semânticos aplicados em P0/P1/P2, cada lote publicado e com capturas",
       "deps": [],
       "steps": [
@@ -377,10 +377,10 @@
           "done": true
         }
       ],
-      "next": "Usuário ver o visual com a conta real; ajustar o que apontar",
+      "next": "Concluída: visual aprovado pelo usuário em 12/12",
       "blocker": "",
       "created": "2026-12-12T12:41:58Z",
-      "updated": "2026-12-12T14:33:41Z"
+      "updated": "2026-12-12T14:40:18Z"
     }
   ]
 }
