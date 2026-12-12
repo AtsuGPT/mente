@@ -352,17 +352,17 @@
       "goal": "Tirar a cara de IA: roxo só como destaque, hierarquia tipográfica, bordas visíveis, tokens únicos",
       "priority": "alta",
       "class": "complexa",
-      "state": "pendente",
+      "state": "em-andamento",
       "expected": "Tokens semânticos aplicados em P0/P1/P2, cada lote publicado e com capturas",
       "deps": [],
       "steps": [
         {
           "text": "P0: tokens, tipo, raios, toque",
-          "done": false
+          "done": true
         },
         {
           "text": "P1: primitives, surface/sheet/alert, navegação, duplicados",
-          "done": false
+          "done": true
         },
         {
           "text": "P2a: feed, estudos, espaço/painel da Kally",
@@ -377,10 +377,10 @@
           "done": false
         }
       ],
-      "next": "P0",
+      "next": "P2a: label→caption nas telas, filtros do Espaço alinhados ao container, cartões de pasta/post",
       "blocker": "",
       "created": "2026-12-12T12:41:58Z",
-      "updated": "2026-12-12T12:41:58Z"
+      "updated": "2026-12-12T12:48:34Z"
     }
   ]
 }
