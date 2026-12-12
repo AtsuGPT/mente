@@ -158,7 +158,8 @@ export const gradients = {
   surface: N.surfaceGradient,
   surfaceRaised: N.surfaceRaisedGradient,
   /** Borda das superfícies: fio claro e neutro que se apaga para baixo. */
-  border: ["rgba(255,255,255,0.10)", "rgba(255,255,255,0.04)"] as const,
+  // Contorno das superfícies: a cor de linha do tema (antes um brilho branco em degradê).
+  border: [N.lineStrong, N.line] as const,
   borderActive: [alpha(colors.violet400, 0.62), alpha(colors.violet500, 0.2)] as const,
   /** Mensagens da pessoa: cinza escuro (a cor fica no fio da borda). */
   bubble: N.bubble,

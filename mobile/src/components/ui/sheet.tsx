@@ -8,7 +8,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { useDialogKeyboard } from "@/lib/use-dialog-keyboard";
 import { useLayout } from "@/theme/layout";
 import { spring, timing } from "@/theme/motion";
-import { alpha, colors, gradients, radius, space } from "@/theme/tokens";
+import { colors, gradients, radius, space } from "@/theme/tokens";
 
 /**
  * Folha (celular) ou diálogo centralizado (telas largas), com o mesmo comportamento em
@@ -114,7 +114,6 @@ export function Sheet({
       ]}
     >
       <LinearGradient pointerEvents="none" colors={gradients.surfaceRaised} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
-      <LinearGradient pointerEvents="none" colors={[alpha(colors.violet300, 0), alpha(colors.violet300, 0.45), alpha(colors.violet300, 0)]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.sheen} />
       {dialog ? null : (
         <GestureDetector gesture={pan}>
           <View style={styles.handleArea} accessibilityLabel="Arraste para baixo para fechar">
@@ -151,7 +150,6 @@ const styles = StyleSheet.create({
   frameDialog: { justifyContent: "center", alignItems: "center", padding: space.xl },
   backdrop: { backgroundColor: "rgba(0,0,0,0.72)" },
   surface: { backgroundColor: colors.surfaceRaised, borderColor: colors.lineStrong, padding: space.lg, paddingTop: space.sm, overflow: "hidden" },
-  sheen: { position: "absolute", left: 0, right: 0, top: 0, height: 1 },
   handleArea: { alignSelf: "stretch", alignItems: "center", paddingVertical: space.sm, marginTop: -space.xs, marginBottom: space.xs },
   grabber: { width: 40, height: 5, borderRadius: 3, backgroundColor: colors.lineStrong },
 });
