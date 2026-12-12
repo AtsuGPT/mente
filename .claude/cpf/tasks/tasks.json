@@ -366,7 +366,7 @@
         },
         {
           "text": "P2a: feed, estudos, espaço/painel da Kally",
-          "done": false
+          "done": true
         },
         {
           "text": "P2b: perguntar e chat da Kally",
@@ -377,10 +377,10 @@
           "done": false
         }
       ],
-      "next": "P2a: label→caption nas telas, filtros do Espaço alinhados ao container, cartões de pasta/post",
+      "next": "P2b: perguntar e chat da Kally; depois P2c (estados e números soltos)",
       "blocker": "",
       "created": "2026-12-12T12:41:58Z",
-      "updated": "2026-12-12T12:48:34Z"
+      "updated": "2026-12-12T12:51:21Z"
     }
   ]
 }
