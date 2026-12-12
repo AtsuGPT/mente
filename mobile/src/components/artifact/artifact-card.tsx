@@ -52,7 +52,7 @@ export function ArtifactCard({ item, onToggleFavorite }: { item: Card; onToggleF
 }
 
 const styles = StyleSheet.create({
-  card: { flex: 1, gap: space.sm, padding: space.lg, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong },
+  card: { flex: 1, gap: space.sm, padding: space.lg, borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.lineStrong },
   top: { flexDirection: "row", alignItems: "flex-start", gap: space.md },
   badge: { width: 38, height: 38, borderRadius: radius.md, alignItems: "center", justifyContent: "center", borderWidth: StyleSheet.hairlineWidth },
   star: { width: 32, height: 32, borderRadius: radius.pill, alignItems: "center", justifyContent: "center", backgroundColor: tint.pressed },

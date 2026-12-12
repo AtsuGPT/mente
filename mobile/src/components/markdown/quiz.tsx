@@ -181,7 +181,7 @@ export function QuizBlock({ source }: { source: string }) {
 
 const styles = StyleSheet.create({
   quiz: { gap: space.md, marginBottom: space.lg },
-  question: { gap: space.sm, padding: space.md, borderRadius: radius.lg, backgroundColor: panels.stage, borderWidth: StyleSheet.hairlineWidth, borderColor: panels.border },
+  question: { gap: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: panels.stage, borderWidth: StyleSheet.hairlineWidth, borderColor: panels.border },
   prompt: { fontWeight: "600" },
   code: { fontFamily: mono, fontSize: 14, color: colors.violet200, backgroundColor: colors.violet950 },
   options: { gap: space.xs },
@@ -191,6 +191,6 @@ const styles = StyleSheet.create({
   optionDim: { opacity: 0.6 },
   mark: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5, borderColor: colors.lineStrong, alignItems: "center", justifyContent: "center" },
   why: { gap: 2, paddingHorizontal: space.xs },
-  score: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: space.sm, padding: space.md, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: panels.border },
+  score: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: space.sm, padding: space.md, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, borderColor: panels.border },
   reportButton: { paddingVertical: space.sm, paddingHorizontal: space.md, borderRadius: radius.pill, backgroundColor: colors.violet600 },
 });

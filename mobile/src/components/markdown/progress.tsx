@@ -49,7 +49,7 @@ export function ProgressBlock({ source }: { source: string }) {
 }
 
 const styles = StyleSheet.create({
-  box: { gap: space.sm, padding: space.md, marginBottom: space.lg, borderRadius: radius.lg, backgroundColor: panels.stage, borderWidth: StyleSheet.hairlineWidth, borderColor: panels.border },
+  box: { gap: space.sm, padding: space.md, marginBottom: space.lg, borderRadius: radius.md, backgroundColor: panels.stage, borderWidth: StyleSheet.hairlineWidth, borderColor: panels.border },
   head: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: space.sm },
   title: { fontWeight: "600" },
   track: { height: 6, borderRadius: 3, backgroundColor: colors.lineStrong, overflow: "hidden" },

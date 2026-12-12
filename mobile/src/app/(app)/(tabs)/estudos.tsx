@@ -114,7 +114,7 @@ export default function StudiesScreen() {
             <StateView error={error} onRetry={() => void load()} />
           ) : (
             <View style={styles.grid} accessibilityLabel="Carregando as pastas">
-              {[0, 1, 2].map((i) => <Skeleton key={i} style={{ height: 112, width: columns > 1 ? `${100 / columns - 2}%` : "100%", borderRadius: radius.lg }} />)}
+              {[0, 1, 2].map((i) => <Skeleton key={i} style={{ height: 112, width: columns > 1 ? `${100 / columns - 2}%` : "100%", borderRadius: radius.md }} />)}
             </View>
           )
         ) : folders.length ? (
@@ -174,9 +174,9 @@ const styles = StyleSheet.create({
   grid: { flexDirection: "row", flexWrap: "wrap", gap: space.sm, justifyContent: "space-between" },
   sectionRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   mapLink: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 4 },
-  topic: { flexDirection: "row", alignItems: "center", gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, backgroundColor: "rgba(255,255,255,0.02)" },
+  topic: { flexDirection: "row", alignItems: "center", gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
   ring: { width: 16, height: 16, borderRadius: 8, borderWidth: 2 },
-  folder: { gap: space.sm, padding: space.lg, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
+  folder: { gap: space.sm, padding: space.lg, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
   folderHead: { flexDirection: "row", alignItems: "center", gap: space.sm },
   folderDot: { width: 9, height: 9, borderRadius: 5 },
   folderName: { flex: 1, fontSize: 22, lineHeight: 28 },

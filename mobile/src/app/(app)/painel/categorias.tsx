@@ -168,12 +168,12 @@ export default function AdminCategoriesScreen() {
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "center", gap: space.md, padding: space.md, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.glass },
+  row: { flexDirection: "row", alignItems: "center", gap: space.md, padding: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.glass },
   tones: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   tone: { width: 32, height: 32, borderRadius: 16, borderWidth: 2, borderColor: "transparent" },
   toneOn: { borderColor: colors.text },
   rowOpen: { borderColor: colors.violet700 },
   swatch: { width: 14, height: 14, borderRadius: 7 },
-  form: { marginTop: space.sm, padding: space.lg, gap: space.md, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.violet800, backgroundColor: colors.violet950 },
+  form: { marginTop: space.sm, padding: space.lg, gap: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
   preview: { flexDirection: "row", alignItems: "center", gap: space.sm, flexWrap: "wrap" },
 });

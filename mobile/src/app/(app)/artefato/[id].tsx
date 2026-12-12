@@ -409,11 +409,11 @@ function NewArtifact() {
 const styles = StyleSheet.create({
   head: { flexDirection: "row", gap: space.md, alignItems: "center" },
   badge: { width: 46, height: 46, borderRadius: radius.md, alignItems: "center", justifyContent: "center", borderWidth: StyleSheet.hairlineWidth },
-  frame: { borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong, backgroundColor: colors.bg, overflow: "hidden" },
+  frame: { borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong, backgroundColor: colors.bg, overflow: "hidden" },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   action: { flexDirection: "row", alignItems: "center", gap: space.xs, paddingHorizontal: space.md, minHeight: 38, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong, backgroundColor: colors.surface },
   actionOn: { borderColor: tint.selectedBorder, backgroundColor: tint.selected },
-  panel: { gap: space.md, padding: space.lg, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong },
+  panel: { gap: space.md, padding: space.lg, borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong },
   row: { flexDirection: "row", gap: space.sm },
   code: { minHeight: 260, maxHeight: 520, fontFamily: mono, fontSize: 12.5, lineHeight: 19, color: colors.violet200, backgroundColor: "#07060A", borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, padding: space.md },
   version: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingVertical: space.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },

@@ -279,7 +279,7 @@ const styles = StyleSheet.create({
   cite: { fontFamily: fonts.sansSemibold, fontSize: 11, color: colors.violet200, backgroundColor: colors.violet900, borderRadius: 6, overflow: "hidden" },
   source: { flexDirection: "row", alignItems: "center", gap: space.sm, alignSelf: "flex-start", paddingVertical: space.sm, paddingHorizontal: space.sm + 2, borderRadius: radius.md, borderWidth: 1, borderColor: colors.violet800, backgroundColor: colors.violet950 },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.violet400 },
-  face: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", gap: 6, padding: space.md, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.surfaceRaised, backfaceVisibility: "hidden" },
+  face: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", gap: 6, padding: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.surfaceRaised, backfaceVisibility: "hidden" },
   faceBack: { backgroundColor: colors.violet950, borderColor: colors.violet800 },
   faceText: { fontFamily: fonts.serif, fontSize: 17, lineHeight: 22, color: colors.text, textAlign: "center" },
   option: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 7, paddingHorizontal: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },

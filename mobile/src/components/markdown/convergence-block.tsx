@@ -82,7 +82,7 @@ export function ConvergenceExplorer() {
 const styles = StyleSheet.create({
   aside: { flexDirection: "row", alignItems: "center", gap: space.lg, marginBottom: space.lg },
   asideRight: { flexDirection: "row-reverse" },
-  symbolBox: { borderRadius: radius.lg, backgroundColor: panels.tile, borderWidth: StyleSheet.hairlineWidth, borderColor: panels.border, alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  symbolBox: { borderRadius: radius.md, backgroundColor: panels.tile, borderWidth: StyleSheet.hairlineWidth, borderColor: panels.border, alignItems: "center", justifyContent: "center", overflow: "hidden" },
   asideText: { flex: 1, minWidth: 0 },
   explorer: { alignItems: "center", gap: space.md, marginVertical: space.lg, paddingVertical: space.lg, borderRadius: radius.xl, backgroundColor: panels.stage, borderWidth: StyleSheet.hairlineWidth, borderColor: panels.border },
   chips: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: space.sm, paddingHorizontal: space.md },

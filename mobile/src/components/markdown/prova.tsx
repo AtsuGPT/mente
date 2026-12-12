@@ -179,11 +179,11 @@ export function ProvaBlock({ source }: { source: string }) {
 
 const styles = StyleSheet.create({
   wrap: { gap: space.md, marginBottom: space.lg },
-  box: { gap: space.sm, padding: space.md, borderRadius: radius.lg, backgroundColor: panels.stage, borderWidth: StyleSheet.hairlineWidth, borderColor: panels.border, marginBottom: space.sm },
+  box: { gap: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: panels.stage, borderWidth: StyleSheet.hairlineWidth, borderColor: panels.border, marginBottom: space.sm },
   title: { fontWeight: "600" },
   warn: { flexDirection: "row", gap: space.sm, alignItems: "flex-start", padding: space.sm, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.warning },
   bar: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: space.sm },
-  question: { gap: space.sm, padding: space.md, borderRadius: radius.lg, backgroundColor: panels.stage, borderWidth: StyleSheet.hairlineWidth, borderColor: panels.border },
+  question: { gap: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: panels.stage, borderWidth: StyleSheet.hairlineWidth, borderColor: panels.border },
   option: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingVertical: space.sm, paddingHorizontal: space.md, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong, backgroundColor: panels.tile },
   optionOn: { borderColor: colors.violet500 },
   primary: { alignItems: "center", paddingVertical: space.sm, paddingHorizontal: space.md, borderRadius: radius.pill, backgroundColor: colors.violet600 },

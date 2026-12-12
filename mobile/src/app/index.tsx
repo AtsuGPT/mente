@@ -410,5 +410,5 @@ const styles = StyleSheet.create({
   rolePill: { paddingHorizontal: space.sm, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: colors.violet950, borderWidth: 1, borderColor: colors.violet800 },
   actions: { marginTop: space.xxl, gap: space.sm },
   sheet: { paddingHorizontal: space.xl, backgroundColor: colors.glass, borderColor: colors.violet800 },
-  preview: { flexDirection: "row", alignItems: "center", gap: space.md, marginTop: space.lg, padding: space.md, borderRadius: radius.lg, borderWidth: 1, backgroundColor: colors.surfaceRaised },
+  preview: { flexDirection: "row", alignItems: "center", gap: space.md, marginTop: space.lg, padding: space.md, borderRadius: radius.md, borderWidth: 1, backgroundColor: colors.surfaceRaised },
 });

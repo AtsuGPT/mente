@@ -164,7 +164,7 @@ const styles = StyleSheet.create({
   review: { flexDirection: "row", alignItems: "center", gap: space.md, padding: space.lg, borderRadius: radius.lg, borderWidth: 1, borderColor: "rgba(232,192,125,0.28)", backgroundColor: "rgba(232,192,125,0.05)" },
   cal: { width: 46, alignItems: "center", gap: 2, paddingVertical: 6, borderRadius: 12, borderWidth: 1, borderColor: "rgba(232,192,125,0.35)" },
   sect: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", marginTop: space.md, paddingHorizontal: 2 },
-  list: { borderRadius: radius.lg, borderWidth: 1, borderColor: "rgba(255,255,255,0.08)", backgroundColor: colors.surface, overflow: "hidden" },
+  list: { borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, overflow: "hidden" },
   divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   row: { flexDirection: "row", alignItems: "center", gap: space.md, paddingVertical: 13, paddingHorizontal: 14 },
   pill: { paddingHorizontal: 9, paddingVertical: 2, borderRadius: 999, borderWidth: 1 },
