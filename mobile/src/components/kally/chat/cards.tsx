@@ -103,9 +103,9 @@ export function DraftCard({ draft, pending }: { draft: { title: string; content:
   return (
     <View style={styles.card}>
       <View style={styles.cardRow}>
-        <AppText variant="caption" color={colors.violet300} style={{ flex: 1 }}>Prévia do pensamento</AppText>
+        <AppText variant="caption" color={colors.muted} style={{ flex: 1 }}>Prévia do pensamento</AppText>
         {!pending && !busy && stage !== "confirm" ? (
-          <IconButton name={editing ? "check" : "edit"} label={editing ? "Concluir edição" : "Editar prévia"} color={colors.violet300} onPress={() => setStage(editing ? "preview" : "editing")} />
+          <IconButton name={editing ? "check" : "edit"} label={editing ? "Concluir edição" : "Editar prévia"} onPress={() => setStage(editing ? "preview" : "editing")} />
         ) : null}
       </View>
 
@@ -217,7 +217,7 @@ export function ReviewCard({ review, source }: { review: KallyReview; source?: s
 
   return (
     <View style={[styles.card, { gap: space.sm }]}>
-      <AppText variant="caption" color={colors.violet300}>Sugestões · marque as que quiser aplicar</AppText>
+      <AppText variant="caption" color={colors.muted}>Sugestões · marque as que quiser aplicar</AppText>
       {review.sugestoes.map((s, i) => (
         <Touchable key={i} onPress={() => s.sugestao && toggle(i)} style={styles.suggestion}>
           <View style={[styles.check, selected.includes(i) && styles.checkOn, !s.sugestao && { opacity: 0.3 }]}>{selected.includes(i) ? <Icon name="check" size={14} color="#FFFFFF" strokeWidth={2.4} /> : null}</View>
