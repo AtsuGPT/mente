@@ -109,7 +109,7 @@ export default function CategoryScreen() {
               <View style={{ gap: 6, maxWidth: 520 }}>
                 <View style={styles.bar}>
                   {(["dominado", "estudando", "dificuldade"] as const).map((m) =>
-                    counts[m] ? <View key={m} style={{ flex: counts[m], height: 6, borderRadius: 99, backgroundColor: m === "estudando" ? colors.violet400 : MASTERY_STYLE[m].color }} /> : null,
+                    counts[m] ? <View key={m} style={{ flex: counts[m], height: 6, borderRadius: 999, backgroundColor: m === "estudando" ? colors.violet400 : MASTERY_STYLE[m].color }} /> : null,
                   )}
                 </View>
                 <AppText variant="small" color={colors.faint}>

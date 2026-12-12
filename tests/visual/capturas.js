@@ -1,5 +1,5 @@
 // Capturas do app com API simulada (sem conta real): 5 telas em 390 e 1280 px.
-// Requer playwright e chromium instalados fora do repositório. Uso: OUT=<pasta> [BASE=<url>] node tests/visual/capturas.js <prefixo>
+// Requer playwright e chromium instalados fora do repositório. Uso: NODE_PATH=<pasta do playwright>/node_modules OUT=<pasta> [BASE=<url>] node tests/visual/capturas.js <prefixo>
 const { chromium } = require('playwright');
 const pre = process.argv[2] || 'x', OUT = process.env.OUT;
 const now = Date.now(), iso = (d) => new Date(now - d * 864e5).toISOString();

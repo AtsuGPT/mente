@@ -10,7 +10,7 @@ import { API_SOURCE, API_URL } from "@/lib/config";
 import { useCurrentEnvironment } from "@/lib/environment";
 import { EnvironmentHeader, goToEnvironments, ROLE_LABEL } from "@/components/environment-header";
 import { GlassIcon, type GlassIconName } from "@/components/ui/glass-icon";
-import { AppText, Button, Touchable } from "@/components/ui/primitives";
+import { AppText, Button, Skeleton, Touchable } from "@/components/ui/primitives";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { formatHandle } from "@/lib/format";
 import { ApagarConta, PermissaoIaRow } from "@/components/conta-privacidade";
@@ -83,7 +83,7 @@ export default function EnvironmentTab() {
   // A base de documentos aparece quando a Kally desta pessoa a consulta (o servidor decide).
   const [baseEnabled, setBaseEnabled] = useState(false);
   // Números do ambiente (só o que a pessoa já pode ver): pensamentos, pastas e participantes.
-  const [stats, setStats] = useState<{ posts: number | null; folders: number | null; people: number | null }>({ posts: null, folders: null, people: null });
+  const [stats, setStats] = useState<{ posts: number | null; folders: number | null; people: number | null } | null>(null);
   useEffect(() => {
     let alive = true;
     void Promise.all([
@@ -146,12 +146,12 @@ export default function EnvironmentTab() {
 
       <View style={styles.kpis}>
         {[
-          ["pensamentos", stats.posts, () => router.push("/feed")] as const,
-          ["pastas", stats.folders, () => router.push("/estudos")] as const,
-          ["pessoas", stats.people, () => router.push("/painel/participantes")] as const,
+          ["pensamentos", stats?.posts ?? null, () => router.push("/feed")] as const,
+          ["pastas", stats?.folders ?? null, () => router.push("/estudos")] as const,
+          ["pessoas", stats?.people ?? null, () => router.push("/painel/participantes")] as const,
         ].map(([label, value, go], i) => (
           <Touchable key={label} onPress={go} pressScale={0.97} style={[styles.kpi, i > 0 && styles.kpiLine]} accessibilityLabel={`${value ?? "—"} ${label}`}>
-            <AppText style={styles.kpiValue}>{value ?? "—"}</AppText>
+            {stats ? <AppText style={styles.kpiValue}>{value ?? "—"}</AppText> : <Skeleton style={{ width: 32, height: 24, marginBottom: space.xs }} />}
             <AppText variant="small" color={colors.faint}>{label}</AppText>
           </Touchable>
         ))}
@@ -160,10 +160,10 @@ export default function EnvironmentTab() {
       </View>
       <View style={[{ gap: space.xl }, twoColumns && styles.right]}>
       <Section title="Neste ambiente">
-        <Row glass="pastas" label="Pastas" hint={stats.folders !== null ? `${stats.folders} ${stats.folders === 1 ? "pasta" : "pastas"} · estudar e organizar` : undefined} href="/estudos" />
+        <Row glass="pastas" label="Pastas" hint={stats?.folders != null ? `${stats.folders} ${stats.folders === 1 ? "pasta" : "pastas"} · estudar e organizar` : undefined} href="/estudos" />
         <Row glass="mapas" label="Mapa de conhecimento" hint="Temas, tópicos e materiais ligados" href="/conhecimento" />
         <Row glass="pensamentos" label={environment.id === "mente" ? "Sobre a Mente" : `Sobre ${environment.name}`} hint="A página de apresentação" href="/sobre" />
-        {role !== "GUEST" ? <Row glass="participantes" label="Participantes" hint={permissions.manageMembers ? "Convites, papéis e permissões" : stats.people !== null ? `${stats.people} ${stats.people === 1 ? "pessoa" : "pessoas"}` : undefined} href="/painel/participantes" /> : null}
+        {role !== "GUEST" ? <Row glass="participantes" label="Participantes" hint={permissions.manageMembers ? "Convites, papéis e permissões" : stats?.people != null ? `${stats?.people} ${stats?.people === 1 ? "pessoa" : "pessoas"}` : undefined} href="/painel/participantes" /> : null}
         {role !== "GUEST" && role !== "DEV" ? <Row icon="link" label="Integrações" hint="Conectar o Claude e outros apps às suas notas" href="/painel/integracoes" /> : null}
       </Section>
 
@@ -260,7 +260,7 @@ const styles = StyleSheet.create({
   badges: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 2 },
   badge: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.pill, backgroundColor: tint.selected, borderWidth: StyleSheet.hairlineWidth, borderColor: tint.selectedBorder },
   badgeNeutral: { backgroundColor: "rgba(255,255,255,0.04)", borderColor: colors.lineStrong },
-  badgeText: { fontSize: 10, lineHeight: 13, letterSpacing: 0.8 },
+  badgeText: { fontSize: 12, lineHeight: 13, letterSpacing: 0.2 },
   sectionTitle: { paddingHorizontal: space.xs },
   group: { borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong, backgroundColor: colors.surface, overflow: "hidden" },
   separator: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line, marginLeft: space.md + 36 + space.md },

@@ -62,7 +62,7 @@ export function FolderStudy({ category, topics, conversations }: { category: Cat
           {review ? (
             <Touchable onPress={() => openKally({ topico: review.title })} style={styles.review} accessibilityLabel={`Revisar ${review.title}`}>
               <View style={styles.cal}>
-                <AppText variant="caption" color={colors.warning} style={{ fontSize: 10 }}>{new Date(review.nextReviewAt!).getTime() <= Date.now() ? "Hoje" : "Em breve"}</AppText>
+                <AppText variant="caption" color={colors.warning} style={{ fontSize: 12 }}>{new Date(review.nextReviewAt!).getTime() <= Date.now() ? "Hoje" : "Em breve"}</AppText>
                 <Icon name="clock" size={18} color={colors.text} />
               </View>
               <View style={{ flex: 1 }}>
@@ -90,7 +90,7 @@ export function FolderStudy({ category, topics, conversations }: { category: Cat
                       <AppText variant="small" color={colors.faint}>{topicMeta(t)}</AppText>
                     </View>
                     <View style={[styles.pill, { borderColor: m.border, backgroundColor: m.bg }]}>
-                      <AppText variant="small" color={m.color} style={{ fontSize: 11.5 }}>{m.label}</AppText>
+                      <AppText variant="small" color={m.color} style={{ fontSize: 12 }}>{m.label}</AppText>
                     </View>
                     <Touchable onPress={() => openKally({ topico: t.title })} pressScale={0.92} hitSlop={6} style={styles.newChat} accessibilityLabel={`Nova conversa sobre ${t.title}`}>
                       <Icon name="plus" size={14} color={colors.violet200} />
@@ -99,7 +99,7 @@ export function FolderStudy({ category, topics, conversations }: { category: Cat
                   </Touchable>
                   {isOpen ? (
                     <View style={styles.openArea}>
-                      <AppText variant="caption" color={colors.faint} style={{ fontSize: 11 }}>Onde ainda erra</AppText>
+                      <AppText variant="caption" color={colors.faint} style={{ fontSize: 12 }}>Onde ainda erra</AppText>
                       {(t.weakPoints.length ? t.weakPoints : [t.quizzes ? "Nenhum erro recente" : "Ainda sem quiz: faça um para medir o domínio"]).map((w, j) => (
                         <View key={j} style={styles.weak}>
                           <AppText variant="small" color={colors.muted}>{w}</AppText>

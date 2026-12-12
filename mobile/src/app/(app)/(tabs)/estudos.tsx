@@ -156,7 +156,7 @@ function FolderCard({ folder }: { folder: Folder }) {
         <View style={{ gap: 6 }}>
           <View style={styles.bar} accessibilityLabel={`${folder.progress.dominado} dominados, ${folder.progress.estudando} estudando, ${folder.progress.dificuldade} com dificuldade`}>
             {(["dominado", "estudando", "dificuldade"] as const).map((m) =>
-              folder.progress[m] ? <View key={m} style={{ flex: folder.progress[m], backgroundColor: MASTERY_COLOR[m], borderRadius: 99 }} /> : null,
+              folder.progress[m] ? <View key={m} style={{ flex: folder.progress[m], backgroundColor: MASTERY_COLOR[m], borderRadius: 999 }} /> : null,
             )}
           </View>
           <AppText variant="small" color={colors.faint}>
@@ -180,6 +180,6 @@ const styles = StyleSheet.create({
   folderHead: { flexDirection: "row", alignItems: "center", gap: space.sm },
   folderDot: { width: 9, height: 9, borderRadius: 5 },
   folderName: { flex: 1, fontSize: 22, lineHeight: 28 },
-  bar: { flexDirection: "row", height: 6, gap: 3, borderRadius: 99, overflow: "hidden", backgroundColor: "rgba(255,255,255,0.05)" },
+  bar: { flexDirection: "row", height: 6, gap: 3, borderRadius: 999, overflow: "hidden", backgroundColor: "rgba(255,255,255,0.05)" },
   empty: { alignItems: "center", gap: space.md, paddingVertical: space.xl },
 });

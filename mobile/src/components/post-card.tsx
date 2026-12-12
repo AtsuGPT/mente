@@ -13,7 +13,7 @@ export function CategoryTag({ category, onPress }: { category: Category; onPress
   return (
     <Touchable onPress={onPress} disabled={!onPress} hitSlop={6} pressScale={0.94} style={[styles.tag, { borderColor: `${category.color}40` }]}>
       <View style={[styles.dot, { backgroundColor: category.color }]} />
-      <AppText variant="caption" color={readableAccent(category.color)} style={{ fontSize: 11 }}>{category.name}</AppText>
+      <AppText variant="caption" color={readableAccent(category.color)} style={{ fontSize: 12 }}>{category.name}</AppText>
     </Touchable>
   );
 }
@@ -88,7 +88,7 @@ const styles = StyleSheet.create({
   numeral: { fontFamily: fonts.serifItalic, fontSize: 15, lineHeight: 19, letterSpacing: 0.2 },
   metaDot: { width: 3, height: 3, borderRadius: 2, backgroundColor: colors.lineStrong },
   date: { flexShrink: 1 },
-  badge: { fontSize: 10, lineHeight: 13, letterSpacing: 1 },
+  badge: { fontSize: 12, lineHeight: 13, letterSpacing: 0.2 },
   title: { marginTop: space.sm, fontSize: 23, lineHeight: 29 },
   excerpt: { marginTop: 6, fontSize: 16.5, lineHeight: 26 },
   byline: { flexDirection: "row", alignItems: "center", gap: space.sm, marginTop: space.md },
