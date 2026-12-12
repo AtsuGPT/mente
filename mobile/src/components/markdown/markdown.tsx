@@ -607,7 +607,7 @@ const styles = StyleSheet.create({
   fullHead: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingHorizontal: space.lg, paddingVertical: space.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   tableClose: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center" },
   imageFrame: { marginBottom: space.lg, borderRadius: radius.md, overflow: "hidden", alignItems: "center", backgroundColor: colors.glass },
-  sideImage: { borderRadius: radius.md, overflow: "hidden", borderWidth: StyleSheet.hairlineWidth, borderColor: "rgba(165,139,247,0.22)", backgroundColor: colors.surface },
+  sideImage: { borderRadius: radius.md, overflow: "hidden", borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, backgroundColor: colors.surface },
   viewer: { flex: 1, backgroundColor: "rgba(0,0,0,0.96)", alignItems: "center", justifyContent: "center" },
   viewerClose: { position: "absolute", top: 60, right: 20 },
   details: { borderWidth: 1, borderColor: colors.line, borderRadius: radius.md, marginBottom: space.lg, backgroundColor: colors.glass },

@@ -262,7 +262,7 @@
       "goal": "CPF: roteamento de modelos e economia de tokens",
       "priority": "alta",
       "class": "complexa",
-      "state": "em-andamento",
+      "state": "concluida",
       "expected": "",
       "deps": [],
       "steps": [
@@ -280,17 +280,17 @@
         },
         {
           "text": "Testes comparativos: modelo único × roteado × classificação local",
-          "done": false
+          "done": true
         },
         {
           "text": "Relatório com ganhos medidos e limitações",
-          "done": false
+          "done": true
         }
       ],
-      "next": "Etapa 4: testes comparativos (3 tarefas × só Opus / roteado / classificador local); precisa do usuário autorizar subagentes e do PC para o Ollama",
+      "next": "Concluída: roteado = 25–37% dos tokens do Opus com mesma qualidade; regras mantidas, --local opcional; roteador corrigido para leitura",
       "blocker": "",
       "created": "2026-12-10T12:20:24Z",
-      "updated": "2026-12-10T13:56:41Z",
+      "updated": "2026-12-12T14:45:25Z",
       "notes": [
         "2026-12-10T12:22:29Z Auditoria + plano em reports/roteamento-auditoria-plano.md; consulta à doc custou 142 mil tokens de subagente",
         "2026-12-10T12:24:52Z Plano aprovado pelo usuário em 2026-12-10; implementação numa sessão nova",

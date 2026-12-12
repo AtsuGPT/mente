@@ -35,3 +35,7 @@ Decisão: identidade do conceito em duas etapas — vetor do título seleciona c
 ### 2026-12-10 — Segurança: versão de sessão no User e fim da leitura de privados pelo admin
 Decisão: coluna `User.sessionVersion` (Int, padrão 0), que vai no token do app (`sv`); "sair" soma 1 e invalida todos os tokens da pessoa. Motivo: o token valia 30 dias e não tinha como ser revogado; tokens antigos, sem `sv`, valem como versão 0, então ninguém é desconectado pela mudança.
 Decisão: o dev da plataforma (admin do .env) deixa de ler ambientes fechados, pensamentos privados e conversas de outras pessoas. Motivo: com só a senha do admin, alguém lia os pensamentos de todo mundo; o admin continua com tudo o que é dele e com as ferramentas da plataforma.
+
+## 2026-12-12 — Roteamento por regras fica; classificador local só sob demanda
+Medido na T-007 (3 tarefas × braços): delegar ao agente roteado gastou 25–37% dos tokens do Opus, com a mesma qualidade; o `--local` (Ollama) não mudou nenhuma escolha e custou até 20 s. Mantemos as regras como padrão; `--local` continua opcional.
+

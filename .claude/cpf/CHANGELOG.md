@@ -2,6 +2,10 @@
 
 Toda mudança no framework (núcleo, hooks, scripts, skills, orçamentos) com o motivo. Mais recente em cima.
 
+## 2026-12-12 — T-007, etapa 4: comparativo medido e roteador corrigido
+- Comparativo real (3 tarefas de leitura/revisão, tokens do harness): só Opus 61–67 mil por tarefa; roteado 15–25 mil (Sonnet/Haiku), mesma qualidade. O classificador local (Ollama) escolheu sempre o mesmo agente que as regras e só acrescentou 0,7–20 s.
+- Correção: pedidos de leitura com "localizar", "resumir", "explicar", "mostrar", "leia" iam para o cpf-implementador (pode editar); agora vão para o cpf-pesquisador. Motivo: menos permissão e modelo mais barato para tarefa só de leitura.
+
 ## 2026-12-10 — Classificador local (Ollama) passa a responder
 - `config.json → routing.localClassifier`: modelo `qwen3` → `qwen3:8b` e espera 8 s → 20 s. `qwen3` vira `qwen3:latest` no Ollama, que não estava instalado no PC (404); a primeira chamada com o modelo frio leva ~10 s.
 - `classifyLocal` envia `think: false`: o qwen3 raciocinava antes de responder (376 tokens, 39 s, sempre estourando o tempo). Sem isso: 2 tokens, 0,6 s, mesma resposta. Modelos sem raciocínio (gemma3) aceitam o parâmetro.
