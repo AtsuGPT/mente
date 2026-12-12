@@ -305,8 +305,8 @@ export default function EditorScreen() {
       <Stack.Screen options={{ title: isNew ? "Novo pensamento" : number ? `Editar · Nº ${formatNumber(number)}` : "Editar" }} />
       <ScrollView contentContainerStyle={[styles.content, container]} keyboardShouldPersistTaps="handled">
         <View style={styles.statusRow}>
-          <AppText variant="label" color={published ? colors.success : colors.warning}>{isNew ? "Novo" : published ? "Publicado" : "Rascunho"}</AppText>
-          <AppText variant="label" color={colors.faint}>{words} palavras · {readingMinutes(content)} min</AppText>
+          <AppText variant="caption" color={published ? colors.success : colors.warning}>{isNew ? "Novo" : published ? "Publicado" : "Rascunho"}</AppText>
+          <AppText variant="caption" color={colors.faint}>{words} palavras · {readingMinutes(content)} min</AppText>
         </View>
 
         <TextField
@@ -326,7 +326,7 @@ export default function EditorScreen() {
         <View style={styles.tabs}>
           {(["write", "preview"] as const).map((t) => (
             <Touchable key={t} onPress={() => setTab(t)} style={[styles.tab, tab === t && styles.tabActive]}>
-              <AppText variant="label" color={tab === t ? colors.text : colors.faint}>{t === "write" ? "Escrever" : "Prévia"}</AppText>
+              <AppText variant="caption" color={tab === t ? colors.text : colors.faint}>{t === "write" ? "Escrever" : "Prévia"}</AppText>
             </Touchable>
           ))}
         </View>

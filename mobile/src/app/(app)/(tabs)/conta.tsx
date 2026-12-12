@@ -57,7 +57,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   if (!rows.length) return null;
   return (
     <View style={{ gap: space.sm }}>
-      <AppText variant="label" color={colors.faint} style={styles.sectionTitle}>{title}</AppText>
+      <AppText variant="caption" color={colors.faint} style={styles.sectionTitle}>{title}</AppText>
       <View style={styles.group}>
         {rows.map((row, i) => (
           <Fragment key={i}>
@@ -132,10 +132,10 @@ export default function EnvironmentTab() {
           <View style={{ flex: 1, gap: 4 }}>
             <AppText variant="title" numberOfLines={2} style={twoColumns ? styles.heroTitleWide : styles.heroTitle}>{environment.name}</AppText>
             <View style={styles.badges}>
-              <View style={styles.badge}><AppText variant="label" color={colors.violet200} style={styles.badgeText}>{ROLE_LABEL[role] ?? role}</AppText></View>
+              <View style={styles.badge}><AppText variant="caption" color={colors.violet200} style={styles.badgeText}>{ROLE_LABEL[role] ?? role}</AppText></View>
               <View style={[styles.badge, styles.badgeNeutral]}>
                 <Icon name={environment.guestAccess ? "globe" : "lock"} size={11} color={colors.muted} />
-                <AppText variant="label" color={colors.muted} style={styles.badgeText} accessibilityLabel={environment.guestAccess ? "Aberto a visitantes" : "Privado: só participantes"}>{environment.guestAccess ? "Aberto a visitantes" : "Só participantes"}</AppText>
+                <AppText variant="caption" color={colors.muted} style={styles.badgeText} accessibilityLabel={environment.guestAccess ? "Aberto a visitantes" : "Privado: só participantes"}>{environment.guestAccess ? "Aberto a visitantes" : "Só participantes"}</AppText>
               </View>
             </View>
           </View>
@@ -183,7 +183,7 @@ export default function EnvironmentTab() {
       {twoColumns ? null : <AccountBlock user={user} baseEnabled={baseEnabled} signOut={signOut} />}
 
       <View style={{ gap: space.sm }}>
-        <AppText variant="label" color={colors.faint} style={styles.sectionTitle}>Conexão</AppText>
+        <AppText variant="caption" color={colors.faint} style={styles.sectionTitle}>Conexão</AppText>
         <View style={[styles.group, styles.connection]}>
           <AppText variant="small" color={colors.faint}>Servidor ({API_SOURCE})</AppText>
           <AppText variant="small" color={colors.muted} selectable>{API_URL}</AppText>
@@ -199,7 +199,7 @@ export default function EnvironmentTab() {
 function AccountBlock({ user, baseEnabled, signOut }: { user: ReturnType<typeof useAuth>["user"]; baseEnabled: boolean; signOut: () => Promise<void> | void }) {
   return (
     <View style={{ gap: space.sm }}>
-      <AppText variant="label" color={colors.faint} style={styles.sectionTitle}>Conta</AppText>
+      <AppText variant="caption" color={colors.faint} style={styles.sectionTitle}>Conta</AppText>
       {user ? (
         <>
           <View style={styles.group}>

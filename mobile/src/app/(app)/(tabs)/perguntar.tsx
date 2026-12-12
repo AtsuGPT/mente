@@ -920,8 +920,8 @@ function Kally() {
         <DashboardButton />
         <Animated.View layout={layoutTransition} style={{ flex: 1 }}>
           <Touchable onPress={goToEnvironments} pressScale={0.98} accessibilityRole="button" accessibilityLabel={`Trocar de ambiente (atual: ${environment.name})`} style={styles.envLink}>
-            <AppText variant="label" color={colors.violet300} numberOfLines={1} style={{ flexShrink: 1 }}>{environment.name}</AppText>
-            <AppText variant="label" color={colors.faint} numberOfLines={1}>· {ROLE_LABEL[role] ?? role}</AppText>
+            <AppText variant="caption" color={colors.violet300} numberOfLines={1} style={{ flexShrink: 1 }}>{environment.name}</AppText>
+            <AppText variant="caption" color={colors.faint} numberOfLines={1}>· {ROLE_LABEL[role] ?? role}</AppText>
             <Icon name="swap" size={12} color={colors.violet300} />
           </Touchable>
           <AppText variant="title" style={styles.headerTitle}>{devOn ? "Kally · dev" : "Kally"}</AppText>
@@ -1160,7 +1160,7 @@ function Kally() {
       <FolderSheet prompt={folderAsk?.prompt ?? null} onClose={() => setFolderAsk(null)} onAnswer={answerFolder} />
 
       <Sheet visible={modeMenu} onClose={() => setModeMenu(false)}>
-            <AppText variant="label" color={colors.faint} style={{ marginBottom: space.sm }}>Ferramentas</AppText>
+            <AppText variant="caption" color={colors.faint} style={{ marginBottom: space.sm }}>Ferramentas</AppText>
             <Touchable onPress={() => afterMenu(() => setPicking(true))} style={styles.modeRow}>
               <Icon name="edit" size={18} color={colors.violet300} />
               <View style={{ flex: 1 }}>
@@ -1249,12 +1249,12 @@ const Bubble = memo(function Bubble({ item, pending, technical, onSaveAnswer, on
       {isUser ? (
         <>
           <LinearGradient colors={gradients.bubble} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[StyleSheet.absoluteFill, styles.userFill]} />
-          <AppText variant="label" color={colors.violet200} style={styles.userLabel}>Você</AppText>
+          <AppText variant="caption" color={colors.violet200} style={styles.userLabel}>Você</AppText>
         </>
       ) : (
         <View style={styles.assistantHead}>
           <KallyMark failed={!!item.failed} />
-          <AppText variant="label" color={item.failed ? colors.danger : colors.faint} numberOfLines={1} style={{ flexShrink: 1 }}>
+          <AppText variant="caption" color={item.failed ? colors.danger : colors.faint} numberOfLines={1} style={{ flexShrink: 1 }}>
             {item.local ? "Mente" : `Kally${item.dev && technical ? " · dev" : ""}${item.model && technical ? ` · ${item.model}` : ""}${item.mode && item.mode !== "chat" && technical ? ` · ${modeLabel(item.mode) ?? item.mode}` : ""}`}
           </AppText>
         </View>
@@ -1354,7 +1354,7 @@ const Bubble = memo(function Bubble({ item, pending, technical, onSaveAnswer, on
       ) : null}
       {internal.length ? (
         <View style={styles.sources}>
-          <AppText variant="label" color={colors.faint}>Do ambiente</AppText>
+          <AppText variant="caption" color={colors.faint}>Do ambiente</AppText>
           {internal.map((source) => (
             <Touchable key={`${source.kind}-${source.slug}`} disabled={source.kind === "conversa" || source.kind === "rascunho"} onPress={() => router.push({ pathname: "/post/[slug]", params: { slug: source.slug } })}>
               <AppText variant="small" color={source.kind === "conversa" || source.kind === "rascunho" ? colors.muted : colors.violet300}>
@@ -1368,7 +1368,7 @@ const Bubble = memo(function Bubble({ item, pending, technical, onSaveAnswer, on
       ) : null}
       {documents.length ? (
         <View style={styles.sources}>
-          <AppText variant="label" color={colors.faint}>Das suas bases</AppText>
+          <AppText variant="caption" color={colors.faint}>Das suas bases</AppText>
           {documents.map((source) => (
             <AppText key={`${source.kind}-${source.slug}`} variant="small" color={colors.muted} onPress={cited ? () => setCite(numberOf(source)) : undefined}>
               {numberMark(source)}
@@ -1380,7 +1380,7 @@ const Bubble = memo(function Bubble({ item, pending, technical, onSaveAnswer, on
       ) : null}
       {external.length ? (
         <View style={styles.sources}>
-          <AppText variant="label" color={colors.faint}>Fontes externas</AppText>
+          <AppText variant="caption" color={colors.faint}>Fontes externas</AppText>
           {external.map((source) => (
             <Touchable key={source.slug} onPress={() => source.url && void Linking.openURL(source.url)} style={styles.link}>
               {cited ? numberMark(source) : <Icon name="globe" size={12} color={colors.violet300} />}

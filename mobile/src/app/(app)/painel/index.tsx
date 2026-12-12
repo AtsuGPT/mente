@@ -100,7 +100,7 @@ export default function AdminPostsScreen() {
                 <Chip key={c.id} label={c.name} dot={c.color} selected={categoria === c.id} onPress={() => setCategoria(categoria === c.id ? undefined : c.id)} />
               ))}
             </ScrollView>
-            <AppText variant="label" color={colors.faint}>{total} {total === 1 ? "pensamento" : "pensamentos"}</AppText>
+            <AppText variant="caption" color={colors.faint}>{total} {total === 1 ? "pensamento" : "pensamentos"}</AppText>
           </View>
         }
         renderItem={({ item }) => {
@@ -110,8 +110,8 @@ export default function AdminPostsScreen() {
               <View style={[styles.edge, { backgroundColor: item.categories[0]?.color ?? colors.lineStrong }]} />
               <View style={{ flex: 1, gap: 2 }}>
                 <View style={{ flexDirection: "row", gap: space.sm, alignItems: "center" }}>
-                  <AppText variant="label" color={colors.faint}>{formatNumber(item.number)}</AppText>
-                  <AppText variant="label" color={s.color}>{s.label}</AppText>
+                  <AppText variant="caption" color={colors.faint}>{formatNumber(item.number)}</AppText>
+                  <AppText variant="caption" color={s.color}>{s.label}</AppText>
                   {item.private ? <Icon name="lock" size={13} color={colors.muted} /> : null}
                 </View>
                 <AppText variant="uiMedium" numberOfLines={2}>{item.title || "Sem título"}</AppText>

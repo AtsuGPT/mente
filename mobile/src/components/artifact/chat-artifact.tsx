@@ -55,7 +55,7 @@ export const ChatArtifact = memo(function ChatArtifact({ body, complete }: { bod
       <View style={styles.frame} accessibilityLabel="Artefato sendo construído">
         <View style={styles.head}>
           <Icon name={info.icon} size={15} color={info.color} />
-          <AppText variant="label" color={colors.faint} style={{ flex: 1 }} numberOfLines={1}>
+          <AppText variant="caption" color={colors.faint} style={{ flex: 1 }} numberOfLines={1}>
             {block.title !== "Artefato" ? `Construindo: ${block.title}` : "Construindo o artefato"}
           </AppText>
           <ActivityIndicator size="small" color={colors.violet300} />
@@ -104,7 +104,7 @@ export const ChatArtifact = memo(function ChatArtifact({ body, complete }: { bod
         <Icon name={info.icon} size={15} color={info.color} />
         <View style={{ flex: 1 }}>
           <AppText variant="uiMedium" numberOfLines={1}>{block.title}</AppText>
-          <AppText variant="label" color={colors.faint}>
+          <AppText variant="caption" color={colors.faint}>
             {info.label}
             {block.category ? ` · ${block.category}` : ""}
           </AppText>

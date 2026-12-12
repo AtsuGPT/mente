@@ -87,7 +87,7 @@ export default function FeedScreen() {
 
             <View style={styles.headingRow}>
               <AppText variant="heading">{selected ? categories.find((c) => c.slug === selected)?.name ?? "Pasta" : "Recentes"}</AppText>
-              {!feed.loading ? <AppText variant="label" color={colors.faint}>{feed.total} {feed.total === 1 ? "pensamento" : "pensamentos"}</AppText> : null}
+              {!feed.loading ? <AppText variant="caption" color={colors.faint}>{feed.total} {feed.total === 1 ? "pensamento" : "pensamentos"}</AppText> : null}
             </View>
 
             {categories.length ? (

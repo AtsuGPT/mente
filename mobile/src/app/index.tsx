@@ -152,7 +152,7 @@ function EnvironmentsScreen() {
         <Animated.View entering={appear.fade} style={styles.brandRow}>
           <ConvergenceSymbol size={wide ? 150 : 104} />
           <View style={{ flex: 1 }}>
-            <AppText variant="label" color={colors.violet300}>Plataforma de ambientes</AppText>
+            <AppText variant="caption" color={colors.violet300}>Plataforma de ambientes</AppText>
             <AppText variant="hero" style={[{ marginTop: 2 }, wide && styles.heroWide]}>
               <AppText variant="hero" style={[{ fontFamily: fonts.serifItalic, color: colors.violet200 }, wide && styles.heroWide]}>Mente</AppText>
             </AppText>
@@ -269,11 +269,11 @@ function EnvironmentTile({ env, index, last, busy, onPress }: { env: Environment
           </View>
           {env.description ? <AppText variant="small" color={colors.muted} numberOfLines={2}>{env.description}</AppText> : null}
           <View style={styles.meta}>
-            <View style={styles.rolePill}><AppText variant="label" color={colors.violet200} style={{ fontSize: 11, letterSpacing: 1 }}>{ROLE_LABEL[env.role] ?? env.role}</AppText></View>
+            <View style={styles.rolePill}><AppText variant="caption" color={colors.violet200} style={{ fontSize: 11, letterSpacing: 1 }}>{ROLE_LABEL[env.role] ?? env.role}</AppText></View>
             <AppText variant="small" color={colors.faint}>
               {env.stats.posts} {env.stats.posts === 1 ? "pensamento" : "pensamentos"} · {env.stats.members} {env.stats.members === 1 ? "pessoa" : "pessoas"}
             </AppText>
-            {env.archivedAt ? <AppText variant="label" color={colors.warning} style={{ fontSize: 11, letterSpacing: 1 }}>Arquivado</AppText> : null}
+            {env.archivedAt ? <AppText variant="caption" color={colors.warning} style={{ fontSize: 11, letterSpacing: 1 }}>Arquivado</AppText> : null}
           </View>
         </View>
         {/* Abrindo (o servidor pode demorar): a seta dá lugar a um indicador, com troca cruzada. */}

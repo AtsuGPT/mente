@@ -13,7 +13,7 @@ export function CategoryTag({ category, onPress }: { category: Category; onPress
   return (
     <Touchable onPress={onPress} disabled={!onPress} hitSlop={6} pressScale={0.94} style={[styles.tag, { borderColor: `${category.color}40` }]}>
       <View style={[styles.dot, { backgroundColor: category.color }]} />
-      <AppText variant="label" color={readableAccent(category.color)} style={{ fontSize: 11 }}>{category.name}</AppText>
+      <AppText variant="caption" color={readableAccent(category.color)} style={{ fontSize: 11 }}>{category.name}</AppText>
     </Touchable>
   );
 }

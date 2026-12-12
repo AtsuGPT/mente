@@ -93,7 +93,7 @@ export function ProvaBlock({ source }: { source: string }) {
   if (phase === "intro") {
     return (
       <View style={styles.box} accessibilityLabel={`${title}: prova com ${questions.length} questões`}>
-        <AppText variant="label" color={colors.violet300}>Prova</AppText>
+        <AppText variant="caption" color={colors.violet300}>Prova</AppText>
         <AppText variant="body" style={styles.title}>{title}</AppText>
         <AppText variant="small" color={colors.muted}>{`${questions.length} questões${minutes ? ` · ${minutes} minutos` : ""} · versão ${version}`}</AppText>
         {notice ? <AppText variant="small" color={colors.warning}>{notice}</AppText> : null}
@@ -116,12 +116,12 @@ export function ProvaBlock({ source }: { source: string }) {
     return (
       <View style={styles.wrap}>
         <View style={styles.bar}>
-          <AppText variant="label" color={colors.violet300}>{`${title} · versão ${version}`}</AppText>
+          <AppText variant="caption" color={colors.violet300}>{`${title} · versão ${version}`}</AppText>
           <AppText variant="small" color={minutes && left < 60 ? colors.warning : colors.muted}>{`${answered} de ${items.length}${minutes ? ` · ${mm}:${ss}` : ""}`}</AppText>
         </View>
         {items.map((it, qi) => (
           <View key={qi} style={styles.question}>
-            <AppText variant="label" color={colors.faint}>{`Questão ${qi + 1}`}</AppText>
+            <AppText variant="caption" color={colors.faint}>{`Questão ${qi + 1}`}</AppText>
             <AppText variant="body" style={styles.title}>{it.q.prompt}</AppText>
             <View style={{ gap: space.xs }}>
               {it.order.map((oi, pos) => {
@@ -158,7 +158,7 @@ export function ProvaBlock({ source }: { source: string }) {
           <AppText variant="small" color={colors.text}>Fazer de novo (versão nova)</AppText>
         </Touchable>
       </View>
-      <AppText variant="label" color={colors.faint}>Gabarito</AppText>
+      <AppText variant="caption" color={colors.faint}>Gabarito</AppText>
       {items.map((it, qi) => {
         const pos = picked[qi];
         const rightPos = it.order.findIndex((oi) => it.q.options[oi].right);

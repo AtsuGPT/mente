@@ -282,7 +282,7 @@ function ArtifactPage({ id }: { id: string }) {
 
       {panel === "code" ? (
         <View style={styles.panel}>
-          <AppText variant="label" color={colors.faint}>Código ({artifact.format === "markdown" ? "Markdown" : "HTML, CSS e JavaScript"}) · a prévia acima acompanha</AppText>
+          <AppText variant="caption" color={colors.faint}>Código ({artifact.format === "markdown" ? "Markdown" : "HTML, CSS e JavaScript"}) · a prévia acima acompanha</AppText>
           <CodeEditor value={code} onChange={setCode} />
           <TextField value={note} onChangeText={setNote} placeholder="O que mudou (opcional)" />
           <View style={styles.row}>
@@ -399,7 +399,7 @@ function NewArtifact() {
       <View style={styles.frame}>
         <ArtifactPreview source={preview} format={format} maxHeight={480} />
       </View>
-      <AppText variant="label" color={colors.faint}>Código</AppText>
+      <AppText variant="caption" color={colors.faint}>Código</AppText>
       <CodeEditor value={code} onChange={setCode} />
       <Button label="Salvar na biblioteca" icon="check" onPress={save} loading={saving} disabled={!title.trim() || !code.trim()} />
     </ScrollView>

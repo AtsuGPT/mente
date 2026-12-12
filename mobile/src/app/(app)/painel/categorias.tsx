@@ -99,7 +99,7 @@ export default function AdminCategoriesScreen() {
               <AppText variant="uiMedium">{category.name}</AppText>
               <AppText variant="small" color={colors.faint}>/{category.slug} · posição {category.position}</AppText>
             </View>
-            <AppText variant="label" color={colors.faint}>{category.count}</AppText>
+            <AppText variant="caption" color={colors.faint}>{category.count}</AppText>
           </Touchable>
           {editing === category.id ? renderForm() : null}
         </View>
@@ -120,7 +120,7 @@ export default function AdminCategoriesScreen() {
         <TextField label="Endereço" value={draft.slug} error={err("slug")} autoCapitalize="none" maxLength={120} onChangeText={(slug) => setDraft((d) => ({ ...d, slug }))} />
         <TextField label="Descrição" value={draft.description} error={err("description")} multiline maxLength={280} onChangeText={(description) => setDraft((d) => ({ ...d, description }))} />
         <View style={{ gap: space.sm }}>
-          <AppText variant="label" color={colors.muted}>Tom da pasta</AppText>
+          <AppText variant="caption" color={colors.muted}>Tom da pasta</AppText>
           <View style={styles.tones}>
             {FOLDER_TONES.map((tone) => (
               <Touchable
@@ -150,7 +150,7 @@ export default function AdminCategoriesScreen() {
         {validColor ? (
           <View style={styles.preview}>
             <View style={[styles.swatch, { backgroundColor: draft.color }]} />
-            <AppText variant="label" color={readableAccent(draft.color)}>{draft.name || "Prévia"}</AppText>
+            <AppText variant="caption" color={readableAccent(draft.color)}>{draft.name || "Prévia"}</AppText>
             <AppText variant="small" color={colors.faint}>contraste {contrastRatio(draft.color, colors.bg).toFixed(1)}:1 · texto ajustado {contrastRatio(readableAccent(draft.color), colors.bg).toFixed(1)}:1</AppText>
           </View>
         ) : null}

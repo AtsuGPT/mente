@@ -62,7 +62,7 @@ export function FolderStudy({ category, topics, conversations }: { category: Cat
           {review ? (
             <Touchable onPress={() => openKally({ topico: review.title })} style={styles.review} accessibilityLabel={`Revisar ${review.title}`}>
               <View style={styles.cal}>
-                <AppText variant="label" color={colors.warning} style={{ fontSize: 10 }}>{new Date(review.nextReviewAt!).getTime() <= Date.now() ? "Hoje" : "Em breve"}</AppText>
+                <AppText variant="caption" color={colors.warning} style={{ fontSize: 10 }}>{new Date(review.nextReviewAt!).getTime() <= Date.now() ? "Hoje" : "Em breve"}</AppText>
                 <Icon name="clock" size={18} color={colors.text} />
               </View>
               <View style={{ flex: 1 }}>
@@ -75,7 +75,7 @@ export function FolderStudy({ category, topics, conversations }: { category: Cat
           ) : null}
 
           <View style={styles.sect}>
-            <AppText variant="label" color={colors.faint}>Tópicos</AppText>
+            <AppText variant="caption" color={colors.faint}>Tópicos</AppText>
             <AppText variant="small" color={colors.faint}>{topics.length} · toque para ver onde ainda erra</AppText>
           </View>
           <Animated.View layout={LinearTransition} style={styles.list}>
@@ -99,7 +99,7 @@ export function FolderStudy({ category, topics, conversations }: { category: Cat
                   </Touchable>
                   {isOpen ? (
                     <View style={styles.openArea}>
-                      <AppText variant="label" color={colors.faint} style={{ fontSize: 11 }}>Onde ainda erra</AppText>
+                      <AppText variant="caption" color={colors.faint} style={{ fontSize: 11 }}>Onde ainda erra</AppText>
                       {(t.weakPoints.length ? t.weakPoints : [t.quizzes ? "Nenhum erro recente" : "Ainda sem quiz: faça um para medir o domínio"]).map((w, j) => (
                         <View key={j} style={styles.weak}>
                           <AppText variant="small" color={colors.muted}>{w}</AppText>
@@ -130,7 +130,7 @@ export function FolderStudy({ category, topics, conversations }: { category: Cat
       {conversations.length ? (
         <>
           <View style={styles.sect}>
-            <AppText variant="label" color={colors.faint}>Suas conversas</AppText>
+            <AppText variant="caption" color={colors.faint}>Suas conversas</AppText>
             <AppText variant="small" color={colors.faint}>só você vê</AppText>
           </View>
           <View style={styles.list}>

@@ -58,7 +58,7 @@ export function ThoughtAssistant({ slug, revision }: { slug: string; revision: s
 
   return (
     <View style={styles.box}>
-      <AppText variant="label" color={colors.violet300}>Leitura assistida · Kally</AppText>
+      <AppText variant="caption" color={colors.violet300}>Leitura assistida · Kally</AppText>
       <AppText variant="heading" style={{ marginTop: space.xs }}>Explore este pensamento</AppText>
       <View style={styles.actions}>
         {actions.map((action) => (
@@ -69,7 +69,7 @@ export function ThoughtAssistant({ slug, revision }: { slug: string; revision: s
       {error ? <AppText variant="small" color={colors.danger} style={{ marginTop: space.md }}>{error}</AppText> : null}
       {text ? (
         <Animated.View entering={enter.fade} layout={layoutTransition} style={styles.result}>
-          <AppText variant="label" color={colors.violet300} style={{ marginBottom: space.sm }}>
+          <AppText variant="caption" color={colors.violet300} style={{ marginBottom: space.sm }}>
             {actions.find((a) => a.mode === selected)?.label} · {status === "reading" ? "gerando" : "pronto"}
           </AppText>
           <Markdown>{text}</Markdown>

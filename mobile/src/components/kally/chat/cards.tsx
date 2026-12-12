@@ -103,7 +103,7 @@ export function DraftCard({ draft, pending }: { draft: { title: string; content:
   return (
     <View style={styles.card}>
       <View style={styles.cardRow}>
-        <AppText variant="label" color={colors.violet300} style={{ flex: 1 }}>Prévia do pensamento</AppText>
+        <AppText variant="caption" color={colors.violet300} style={{ flex: 1 }}>Prévia do pensamento</AppText>
         {!pending && !busy && stage !== "confirm" ? (
           <IconButton name={editing ? "check" : "edit"} label={editing ? "Concluir edição" : "Editar prévia"} color={colors.violet300} onPress={() => setStage(editing ? "preview" : "editing")} />
         ) : null}
@@ -217,12 +217,12 @@ export function ReviewCard({ review, source }: { review: KallyReview; source?: s
 
   return (
     <View style={[styles.card, { gap: space.sm }]}>
-      <AppText variant="label" color={colors.violet300}>Sugestões · marque as que quiser aplicar</AppText>
+      <AppText variant="caption" color={colors.violet300}>Sugestões · marque as que quiser aplicar</AppText>
       {review.sugestoes.map((s, i) => (
         <Touchable key={i} onPress={() => s.sugestao && toggle(i)} style={styles.suggestion}>
           <View style={[styles.check, selected.includes(i) && styles.checkOn, !s.sugestao && { opacity: 0.3 }]}>{selected.includes(i) ? <Icon name="check" size={14} color="#FFFFFF" strokeWidth={2.4} /> : null}</View>
           <View style={{ flex: 1, gap: 2 }}>
-            <AppText variant="label" color={colors.faint}>{s.tipo}</AppText>
+            <AppText variant="caption" color={colors.faint}>{s.tipo}</AppText>
             <AppText variant="small" color={colors.danger} style={{ textDecorationLine: s.sugestao ? "line-through" : "none" }}>“{s.trecho}”</AppText>
             {s.sugestao ? <AppText variant="small" color={colors.success ?? colors.violet200}>“{s.sugestao}”</AppText> : null}
             <AppText variant="small" color={colors.muted}>{s.motivo}</AppText>

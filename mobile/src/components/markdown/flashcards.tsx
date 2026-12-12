@@ -70,7 +70,7 @@ export function FlashcardsBlock({ source }: { source: string }) {
     <View style={styles.wrap} accessibilityLabel={`Flashcards: ${all.length} cartões`}>
       {!done ? (
         <>
-          <AppText variant="label" color={colors.violet300}>{`Cartão ${at + 1} de ${deck.length}`}</AppText>
+          <AppText variant="caption" color={colors.violet300}>{`Cartão ${at + 1} de ${deck.length}`}</AppText>
           <Touchable
             onPress={() => setFlipped((f) => !f)}
             pressScale={0.98}

@@ -27,7 +27,7 @@ export default function AboutScreen() {
 
   return (
     <ScrollView contentContainerStyle={[{ padding: space.xl, paddingBottom: space.xxxl }, container]}>
-      <AppText variant="label" color={colors.violet300}>{about.title}</AppText>
+      <AppText variant="caption" color={colors.violet300}>{about.title}</AppText>
       <AppText variant="display" style={{ marginTop: space.md, fontSize: 32, lineHeight: 38 }}>{about.lead}</AppText>
       {about.paragraphs.map((paragraph) => (
         <AppText key={paragraph} variant="body" style={{ marginTop: space.lg }}>{paragraph}</AppText>

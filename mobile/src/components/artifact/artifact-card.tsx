@@ -24,7 +24,7 @@ export function ArtifactCard({ item, onToggleFavorite }: { item: Card; onToggleF
           <Icon name={info.icon} size={18} color={info.color} />
         </View>
         <View style={{ flex: 1, gap: 2 }}>
-          <AppText variant="label" color={colors.faint}>
+          <AppText variant="caption" color={colors.faint}>
             {info.label}
             {item.category ? ` · ${item.category}` : ""}
           </AppText>

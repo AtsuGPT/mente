@@ -130,7 +130,7 @@ export function QuizBlock({ source }: { source: string }) {
         const choice = picked[qi];
         return (
           <View key={qi} style={styles.question}>
-            <AppText variant="label" color={colors.violet300}>{`Pergunta ${qi + 1} de ${questions.length}`}</AppText>
+            <AppText variant="caption" color={colors.violet300}>{`Pergunta ${qi + 1} de ${questions.length}`}</AppText>
             <AppText variant="body" style={styles.prompt}><Inline text={q.prompt} /></AppText>
             <View style={styles.options}>
               {q.options.map((o, oi) => {

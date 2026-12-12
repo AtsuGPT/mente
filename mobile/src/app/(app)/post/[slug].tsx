@@ -118,7 +118,7 @@ export default function PostScreen() {
                 {related.map((item) => (
                   <Touchable key={item.id} onPress={() => router.push({ pathname: "/post/[slug]", params: { slug: item.slug } })} style={styles.related}>
                     <AppText variant="title" style={{ flex: 1, fontSize: 20, lineHeight: 26 }}>{item.title}</AppText>
-                    <AppText variant="label" color={colors.faint}>{formatDateShort(item.publishedAt)}</AppText>
+                    <AppText variant="caption" color={colors.faint}>{formatDateShort(item.publishedAt)}</AppText>
                   </Touchable>
                 ))}
               </Animated.View>

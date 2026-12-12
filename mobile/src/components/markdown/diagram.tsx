@@ -31,7 +31,7 @@ export const Diagram = memo(function Diagram({ source, complete = true }: { sour
       <View style={styles.frame} accessibilityLabel="Diagrama sendo escrito">
         <View style={styles.head}>
           <Icon name="flow" size={15} color={colors.violet300} />
-          <AppText variant="label" color={colors.faint} style={{ flex: 1 }}>Diagrama</AppText>
+          <AppText variant="caption" color={colors.faint} style={{ flex: 1 }}>Diagrama</AppText>
           <ActivityIndicator size="small" color={colors.violet300} />
         </View>
         <AppText style={styles.pending} numberOfLines={4}>{source.split("\n").slice(-4).join("\n")}</AppText>
@@ -46,7 +46,7 @@ export const Diagram = memo(function Diagram({ source, complete = true }: { sour
     <Animated.View layout={layoutTransition} style={styles.frame}>
       <View style={styles.head}>
         <Icon name="flow" size={15} color={failed ? colors.danger : colors.violet300} />
-        <AppText variant="label" color={colors.faint} style={{ flex: 1 }}>{failed ? "Diagrama (não desenhado)" : "Diagrama"}</AppText>
+        <AppText variant="caption" color={colors.faint} style={{ flex: 1 }}>{failed ? "Diagrama (não desenhado)" : "Diagrama"}</AppText>
         <Touchable accessibilityLabel={showCode ? "Esconder o código do diagrama" : "Ver o código do diagrama"} onPress={() => setShowCode((v) => !v)} hitSlop={8} style={[styles.action, showCode && styles.actionOn]}>
           <AppText variant="small" color={showCode ? colors.violet200 : colors.muted}>Código</AppText>
         </Touchable>

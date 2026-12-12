@@ -52,7 +52,7 @@ export default function CategoryScreen() {
   const materials = (
     <View style={{ gap: space.sm }}>
       <View style={styles.sect}>
-        <AppText variant="label" color={colors.faint}>Materiais</AppText>
+        <AppText variant="caption" color={colors.faint}>Materiais</AppText>
         {!feed.loading ? <AppText variant="small" color={colors.faint}>{feed.total} {feed.total === 1 ? "pensamento" : "pensamentos"}</AppText> : null}
       </View>
       {feed.loading ? (
@@ -90,7 +90,7 @@ export default function CategoryScreen() {
           <LinearGradient colors={[`${category.color}33`, `${category.color}00`]} start={{ x: 0, y: 0 }} end={{ x: 0.55, y: 0.9 }} style={StyleSheet.absoluteFill} pointerEvents="none" />
           <GlassIcon name="pastas" size={split ? 120 : 76} />
           <View style={{ flex: 1, minWidth: 0, gap: space.sm }}>
-            <AppText variant="label" color={accent}>Pasta</AppText>
+            <AppText variant="caption" color={accent}>Pasta</AppText>
             <AppText variant="display" numberOfLines={2} style={split ? styles.titleWide : styles.title}>{category.name}</AppText>
             {category.description ? <AppText variant="body" color={colors.muted}>{category.description}</AppText> : null}
             <View style={styles.stats}>

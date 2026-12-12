@@ -79,7 +79,7 @@ export default function MembersScreen() {
                 <AppText variant="uiMedium" numberOfLines={1}>{member.user.displayName}</AppText>
                 <AppText variant="small" color={colors.faint}>{formatHandle(member.user.username)} · desde {formatDateShort(member.createdAt)}</AppText>
               </View>
-              <View style={styles.rolePill}><AppText variant="label" color={colors.violet200} style={{ fontSize: 11, letterSpacing: 1 }}>{ROLE_LABEL[member.role]}</AppText></View>
+              <View style={styles.rolePill}><AppText variant="caption" color={colors.violet200} style={{ fontSize: 11, letterSpacing: 1 }}>{ROLE_LABEL[member.role]}</AppText></View>
               {editable ? <Icon name={expanded ? "close" : "edit"} size={16} color={colors.faint} /> : null}
             </Touchable>
 
@@ -96,7 +96,7 @@ export default function MembersScreen() {
                       <AppText>{flag.label}</AppText>
                       {flag.key === "canSeePrivate" && member.permissions.manageContent ? <AppText variant="small" color={colors.faint}>Sempre, para quem gerencia todo o conteúdo</AppText> : null}
                     </View>
-                    {member[flag.key] !== null ? <AppText variant="label" color={colors.violet300} style={{ fontSize: 11, letterSpacing: 1 }}>Ajustado</AppText> : null}
+                    {member[flag.key] !== null ? <AppText variant="caption" color={colors.violet300} style={{ fontSize: 11, letterSpacing: 1 }}>Ajustado</AppText> : null}
                     <Switch
                       value={member.permissions[flag.perm]}
                       disabled={flag.key === "canSeePrivate" && member.permissions.manageContent}
@@ -192,7 +192,7 @@ function InvitesSection({ invites, assignable, onChange }: { invites: Invite[]; 
               <AppText variant="small" color={colors.faint}>
                 {ROLE_LABEL[invite.role]} · {invite.uses}/{invite.maxUses ?? "∞"} usos{invite.expiresAt ? ` · até ${formatDateShort(invite.expiresAt)}` : ""}
               </AppText>
-              <AppText variant="label" color={status.color} style={{ fontSize: 11, letterSpacing: 1 }}>{status.text}</AppText>
+              <AppText variant="caption" color={status.color} style={{ fontSize: 11, letterSpacing: 1 }}>{status.text}</AppText>
             </View>
             {active ? (
               <>

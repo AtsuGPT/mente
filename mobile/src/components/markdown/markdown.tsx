@@ -382,7 +382,7 @@ function Block({ token, depth, index }: { token: Token; depth: number; index: nu
         <View style={styles.codeBlock}>
           {lang ? (
             <View style={styles.codeHead}>
-              <AppText variant="label" color={colors.faint} style={styles.codeLang}>{lang}</AppText>
+              <AppText variant="caption" color={colors.faint} style={styles.codeLang}>{lang}</AppText>
             </View>
           ) : null}
           <ScrollView horizontal contentContainerStyle={{ padding: space.md }}>
