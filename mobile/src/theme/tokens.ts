@@ -20,8 +20,9 @@ export const NEUTRALS = {
     surfaceRaised: "#131217",
     surfacePressed: "#1C1A22",
     glass: "rgba(14,13,18,0.88)",
-    line: "#1C1A22",
-    lineStrong: "#2A2732",
+    line: "#242129",
+    lineStrong: "#34303D",
+    lineControl: "#615C70",
     text: "#F2EFFA",
     muted: "#AAA4BF",
     faint: "#867FA1",
@@ -35,8 +36,9 @@ export const NEUTRALS = {
     surfaceRaised: "#222029",
     surfacePressed: "#2A2832",
     glass: "rgba(26,25,32,0.9)",
-    line: "#2A2732",
-    lineStrong: "#37333F",
+    line: "#2E2B36",
+    lineStrong: "#403B4A",
+    lineControl: "#6A6578",
     text: "#EEEBF5",
     muted: "#A9A3BB",
     faint: "#8E88A5",
@@ -78,6 +80,8 @@ export const colors = {
 
   line: N.line,
   lineStrong: N.lineStrong,
+  /** Borda de campo, chip e botão secundário: ~3:1 contra o fundo (o mínimo para enxergar o contorno de um controle). */
+  lineControl: N.lineControl,
 
   /** Escala da cor de destaque (o nome "violet" ficou da v3; o tom segue a escolha da pessoa). */
   violet950: A[950],
@@ -99,7 +103,21 @@ export const colors = {
   danger: "#F2777A",
   dangerSoft: "#2A1013",
   success: "#8FDDB0",
+  successSoft: "#0F2419",
   warning: "#E8C07D",
+  warningSoft: "#2A2010",
+};
+
+/**
+ * Papéis de texto e de destaque (caderno de estudo, 12/12/2026). Telas novas usam estes nomes em vez de violet*:
+ * o destaque fica para a ação principal, a seleção e a Kally; o resto é neutro.
+ */
+export const ink = {
+  text: colors.text,
+  muted: colors.muted,
+  faint: colors.faint,
+  accent: colors.violet300,
+  onAccent: "#FFFFFF",
 };
 
 export const accent = {
@@ -167,17 +185,22 @@ export const type = {
   hero: { fontFamily: fonts.serifMedium, fontSize: 34, lineHeight: 39, letterSpacing: -0.8 },
   display: { fontFamily: fonts.serif, fontSize: 40, lineHeight: 44, letterSpacing: -0.8 },
   title: { fontFamily: fonts.serifMedium, fontSize: 26, lineHeight: 32, letterSpacing: -0.4 },
-  heading: { fontFamily: fonts.sansSemibold, fontSize: 17, lineHeight: 22, letterSpacing: -0.1 },
+  heading: { fontFamily: fonts.sansSemibold, fontSize: 19, lineHeight: 24, letterSpacing: -0.2 },
   body: { fontFamily: fonts.serif, fontSize: 17, lineHeight: 27 },
   ui: { fontFamily: fonts.sans, fontSize: 15, lineHeight: 21 },
   uiMedium: { fontFamily: fonts.sansMedium, fontSize: 15, lineHeight: 21 },
   small: { fontFamily: fonts.sans, fontSize: 13, lineHeight: 18 },
   label: { fontFamily: fonts.sansMedium, fontSize: 11.5, lineHeight: 15, letterSpacing: 1.2, textTransform: "uppercase" as const },
+  /** Rótulo de seção sem caixa alta (substitui label nas telas, aos poucos); 12 px é o menor tamanho de texto. */
+  caption: { fontFamily: fonts.sansMedium, fontSize: 12.5, lineHeight: 17, letterSpacing: 0.1 },
 } as const;
 
-export const space = { xxs: 2, xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32, xxxl: 48 } as const;
+export const space = { xxs: 2, xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32, xxxl: 48, huge: 64 } as const;
 
-export const radius = { sm: 8, md: 12, lg: 18, xl: 24, pill: 999 } as const;
+export const radius = { xs: 4, sm: 8, md: 14, lg: 22, xl: 24, pill: 999 } as const;
+
+/** Área mínima de toque (44 pt): controles menores ganham hitSlop até chegar nela. */
+export const hit = 44;
 
 /**
  * Elevação. Sobre preto, sombra não aparece: a profundidade vem da superfície mais clara e do

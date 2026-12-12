@@ -345,6 +345,42 @@
       "blocker": "",
       "created": "2026-12-10T13:16:13Z",
       "updated": "2026-12-11T00:19:25Z"
+    },
+    {
+      "id": "T-009",
+      "title": "Visual: caderno de estudo noturno (refatoração do design system)",
+      "goal": "Tirar a cara de IA: roxo só como destaque, hierarquia tipográfica, bordas visíveis, tokens únicos",
+      "priority": "alta",
+      "class": "complexa",
+      "state": "pendente",
+      "expected": "Tokens semânticos aplicados em P0/P1/P2, cada lote publicado e com capturas",
+      "deps": [],
+      "steps": [
+        {
+          "text": "P0: tokens, tipo, raios, toque",
+          "done": false
+        },
+        {
+          "text": "P1: primitives, surface/sheet/alert, navegação, duplicados",
+          "done": false
+        },
+        {
+          "text": "P2a: feed, estudos, espaço/painel da Kally",
+          "done": false
+        },
+        {
+          "text": "P2b: perguntar e chat da Kally",
+          "done": false
+        },
+        {
+          "text": "P2c: conta, configurações, editor (estados) e textos soltos",
+          "done": false
+        }
+      ],
+      "next": "P0",
+      "blocker": "",
+      "created": "2026-12-12T12:41:58Z",
+      "updated": "2026-12-12T12:41:58Z"
     }
   ]
 }
