@@ -63,7 +63,7 @@ export function AnswerSheet({ visible, value, onClose, onSave }: { visible: bool
       <AppText variant="title">Modo aprofundado</AppText>
       <AppText variant="small" color={colors.faint}>Escolha quem responde e quanto a Kally se aprofunda.</AppText>
       <ScrollView style={{ maxHeight: Math.max(260, Math.round(height * 0.55)) }} contentContainerStyle={{ gap: space.sm, paddingBottom: space.sm }} showsVerticalScrollIndicator keyboardShouldPersistTaps="handled">
-      <AppText variant="label" color={colors.faint} style={{ marginTop: space.sm }}>Modelo</AppText>
+      <AppText variant="caption" color={colors.faint} style={{ marginTop: space.sm }}>Modelo</AppText>
       {(Object.keys(MODEL_LABEL) as AnswerConfig["model"][]).map((m) => (
         <Touchable key={m} onPress={() => setForm({ ...form, model: m })} style={[styles.modeRow, form.model === m && styles.modeRowOn]}>
           <View style={{ flex: 1 }}>
@@ -72,7 +72,7 @@ export function AnswerSheet({ visible, value, onClose, onSave }: { visible: bool
           </View>
         </Touchable>
       ))}
-      <AppText variant="label" color={colors.faint} style={{ marginTop: space.sm }}>Esforço</AppText>
+      <AppText variant="caption" color={colors.faint} style={{ marginTop: space.sm }}>Esforço</AppText>
       <AppText variant="small" color={colors.faint}>No Aprofundado e no Máximo, a conversa é salva automaticamente no seu histórico.</AppText>
       {(Object.keys(EFFORT_LABEL) as AnswerConfig["effort"][]).map((e) => (
         <Touchable key={e} onPress={() => setForm({ ...form, effort: e })} style={[styles.modeRow, form.effort === e && styles.modeRowOn]}>

@@ -116,14 +116,14 @@ export default function ArtifactsScreen() {
             </ScrollView>
             {categories.length ? (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingHorizontal: gutter }} style={{ marginHorizontal: -gutter }}>
-                <AppText variant="label" color={colors.faint} style={styles.folderLabel}>Pastas</AppText>
+                <AppText variant="caption" color={colors.faint} style={styles.folderLabel}>Pastas</AppText>
                 {categories.map((c) => (
                   <Chip key={c.name} label={c.name} count={c.count} selected={category === c.name} onPress={() => setCategory(category === c.name ? undefined : c.name)} />
                 ))}
               </ScrollView>
             ) : null}
             {!loading ? (
-              <AppText variant="label" color={colors.faint}>
+              <AppText variant="caption" color={colors.faint}>
                 {items.length} {items.length === 1 ? "artefato" : "artefatos"}
               </AppText>
             ) : null}
@@ -167,7 +167,7 @@ export default function ArtifactsScreen() {
 const styles = StyleSheet.create({
   actions: { flexDirection: "row", gap: space.sm },
   folderLabel: { alignSelf: "center", marginRight: space.xs },
-  skeleton: { height: 120, borderRadius: radius.lg },
+  skeleton: { height: 120, borderRadius: radius.md },
   empty: { alignItems: "center", gap: space.sm, paddingVertical: space.xxl, paddingHorizontal: space.lg },
   fab: { position: "absolute", width: 56, height: 56, borderRadius: radius.pill, alignItems: "center", justifyContent: "center", backgroundColor: colors.violet600, borderWidth: 1, borderColor: alpha(colors.violet300, 0.32) },
 });

@@ -382,7 +382,7 @@ function Block({ token, depth, index }: { token: Token; depth: number; index: nu
         <View style={styles.codeBlock}>
           {lang ? (
             <View style={styles.codeHead}>
-              <AppText variant="label" color={colors.faint} style={styles.codeLang}>{lang}</AppText>
+              <AppText variant="caption" color={colors.faint} style={styles.codeLang}>{lang}</AppText>
             </View>
           ) : null}
           <ScrollView horizontal contentContainerStyle={{ padding: space.md }}>
@@ -578,12 +578,12 @@ const styles = StyleSheet.create({
   h3: { fontFamily: fonts.sansSemibold, fontSize: 17, lineHeight: 23, marginTop: space.lg, marginBottom: space.sm, color: colors.text },
   link: { color: colors.violet300, textDecorationLine: "underline", textDecorationColor: colors.violet700 },
   // Marcador [n]: pequeno, violeta (o roxo marca o que é tocável), sobe um pouco da linha.
-  cite: { fontFamily: fonts.sansSemibold, fontSize: 11, lineHeight: 15, color: colors.violet300, backgroundColor: colors.violet900, borderRadius: 4, overflow: "hidden" },
+  cite: { fontFamily: fonts.sansSemibold, fontSize: 12, lineHeight: 15, color: colors.violet300, backgroundColor: colors.violet900, borderRadius: 4, overflow: "hidden" },
   citeOn: { color: "#FFFFFF", backgroundColor: colors.violet600 },
   codespan: { fontFamily: mono, fontSize: 14, color: colors.violet200, backgroundColor: colors.violet950 },
-  codeBlock: { backgroundColor: "#07060A", borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong, marginBottom: space.lg, overflow: "hidden" },
+  codeBlock: { backgroundColor: "#07060A", borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong, marginBottom: space.lg, overflow: "hidden" },
   codeHead: { paddingHorizontal: space.md, paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line, backgroundColor: colors.surface },
-  codeLang: { fontSize: 10.5, lineHeight: 14, letterSpacing: 1 },
+  codeLang: { fontSize: 12, lineHeight: 14, letterSpacing: 0.2 },
   codeText: { fontFamily: mono, fontSize: 13, lineHeight: 20, color: colors.violet200 },
   quote: { borderLeftWidth: 2, borderLeftColor: colors.violet600, paddingLeft: space.lg, marginBottom: space.lg, opacity: 0.92 },
   list: { marginBottom: space.lg, gap: space.xs },
@@ -607,9 +607,9 @@ const styles = StyleSheet.create({
   fullHead: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingHorizontal: space.lg, paddingVertical: space.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   tableClose: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center" },
   imageFrame: { marginBottom: space.lg, borderRadius: radius.md, overflow: "hidden", alignItems: "center", backgroundColor: colors.glass },
-  sideImage: { borderRadius: radius.lg, overflow: "hidden", borderWidth: StyleSheet.hairlineWidth, borderColor: "rgba(165,139,247,0.22)", backgroundColor: colors.surface },
+  sideImage: { borderRadius: radius.md, overflow: "hidden", borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, backgroundColor: colors.surface },
   viewer: { flex: 1, backgroundColor: "rgba(0,0,0,0.96)", alignItems: "center", justifyContent: "center" },
   viewerClose: { position: "absolute", top: 60, right: 20 },
-  details: { borderWidth: 1, borderColor: colors.violet800, borderRadius: radius.lg, marginBottom: space.lg, backgroundColor: colors.glass },
+  details: { borderWidth: 1, borderColor: colors.line, borderRadius: radius.md, marginBottom: space.lg, backgroundColor: colors.glass },
   summary: { flexDirection: "row", alignItems: "center", padding: space.md, gap: space.sm },
 });

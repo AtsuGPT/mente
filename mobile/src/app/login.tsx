@@ -68,7 +68,7 @@ export default function LoginScreen() {
         </Animated.View>
 
         <Animated.View entering={FadeInDown.delay(150).duration(600)} style={styles.brand}>
-          <AppText variant="label" color={colors.violet300}>{intent ? `Entre para abrir ${intent.name}` : "Sua conta"}</AppText>
+          <AppText variant="caption" color={colors.violet300}>{intent ? `Entre para abrir ${intent.name}` : "Sua conta"}</AppText>
           <AppText variant="display" style={[styles.title, wide && styles.titleWide]}>
             <AppText variant="display" style={[{ fontFamily: fonts.serifItalic, color: colors.violet200 }, wide && styles.titleWide]}>Mente</AppText>
           </AppText>
@@ -127,7 +127,7 @@ export default function LoginScreen() {
 
           <View style={styles.divider}>
             <View style={styles.rule} />
-            <AppText variant="label" color={colors.faint}>ou</AppText>
+            <AppText variant="caption" color={colors.faint}>ou</AppText>
             <View style={styles.rule} />
           </View>
 

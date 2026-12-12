@@ -37,10 +37,11 @@ const MASTERY: Record<KallyLearningTopic["mastery"], { label: string; color: str
 export default function KallySpaceScreen() {
   const [section, setSection] = useState<Section>("conversas");
   const { gutter } = useLayout();
+  const container = useContainer("content");
   return (
     <View style={{ flex: 1 }}>
       {/* flexShrink 0: sem isso, com muitas conversas a lista abaixo espreme os filtros e passa por cima deles. */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={[styles.tabs, { paddingHorizontal: gutter }]}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[{ flexGrow: 0, flexShrink: 0 }, container, { paddingHorizontal: 0 }]} contentContainerStyle={[styles.tabs, { paddingHorizontal: gutter }]}>
         {SECTIONS.map((s) => <Chip key={s.id} label={s.label} selected={section === s.id} onPress={() => setSection(s.id)} />)}
       </ScrollView>
       {section === "conversas" ? <Conversations /> : section === "topicos" ? <Topics /> : section === "projetos" ? <Projects /> : section === "artefatos" ? <Artifacts /> : <Library />}
@@ -106,7 +107,7 @@ function Conversations() {
       ListHeaderComponent={<TextField value={q} onChangeText={setQ} placeholder="Buscar nas conversas" accessibilityLabel="Buscar nas conversas" containerStyle={{ marginBottom: space.sm }} />}
       ListEmptyComponent={<Empty>{q ? "Nenhuma conversa com esse nome." : "Nenhuma conversa salva ainda. Nos pedidos maiores, a Kally pergunta se você quer salvar."}</Empty>}
       renderItem={({ item: r }) => {
-        if (r.kind === "head") return <AppText variant="label" color={colors.faint} style={styles.head}>{r.label}</AppText>;
+        if (r.kind === "head") return <AppText variant="caption" color={colors.faint} style={styles.head}>{r.label}</AppText>;
         const folder = r.item.categoryId ? data.folders.get(r.item.categoryId) : undefined;
         return (
           <Line
@@ -245,7 +246,7 @@ function Library() {
   const tile = (inner - space.sm * (columns - 1)) / columns;
   return (
     <ScrollView contentContainerStyle={[styles.list, container]} refreshControl={refresh}>
-      <AppText variant="label" color={colors.faint} style={styles.head}>Arquivos</AppText>
+      <AppText variant="caption" color={colors.faint} style={styles.head}>Arquivos</AppText>
       {data.docs.length ? (
         data.docs.map((d) => (
           <Line key={d.id} icon="doc" title={d.title} meta={`${d.scope === "pessoal" ? "Seu" : "Institucional"} · ${d.kind.toUpperCase()} · ${DOC_STATUS[d.status]}`} label={`Abrir a base de documentos (${d.title})`} onPress={() => router.push("/base")} />
@@ -260,7 +261,7 @@ function Library() {
         </Touchable>
       ) : null}
 
-      <AppText variant="label" color={colors.faint} style={[styles.head, { marginTop: space.lg }]}>Imagens</AppText>
+      <AppText variant="caption" color={colors.faint} style={[styles.head, { marginTop: space.lg }]}>Imagens</AppText>
       {data.images.length ? (
         <View style={styles.grid}>
           {data.images.map((img) => (

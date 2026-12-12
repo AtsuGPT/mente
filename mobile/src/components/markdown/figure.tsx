@@ -359,6 +359,6 @@ export function figureLabel(f: Figure) {
 }
 
 const styles = StyleSheet.create({
-  stage: { alignItems: "center", paddingVertical: space.md, marginBottom: space.lg, borderRadius: radius.lg, backgroundColor: panels.stage, borderWidth: StyleSheet.hairlineWidth, borderColor: panels.border },
-  tile: { padding: 6, borderRadius: radius.lg, backgroundColor: panels.tile, borderWidth: StyleSheet.hairlineWidth, borderColor: panels.border, alignItems: "center", justifyContent: "center" },
+  stage: { alignItems: "center", paddingVertical: space.md, marginBottom: space.lg, borderRadius: radius.md, backgroundColor: panels.stage, borderWidth: StyleSheet.hairlineWidth, borderColor: panels.border },
+  tile: { padding: 6, borderRadius: radius.md, backgroundColor: panels.tile, borderWidth: StyleSheet.hairlineWidth, borderColor: panels.border, alignItems: "center", justifyContent: "center" },
 });

@@ -240,7 +240,7 @@ export function DashboardPanel({ onNavigate, docked = false }: { onNavigate?: ()
             contentContainerStyle={styles.list}
             ListHeaderComponent={
               !feed.loading && !feed.error ? (
-                <AppText variant="label" color={colors.faint} style={styles.count}>
+                <AppText variant="caption" color={colors.faint} style={styles.count}>
                   {feed.total} {feed.total === 1 ? "resultado" : "resultados"}
                 </AppText>
               ) : undefined

@@ -122,11 +122,11 @@ export function SideDrawing({ source, width }: { source: string; width: number }
 }
 
 const styles = StyleSheet.create({
-  figure: { alignItems: "center", paddingVertical: space.md, marginBottom: space.lg, borderRadius: radius.lg, backgroundColor: panels.stage, borderWidth: StyleSheet.hairlineWidth, borderColor: panels.border },
+  figure: { alignItems: "center", paddingVertical: space.md, marginBottom: space.lg, borderRadius: radius.md, backgroundColor: panels.stage, borderWidth: StyleSheet.hairlineWidth, borderColor: panels.border },
   row: { flexDirection: "row", alignItems: "center", gap: space.lg, marginBottom: space.lg },
   rowRight: { flexDirection: "row-reverse" },
   visual: { flexShrink: 0 },
   text: { flex: 1, minWidth: 0 },
-  box: { padding: 6, borderRadius: radius.lg, backgroundColor: panels.tile, borderWidth: StyleSheet.hairlineWidth, borderColor: panels.border, alignItems: "center", justifyContent: "center" },
+  box: { padding: 6, borderRadius: radius.md, backgroundColor: panels.tile, borderWidth: StyleSheet.hairlineWidth, borderColor: panels.border, alignItems: "center", justifyContent: "center" },
   fallback: { alignItems: "center", justifyContent: "center", padding: space.md, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong },
 });

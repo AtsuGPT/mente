@@ -31,7 +31,7 @@ export const Diagram = memo(function Diagram({ source, complete = true }: { sour
       <View style={styles.frame} accessibilityLabel="Diagrama sendo escrito">
         <View style={styles.head}>
           <Icon name="flow" size={15} color={colors.violet300} />
-          <AppText variant="label" color={colors.faint} style={{ flex: 1 }}>Diagrama</AppText>
+          <AppText variant="caption" color={colors.faint} style={{ flex: 1 }}>Diagrama</AppText>
           <ActivityIndicator size="small" color={colors.violet300} />
         </View>
         <AppText style={styles.pending} numberOfLines={4}>{source.split("\n").slice(-4).join("\n")}</AppText>
@@ -46,7 +46,7 @@ export const Diagram = memo(function Diagram({ source, complete = true }: { sour
     <Animated.View layout={layoutTransition} style={styles.frame}>
       <View style={styles.head}>
         <Icon name="flow" size={15} color={failed ? colors.danger : colors.violet300} />
-        <AppText variant="label" color={colors.faint} style={{ flex: 1 }}>{failed ? "Diagrama (não desenhado)" : "Diagrama"}</AppText>
+        <AppText variant="caption" color={colors.faint} style={{ flex: 1 }}>{failed ? "Diagrama (não desenhado)" : "Diagrama"}</AppText>
         <Touchable accessibilityLabel={showCode ? "Esconder o código do diagrama" : "Ver o código do diagrama"} onPress={() => setShowCode((v) => !v)} hitSlop={8} style={[styles.action, showCode && styles.actionOn]}>
           <AppText variant="small" color={showCode ? colors.violet200 : colors.muted}>Código</AppText>
         </Touchable>
@@ -96,7 +96,7 @@ export const Diagram = memo(function Diagram({ source, complete = true }: { sour
 });
 
 const styles = StyleSheet.create({
-  frame: { marginBottom: space.lg, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong, backgroundColor: colors.surface, overflow: "hidden" },
+  frame: { marginBottom: space.lg, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong, backgroundColor: colors.surface, overflow: "hidden" },
   head: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   action: { paddingHorizontal: space.sm, paddingVertical: 3, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong },
   actionOn: { borderColor: "rgba(165,139,247,0.38)", backgroundColor: "rgba(132,97,240,0.16)" },

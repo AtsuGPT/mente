@@ -52,7 +52,7 @@ export default function CategoryScreen() {
   const materials = (
     <View style={{ gap: space.sm }}>
       <View style={styles.sect}>
-        <AppText variant="label" color={colors.faint}>Materiais</AppText>
+        <AppText variant="caption" color={colors.faint}>Materiais</AppText>
         {!feed.loading ? <AppText variant="small" color={colors.faint}>{feed.total} {feed.total === 1 ? "pensamento" : "pensamentos"}</AppText> : null}
       </View>
       {feed.loading ? (
@@ -90,7 +90,7 @@ export default function CategoryScreen() {
           <LinearGradient colors={[`${category.color}33`, `${category.color}00`]} start={{ x: 0, y: 0 }} end={{ x: 0.55, y: 0.9 }} style={StyleSheet.absoluteFill} pointerEvents="none" />
           <GlassIcon name="pastas" size={split ? 120 : 76} />
           <View style={{ flex: 1, minWidth: 0, gap: space.sm }}>
-            <AppText variant="label" color={accent}>Pasta</AppText>
+            <AppText variant="caption" color={accent}>Pasta</AppText>
             <AppText variant="display" numberOfLines={2} style={split ? styles.titleWide : styles.title}>{category.name}</AppText>
             {category.description ? <AppText variant="body" color={colors.muted}>{category.description}</AppText> : null}
             <View style={styles.stats}>
@@ -109,7 +109,7 @@ export default function CategoryScreen() {
               <View style={{ gap: 6, maxWidth: 520 }}>
                 <View style={styles.bar}>
                   {(["dominado", "estudando", "dificuldade"] as const).map((m) =>
-                    counts[m] ? <View key={m} style={{ flex: counts[m], height: 6, borderRadius: 99, backgroundColor: m === "estudando" ? colors.violet400 : MASTERY_STYLE[m].color }} /> : null,
+                    counts[m] ? <View key={m} style={{ flex: counts[m], height: 6, borderRadius: 999, backgroundColor: m === "estudando" ? colors.violet400 : MASTERY_STYLE[m].color }} /> : null,
                   )}
                 </View>
                 <AppText variant="small" color={colors.faint}>
@@ -153,7 +153,7 @@ const styles = StyleSheet.create({
   actions: { flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginTop: space.sm },
   columns: { flexDirection: "row", alignItems: "flex-start", gap: space.xxl },
   sect: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", paddingHorizontal: 2 },
-  list: { borderRadius: radius.lg, borderWidth: 1, borderColor: "rgba(255,255,255,0.08)", backgroundColor: colors.surface, overflow: "hidden" },
+  list: { borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, overflow: "hidden" },
   material: { flexDirection: "row", alignItems: "center", gap: space.md, paddingVertical: 12, paddingHorizontal: 14 },
   divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
 });

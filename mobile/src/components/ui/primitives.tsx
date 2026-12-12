@@ -32,8 +32,7 @@ import Animated, {
 } from "react-native-reanimated";
 import * as Haptics from "expo-haptics";
 import { MotionIcon } from "@/components/ui/motion-icon";
-import { LinearGradient } from "expo-linear-gradient";
-import { alpha, colors, elevation, fonts, gradients, radius, space, tint, type } from "@/theme/tokens";
+import { accent, alpha, colors, fonts, hit, radius, space, tint, type } from "@/theme/tokens";
 import { Surface } from "./surface";
 import { easing, enter, spring, timing } from "@/theme/motion";
 import { Icon, type IconName } from "./icon";
@@ -238,12 +237,11 @@ export function Button({
       press={press}
       hover={hover}
       pressScale={0.98}
-      style={[styles.button, compact && styles.buttonCompact, { borderColor: palette.border }, variant === "primary" && elevation.glow, surface, style]}
+      style={[styles.button, compact && styles.buttonCompact, { borderColor: palette.border }, surface, style]}
     >
       {variant === "primary" ? (
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.clip]}>
-          <LinearGradient colors={gradients.primary} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-          <LinearGradient colors={["rgba(255,255,255,0.12)", "rgba(255,255,255,0)"]} style={styles.sheen} />
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: accent.primary }]} />
         </View>
       ) : null}
       <Animated.View style={[styles.buttonContent, content]}>
@@ -266,8 +264,8 @@ export function IconButton({ name, onPress, label, color = colors.text, active }
   const hover = useSharedValue(0);
   const on = useToggle(!!active);
   const surface = useAnimatedStyle(() => ({
-    backgroundColor: interpolateColor(on.value, [0, 1], [interpolateColor(Math.max(hover.value * 0.6, press.value), [0, 1], ["rgba(20,19,25,0.86)", "rgba(36,33,44,0.95)"]), tint.selected]),
-    borderColor: interpolateColor(on.value, [0, 1], ["rgba(255,255,255,0.08)", tint.selectedBorder]),
+    backgroundColor: interpolateColor(on.value, [0, 1], [interpolateColor(Math.max(hover.value * 0.6, press.value), [0, 1], [colors.surface, colors.surfacePressed]), tint.selected]),
+    borderColor: interpolateColor(on.value, [0, 1], [colors.lineStrong, tint.selectedBorder]),
   }));
   const ripple = useRipple(44);
   return (
@@ -299,14 +297,13 @@ export const TextField = forwardRef<TextInputInstance, TextInputProps & { label?
     const focus = useSharedValue(0);
     const invalid = useToggle(!!error);
     const field = useAnimatedStyle(() => ({
-      borderColor: interpolateColor(invalid.value, [0, 1], [interpolateColor(focus.value, [0, 1], [colors.lineStrong, colors.violet500]), colors.danger]),
-      backgroundColor: interpolateColor(focus.value, [0, 1], ["rgba(14,13,18,0.9)", "rgba(18,16,24,0.95)"]),
-      shadowOpacity: focus.value * 0.3,
+      borderColor: interpolateColor(invalid.value, [0, 1], [interpolateColor(focus.value, [0, 1], [colors.lineControl, accent.ring]), colors.danger]),
+      backgroundColor: interpolateColor(focus.value, [0, 1], [colors.surface, colors.surfaceRaised]),
     }));
     const labelColor = useAnimatedStyle(() => ({ color: interpolateColor(focus.value, [0, 1], [colors.muted, colors.violet300]) }));
     return (
       <View style={containerStyle}>
-        {label ? <Animated.Text style={[type.label, { marginBottom: space.sm }, labelColor]}>{label}</Animated.Text> : null}
+        {label ? <Animated.Text style={[type.caption, { marginBottom: space.sm }, labelColor]}>{label}</Animated.Text> : null}
         <Animated.View style={[styles.field, field]}>
           <TextInput
             ref={ref}
@@ -338,12 +335,15 @@ export const TextField = forwardRef<TextInputInstance, TextInputProps & { label?
 
 /* -------------------------------- Chip --------------------------------- */
 
+// O chip tem 36 de altura; a área de toque completa os 44.
+const CHIP_SLOP = { top: (hit - 36) / 2, bottom: (hit - 36) / 2 };
+
 export function Chip({ label, selected, onPress, dot, count }: { label: string; selected?: boolean; onPress?: () => void; dot?: string; count?: number }) {
   const on = useToggle(!!selected);
   const hover = useSharedValue(0);
   const surface = useAnimatedStyle(() => ({
     backgroundColor: interpolateColor(on.value, [0, 1], [interpolateColor(hover.value, [0, 1], [colors.surface, colors.surfacePressed]), tint.selected]),
-    borderColor: interpolateColor(on.value, [0, 1], [interpolateColor(hover.value, [0, 1], [colors.line, colors.lineStrong]), tint.selectedBorder]),
+    borderColor: interpolateColor(on.value, [0, 1], [interpolateColor(hover.value, [0, 1], [colors.lineControl, colors.muted]), tint.selectedBorder]),
   }));
   const text = useAnimatedStyle(() => ({ color: interpolateColor(on.value, [0, 1], [colors.muted, colors.violet200]) }));
   const ripple = useRipple(90);
@@ -351,6 +351,7 @@ export function Chip({ label, selected, onPress, dot, count }: { label: string; 
     <Touchable
       accessibilityRole="button"
       accessibilityState={{ selected: !!selected }}
+      hitSlop={CHIP_SLOP}
       onPressIn={ripple.start}
       onPress={
         onPress
@@ -386,12 +387,11 @@ export function Divider({ style }: { style?: StyleProp<ViewStyle> }) {
   return <View style={[{ height: StyleSheet.hairlineWidth, backgroundColor: colors.line }, style]} />;
 }
 
-/** Rótulo de seção: pequeno, em caixa alta, com um filete roxo à esquerda. */
+/** Rótulo de seção: discreto, sem caixa alta (caderno de estudo, 12/12/2026). */
 export function SectionLabel({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   return (
     <View style={[{ flexDirection: "row", alignItems: "center", gap: space.sm }, style]}>
-      <LinearGradient colors={[colors.violet400, alpha(colors.violet500, 0)]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ width: 18, height: 2, borderRadius: 1 }} />
-      <AppText variant="label" color={colors.muted}>{children}</AppText>
+      <AppText variant="caption" color={colors.muted}>{children}</AppText>
     </View>
   );
 }
@@ -471,7 +471,6 @@ const styles = StyleSheet.create({
   rippleClip: { overflow: "hidden" },
   iconButtonClip: { borderRadius: radius.pill },
   chipClip: { borderRadius: radius.pill },
-  sheen: { position: "absolute", top: 0, left: 0, right: 0, height: "55%" },
   shade: { backgroundColor: "#000000" },
   iconButton: {
     width: 44,
@@ -483,24 +482,21 @@ const styles = StyleSheet.create({
   },
   field: {
     borderWidth: 1,
-    borderRadius: radius.lg,
-    shadowColor: colors.violet500,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 0 },
+    borderRadius: radius.md,
   },
   input: {
     ...type.ui,
     color: colors.text,
     paddingHorizontal: space.lg,
-    paddingVertical: 14,
+    paddingVertical: space.md,
     minHeight: 50,
   },
   chip: {
     flexDirection: "row",
     alignItems: "center",
-    gap: space.xs + 2,
+    gap: space.sm,
     paddingHorizontal: space.md,
-    paddingVertical: 7,
+    paddingVertical: space.sm,
     minHeight: 36,
     borderRadius: radius.pill,
     borderWidth: 1,
@@ -512,5 +508,5 @@ const styles = StyleSheet.create({
   skeleton: { backgroundColor: colors.surfaceRaised, borderRadius: radius.sm },
   state: { flex: 1, alignItems: "center", justifyContent: "center", padding: space.xxl, minHeight: 240 },
   skeletonList: { padding: space.lg, gap: space.md, width: "100%" },
-  skeletonCard: { padding: space.md, gap: space.sm, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.glass },
+  skeletonCard: { padding: space.md, gap: space.sm, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.glass },
 });

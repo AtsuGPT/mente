@@ -87,7 +87,7 @@ export default function FeedScreen() {
 
             <View style={styles.headingRow}>
               <AppText variant="heading">{selected ? categories.find((c) => c.slug === selected)?.name ?? "Pasta" : "Recentes"}</AppText>
-              {!feed.loading ? <AppText variant="label" color={colors.faint}>{feed.total} {feed.total === 1 ? "pensamento" : "pensamentos"}</AppText> : null}
+              {!feed.loading ? <AppText variant="caption" color={colors.faint}>{feed.total} {feed.total === 1 ? "pensamento" : "pensamentos"}</AppText> : null}
             </View>
 
             {categories.length ? (
@@ -151,7 +151,7 @@ export default function FeedScreen() {
 }
 
 const styles = StyleSheet.create({
-  composer: { flexDirection: "row", alignItems: "center", gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, backgroundColor: "rgba(255,255,255,0.02)" },
+  composer: { flexDirection: "row", alignItems: "center", gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
   headingRow: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" },
   fab: {
     position: "absolute",

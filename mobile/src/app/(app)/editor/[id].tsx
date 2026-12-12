@@ -305,8 +305,8 @@ export default function EditorScreen() {
       <Stack.Screen options={{ title: isNew ? "Novo pensamento" : number ? `Editar · Nº ${formatNumber(number)}` : "Editar" }} />
       <ScrollView contentContainerStyle={[styles.content, container]} keyboardShouldPersistTaps="handled">
         <View style={styles.statusRow}>
-          <AppText variant="label" color={published ? colors.success : colors.warning}>{isNew ? "Novo" : published ? "Publicado" : "Rascunho"}</AppText>
-          <AppText variant="label" color={colors.faint}>{words} palavras · {readingMinutes(content)} min</AppText>
+          <AppText variant="caption" color={published ? colors.success : colors.warning}>{isNew ? "Novo" : published ? "Publicado" : "Rascunho"}</AppText>
+          <AppText variant="caption" color={colors.faint}>{words} palavras · {readingMinutes(content)} min</AppText>
         </View>
 
         <TextField
@@ -326,7 +326,7 @@ export default function EditorScreen() {
         <View style={styles.tabs}>
           {(["write", "preview"] as const).map((t) => (
             <Touchable key={t} onPress={() => setTab(t)} style={[styles.tab, tab === t && styles.tabActive]}>
-              <AppText variant="label" color={tab === t ? colors.text : colors.faint}>{t === "write" ? "Escrever" : "Prévia"}</AppText>
+              <AppText variant="caption" color={tab === t ? colors.text : colors.faint}>{t === "write" ? "Escrever" : "Prévia"}</AppText>
             </Touchable>
           ))}
         </View>
@@ -509,14 +509,14 @@ const styles = StyleSheet.create({
     lineHeight: 26,
     color: colors.text,
     padding: space.lg,
-    borderRadius: radius.lg,
+    borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.lineStrong,
     backgroundColor: colors.glass,
   },
-  preview: { padding: space.lg, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.glass, gap: space.md },
+  preview: { padding: space.lg, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.glass, gap: space.md },
   section: { gap: space.md },
-  privateRow: { flexDirection: "row", alignItems: "center", gap: space.md, padding: space.lg, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.glass },
+  privateRow: { flexDirection: "row", alignItems: "center", gap: space.md, padding: space.lg, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.glass },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   message: { padding: space.md, borderRadius: radius.md, borderWidth: 1 },
   messageError: { borderColor: "#5A2228", backgroundColor: colors.dangerSoft },

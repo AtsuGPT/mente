@@ -47,7 +47,7 @@ export const styles = StyleSheet.create({
   sources: { marginTop: space.sm, paddingTop: space.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, gap: space.xs },
   link: { flexDirection: "row", alignItems: "center", gap: space.xs },
   note: { paddingHorizontal: space.lg },
-  attachment: { flexDirection: "row", alignItems: "center", gap: space.sm, marginHorizontal: space.md, marginTop: space.xs, padding: space.sm, paddingHorizontal: space.md, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.violet700, backgroundColor: colors.glass },
+  attachment: { flexDirection: "row", alignItems: "center", gap: space.sm, marginHorizontal: space.md, marginTop: space.xs, padding: space.sm, paddingHorizontal: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.glass },
   tool: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: space.md, paddingVertical: 6, minHeight: 34, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong, backgroundColor: "rgba(255,255,255,0.03)" },
   toolOn: { borderColor: tint.selectedBorder, backgroundColor: tint.selected },
   roundTool: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong, backgroundColor: "rgba(255,255,255,0.03)" },

@@ -44,7 +44,7 @@ export default function FoldersScreen() {
             <AppText variant="uiMedium">{item.name}</AppText>
             {item.description ? <AppText variant="small" color={colors.muted} numberOfLines={2}>{item.description}</AppText> : null}
           </View>
-          <AppText variant="label" color={colors.faint}>{item.count}</AppText>
+          <AppText variant="caption" color={colors.faint}>{item.count}</AppText>
         </Touchable>
       )}
       ListEmptyComponent={<StateView loading={!categories && !error} error={error} onRetry={() => void load()} empty="Ainda não há pastas." />}
@@ -53,6 +53,6 @@ export default function FoldersScreen() {
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "center", gap: space.md, padding: space.md, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.glass },
+  row: { flexDirection: "row", alignItems: "center", gap: space.md, padding: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.glass },
   icon: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.violet950 },
 });

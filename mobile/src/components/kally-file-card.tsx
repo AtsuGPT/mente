@@ -46,6 +46,6 @@ export function KallyFileCard({ file }: { file: KallyFile }) {
 }
 
 const styles = StyleSheet.create({
-  card: { flexDirection: "row", alignItems: "center", gap: space.md, marginTop: space.sm, padding: space.md, borderRadius: radius.lg, backgroundColor: panels.stage, borderWidth: StyleSheet.hairlineWidth, borderColor: panels.border },
+  card: { flexDirection: "row", alignItems: "center", gap: space.md, marginTop: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: panels.stage, borderWidth: StyleSheet.hairlineWidth, borderColor: panels.border },
   icon: { width: 36, height: 36, borderRadius: radius.md, alignItems: "center", justifyContent: "center", backgroundColor: colors.violet950 },
 });

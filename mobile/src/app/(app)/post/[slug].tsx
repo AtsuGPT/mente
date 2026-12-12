@@ -166,7 +166,7 @@ export default function PostScreen() {
                 {related.map((item) => (
                   <Touchable key={item.id} onPress={() => router.push({ pathname: "/post/[slug]", params: { slug: item.slug } })} style={styles.related}>
                     <AppText variant="title" style={{ flex: 1, fontSize: 20, lineHeight: 26 }}>{item.title}</AppText>
-                    <AppText variant="label" color={colors.faint}>{formatDateShort(item.publishedAt)}</AppText>
+                    <AppText variant="caption" color={colors.faint}>{formatDateShort(item.publishedAt)}</AppText>
                   </Touchable>
                 ))}
               </Animated.View>
@@ -185,5 +185,5 @@ const styles = StyleSheet.create({
   title: { marginTop: space.md, marginBottom: space.md, fontSize: 34, lineHeight: 40 },
   titleMedium: { fontSize: 38, lineHeight: 44, letterSpacing: -0.8 },
   titleWide: { fontSize: 44, lineHeight: 50, letterSpacing: -1 },
-  related: { flexDirection: "row", alignItems: "baseline", gap: space.lg, padding: space.lg, marginTop: space.sm, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.glass },
+  related: { flexDirection: "row", alignItems: "baseline", gap: space.lg, padding: space.lg, marginTop: space.sm, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.glass },
 });

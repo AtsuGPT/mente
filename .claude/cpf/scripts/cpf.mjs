@@ -543,7 +543,7 @@ const ROLE_SIGNALS = [
   ['revisor', /revis|review|confira (o|a) (diff|pr|mudan)|audite/],
   ['arquiteto', /arquitetur|planej|desenh(e|ar) (a|o) solu|trade-?off|decid/],
   ['documentador', /documenta|readme|changelog|docs\/|relat[óo]rio/],
-  ['pesquisador', /^(onde|qual|quais|liste|procure|ache|encontre)\b|\bonde (fica|est[áa])|pesquis|investig|levant/],
+  ['pesquisador', /^(onde|qual|quais|liste|lista|mostre|mostra|procure|ache|encontre|localiz\w*|resum\w*|expli\w*|leia)\b|\bonde (fica|est[áa])|pesquis|investig|levant/],
 ];
 // Classifica um pedido em baixa/média/alta. Retorna também os sinais usados, para o usuário entender (e contestar) a decisão.
 function classifyPrompt(text) {

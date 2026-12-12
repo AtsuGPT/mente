@@ -920,9 +920,9 @@ function Kally() {
         <DashboardButton />
         <Animated.View layout={layoutTransition} style={{ flex: 1 }}>
           <Touchable onPress={goToEnvironments} pressScale={0.98} accessibilityRole="button" accessibilityLabel={`Trocar de ambiente (atual: ${environment.name})`} style={styles.envLink}>
-            <AppText variant="label" color={colors.violet300} numberOfLines={1} style={{ flexShrink: 1 }}>{environment.name}</AppText>
-            <AppText variant="label" color={colors.faint} numberOfLines={1}>· {ROLE_LABEL[role] ?? role}</AppText>
-            <Icon name="swap" size={12} color={colors.violet300} />
+            <AppText variant="caption" color={colors.text} numberOfLines={1} style={{ flexShrink: 1 }}>{environment.name}</AppText>
+            <AppText variant="caption" color={colors.faint} numberOfLines={1}>· {ROLE_LABEL[role] ?? role}</AppText>
+            <Icon name="swap" size={12} color={colors.muted} />
           </Touchable>
           <AppText variant="title" style={styles.headerTitle}>{devOn ? "Kally · dev" : "Kally"}</AppText>
           <AppText variant="small" color={colors.faint} numberOfLines={1}>{subtitle}</AppText>
@@ -981,7 +981,7 @@ function Kally() {
             </View>
             {folderStart ? (
               <Surface active contentStyle={styles.saveToggle} style={{ alignSelf: "stretch", marginTop: space.xl }}>
-                <Icon name="folder" size={18} color={colors.violet300} />
+                <Icon name="folder" size={18} color={colors.muted} />
                 <View style={{ flex: 1 }}>
                   <AppText variant="uiMedium">Nova conversa na pasta {folderStart.name}</AppText>
                   <AppText variant="small" color={colors.faint}>Fica salva na pasta (só você vê), e a Kally procura primeiro nos pensamentos dela.</AppText>
@@ -1025,13 +1025,13 @@ function Kally() {
       ) : null}
       {queued !== null ? (
         <Animated.View entering={enter.fade} exiting={exit.fade} layout={layoutTransition}>
-          <AppText variant="small" color={colors.violet300} style={styles.note}>Sua mensagem sai assim que o anexo terminar de ser lido…</AppText>
+          <AppText variant="small" color={colors.muted} style={styles.note}>Sua mensagem sai assim que o anexo terminar de ser lido…</AppText>
         </Animated.View>
       ) : null}
 
       {grill ? (
         <Animated.View entering={enter.fade} exiting={exit.fade} layout={layoutTransition} style={styles.grillBar}>
-          <Icon name="target" size={14} color={colors.violet300} />
+          <Icon name="target" size={14} color={colors.muted} />
           <AppText variant="small" color={colors.text} style={{ flex: 1 }} numberOfLines={1}>{`Modo sabatina: ${grill.tema}`}</AppText>
           <Touchable onPress={() => void send("/parar")} accessibilityRole="button" accessibilityLabel="Parar a sabatina" style={styles.grillStop}>
             <AppText variant="small" color={colors.violet200}>Parar</AppText>
@@ -1041,7 +1041,7 @@ function Kally() {
 
       {attachment ? (
         <Animated.View entering={enter.rise} exiting={exit.fade} layout={layoutTransition} style={[styles.attachment, attachment.status === "error" && { borderColor: colors.danger }]}>
-          {attachment.localUri ? <Image source={{ uri: attachment.localUri }} style={styles.attachThumb} /> : <View style={styles.attachIcon}><Icon name="doc" size={18} color={colors.violet300} /></View>}
+          {attachment.localUri ? <Image source={{ uri: attachment.localUri }} style={styles.attachThumb} /> : <View style={styles.attachIcon}><Icon name="doc" size={18} color={colors.muted} /></View>}
           <View style={{ flex: 1 }}>
             <AppText variant="small" numberOfLines={1}>{attachment.name}</AppText>
             <AppText variant="small" color={attachment.status === "error" ? colors.danger : colors.faint} numberOfLines={2}>
@@ -1072,8 +1072,8 @@ function Kally() {
       {attachedArtifact ? (
         <View style={styles.reviewBar}>
           <Touchable onPress={() => router.push({ pathname: "/artefato/[id]", params: { id: attachedArtifact.id } })} style={[styles.tool, { flex: 1 }]}>
-            <Icon name="cube" size={14} color={colors.violet300} />
-            <AppText variant="small" numberOfLines={1} color={colors.violet200} style={{ flex: 1 }}>Editando com a Kally: {attachedArtifact.title}</AppText>
+            <Icon name="cube" size={14} color={colors.muted} />
+            <AppText variant="small" numberOfLines={1} color={colors.muted} style={{ flex: 1 }}>Editando com a Kally: {attachedArtifact.title}</AppText>
           </Touchable>
           <IconButton name="close" label="Parar de editar este artefato" color={colors.muted} onPress={() => setAttachedArtifact(null)} />
         </View>
@@ -1082,8 +1082,8 @@ function Kally() {
       {reviewTarget ? (
         <View style={styles.reviewBar}>
           <Touchable onPress={() => setPicking(true)} style={[styles.tool, { flex: 1 }]}>
-            <Icon name="doc" size={14} color={colors.violet300} />
-            <AppText variant="small" numberOfLines={1} color={colors.violet200} style={{ flex: 1 }}>{reviewTarget.title}</AppText>
+            <Icon name="doc" size={14} color={colors.muted} />
+            <AppText variant="small" numberOfLines={1} color={colors.muted} style={{ flex: 1 }}>{reviewTarget.title}</AppText>
           </Touchable>
           <Chip label="Textual" selected={reviewKind === "textual"} onPress={() => setReviewKind("textual")} />
           <Chip label="Intelectual" selected={reviewKind === "intelectual"} onPress={() => setReviewKind("intelectual")} />
@@ -1120,7 +1120,7 @@ function Kally() {
         />
         <View style={styles.composerBar}>
           <Touchable onPress={attach} disabled={attachment?.status === "processing"} accessibilityLabel="Anexar arquivo" pressScale={0.9} style={styles.roundTool}>
-            <Icon name="clip" size={17} color={colors.violet300} />
+            <Icon name="clip" size={17} color={colors.muted} />
           </Touchable>
           <Touchable onPress={() => setModeMenu(true)} style={[styles.tool, styles.toolShrink, (grill || dev.active) && styles.toolOn]} accessibilityLabel="Ferramentas: revisar um pensamento, sabatina" pressScale={0.95}>
             <Icon name="sparkle" size={14} color={grill || dev.active ? colors.violet200 : colors.muted} />
@@ -1160,16 +1160,16 @@ function Kally() {
       <FolderSheet prompt={folderAsk?.prompt ?? null} onClose={() => setFolderAsk(null)} onAnswer={answerFolder} />
 
       <Sheet visible={modeMenu} onClose={() => setModeMenu(false)}>
-            <AppText variant="label" color={colors.faint} style={{ marginBottom: space.sm }}>Ferramentas</AppText>
+            <AppText variant="caption" color={colors.faint} style={{ marginBottom: space.sm }}>Ferramentas</AppText>
             <Touchable onPress={() => afterMenu(() => setPicking(true))} style={styles.modeRow}>
-              <Icon name="edit" size={18} color={colors.violet300} />
+              <Icon name="edit" size={18} color={colors.muted} />
               <View style={{ flex: 1 }}>
                 <AppText variant="uiMedium">Revisar um pensamento</AppText>
                 <AppText variant="small" color={colors.faint}>Escolha o texto; para revisar outro, é só colar e pedir</AppText>
               </View>
             </Touchable>
             <Touchable onPress={() => afterMenu(() => (grill ? void send("/parar") : setDraft("/grill ")))} style={[styles.modeRow, grill && styles.modeRowOn]}>
-              <Icon name="target" size={18} color={colors.violet300} />
+              <Icon name="target" size={18} color={colors.muted} />
               <View style={{ flex: 1 }}>
                 <AppText variant="uiMedium">{grill ? "Parar a sabatina" : "Sabatina (grill me)"}</AppText>
                 <AppText variant="small" color={colors.faint}>{grill ? `Sobre ${grill.tema}` : "A Kally só pergunta e confere, com poucas dicas (/grill assunto)"}</AppText>
@@ -1249,12 +1249,12 @@ const Bubble = memo(function Bubble({ item, pending, technical, onSaveAnswer, on
       {isUser ? (
         <>
           <LinearGradient colors={gradients.bubble} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[StyleSheet.absoluteFill, styles.userFill]} />
-          <AppText variant="label" color={colors.violet200} style={styles.userLabel}>Você</AppText>
+          <AppText variant="caption" color={colors.muted} style={styles.userLabel}>Você</AppText>
         </>
       ) : (
         <View style={styles.assistantHead}>
           <KallyMark failed={!!item.failed} />
-          <AppText variant="label" color={item.failed ? colors.danger : colors.faint} numberOfLines={1} style={{ flexShrink: 1 }}>
+          <AppText variant="caption" color={item.failed ? colors.danger : colors.faint} numberOfLines={1} style={{ flexShrink: 1 }}>
             {item.local ? "Mente" : `Kally${item.dev && technical ? " · dev" : ""}${item.model && technical ? ` · ${item.model}` : ""}${item.mode && item.mode !== "chat" && technical ? ` · ${modeLabel(item.mode) ?? item.mode}` : ""}`}
           </AppText>
         </View>
@@ -1277,8 +1277,8 @@ const Bubble = memo(function Bubble({ item, pending, technical, onSaveAnswer, on
           <AppText color="#FFFFFF" style={{ lineHeight: 22 }}>{item.content}</AppText>
           {item.queued ? (
             <View style={styles.queuedRow}>
-              <Icon name="clock" size={12} color={colors.violet200} />
-              <AppText variant="small" color={colors.violet200} style={{ flex: 1 }}>Na fila: a Kally responde assim que terminar a anterior.</AppText>
+              <Icon name="clock" size={12} color={colors.faint} />
+              <AppText variant="small" color={colors.muted} style={{ flex: 1 }}>Na fila: a Kally responde assim que terminar a anterior.</AppText>
               <Touchable onPress={() => onCancelQueued?.(item.id)} accessibilityRole="button" accessibilityLabel="Tirar esta mensagem da fila">
                 <AppText variant="small" color="#FFFFFF" style={{ textDecorationLine: "underline" }}>Cancelar</AppText>
               </Touchable>
@@ -1310,20 +1310,20 @@ const Bubble = memo(function Bubble({ item, pending, technical, onSaveAnswer, on
       {item.files?.length ? item.files.map((file) => <KallyFileCard key={file.id} file={file} />) : null}
       {item.remembered?.length && !pending ? (
         <View style={styles.memoryNote}>
-          <Icon name="brain" size={13} color={colors.violet300} />
-          <AppText variant="small" color={colors.violet300} style={{ flex: 1 }}>Guardei na memória: {item.remembered.join(" · ")}</AppText>
+          <Icon name="brain" size={13} color={colors.muted} />
+          <AppText variant="small" color={colors.muted} style={{ flex: 1 }}>Guardei na memória: {item.remembered.join(" · ")}</AppText>
         </View>
       ) : null}
       {item.folderSaved && !pending ? (
         <View style={styles.memoryNote}>
-          <Icon name="folder" size={13} color={colors.violet300} />
-          <AppText variant="small" color={colors.violet300} style={{ flex: 1 }}>Guardei na pasta {item.folderSaved}. Os próximos assuntos desta conversa também ficam lá.</AppText>
+          <Icon name="folder" size={13} color={colors.muted} />
+          <AppText variant="small" color={colors.muted} style={{ flex: 1 }}>Guardei na pasta {item.folderSaved}. Os próximos assuntos desta conversa também ficam lá.</AppText>
         </View>
       ) : null}
       {item.offerSave && !pending && item.saveAnswered !== "dispensada" ? (
         <Animated.View entering={enter.rise} style={styles.saveOffer}>
           {item.saveAnswered === "salva" ? (
-            <AppText variant="small" color={colors.violet300}>Conversa salva. Ela fica no seu histórico e a Kally passa a lembrar do que você contar.</AppText>
+            <AppText variant="small" color={colors.muted}>Conversa salva. Ela fica no seu histórico e a Kally passa a lembrar do que você contar.</AppText>
           ) : (
             <>
               <AppText variant="uiMedium">Salvar esta conversa?</AppText>
@@ -1354,7 +1354,7 @@ const Bubble = memo(function Bubble({ item, pending, technical, onSaveAnswer, on
       ) : null}
       {internal.length ? (
         <View style={styles.sources}>
-          <AppText variant="label" color={colors.faint}>Do ambiente</AppText>
+          <AppText variant="caption" color={colors.faint}>Do ambiente</AppText>
           {internal.map((source) => (
             <Touchable key={`${source.kind}-${source.slug}`} disabled={source.kind === "conversa" || source.kind === "rascunho"} onPress={() => router.push({ pathname: "/post/[slug]", params: { slug: source.slug } })}>
               <AppText variant="small" color={source.kind === "conversa" || source.kind === "rascunho" ? colors.muted : colors.violet300}>
@@ -1368,7 +1368,7 @@ const Bubble = memo(function Bubble({ item, pending, technical, onSaveAnswer, on
       ) : null}
       {documents.length ? (
         <View style={styles.sources}>
-          <AppText variant="label" color={colors.faint}>Das suas bases</AppText>
+          <AppText variant="caption" color={colors.faint}>Das suas bases</AppText>
           {documents.map((source) => (
             <AppText key={`${source.kind}-${source.slug}`} variant="small" color={colors.muted} onPress={cited ? () => setCite(numberOf(source)) : undefined}>
               {numberMark(source)}
@@ -1380,7 +1380,7 @@ const Bubble = memo(function Bubble({ item, pending, technical, onSaveAnswer, on
       ) : null}
       {external.length ? (
         <View style={styles.sources}>
-          <AppText variant="label" color={colors.faint}>Fontes externas</AppText>
+          <AppText variant="caption" color={colors.faint}>Fontes externas</AppText>
           {external.map((source) => (
             <Touchable key={source.slug} onPress={() => source.url && void Linking.openURL(source.url)} style={styles.link}>
               {cited ? numberMark(source) : <Icon name="globe" size={12} color={colors.violet300} />}
@@ -1414,18 +1414,18 @@ const StepList = memo(function StepList({ steps, startedAt, finishedAt, live }: 
       {startedAt ? (
         <AppText variant="small" color={colors.faint} style={styles.stepTotal}>
           {live ? "Trabalhando há " : "Levou "}
-          <AppText variant="small" color={colors.violet300} style={styles.stepTime}>{formatElapsed(end - startedAt)}</AppText>
+          <AppText variant="small" color={colors.faint} style={styles.stepTime}>{formatElapsed(end - startedAt)}</AppText>
         </AppText>
       ) : null}
       {steps.map((step) => {
         const current = live && step.doneAt === undefined;
         return (
           <Animated.View key={step.key} entering={enter.rise} layout={layoutTransition} style={styles.stepRow}>
-            <View style={styles.stepIcon}>{current ? <PulseDot /> : <Icon name="check" size={13} color={colors.violet300} />}</View>
+            <View style={styles.stepIcon}>{current ? <PulseDot /> : <Icon name="check" size={13} color={colors.muted} />}</View>
             <View style={{ flex: 1, minWidth: 0 }}>
               {current ? <Shimmer>{step.text}</Shimmer> : <AppText variant="small" color={colors.muted}>{step.text}</AppText>}
             </View>
-            <AppText variant="small" color={current ? colors.violet300 : colors.faint} style={styles.stepTime}>{formatElapsed((step.doneAt ?? end) - step.at)}</AppText>
+            <AppText variant="small" color={current ? colors.muted : colors.faint} style={styles.stepTime}>{formatElapsed((step.doneAt ?? end) - step.at)}</AppText>
           </Animated.View>
         );
       })}
@@ -1445,7 +1445,7 @@ const StepSummary = memo(function StepSummary({ steps, startedAt, finishedAt, li
         <Icon name="clock" size={13} color={colors.faint} />
         <AppText variant="small" color={colors.faint} style={{ flex: 1 }}>
           {live ? "Escrevendo há " : "Feito em "}
-          <AppText variant="small" color={colors.violet300} style={styles.stepTime}>{formatElapsed(end - startedAt)}</AppText>
+          <AppText variant="small" color={colors.faint} style={styles.stepTime}>{formatElapsed(end - startedAt)}</AppText>
           {` · ${steps.length} ${steps.length === 1 ? "etapa" : "etapas"}`}
         </AppText>
         <AppText variant="small" color={colors.violet300}>{open ? "Ocultar" : "Ver etapas"}</AppText>

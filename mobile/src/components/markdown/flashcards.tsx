@@ -70,7 +70,7 @@ export function FlashcardsBlock({ source }: { source: string }) {
     <View style={styles.wrap} accessibilityLabel={`Flashcards: ${all.length} cartões`}>
       {!done ? (
         <>
-          <AppText variant="label" color={colors.violet300}>{`Cartão ${at + 1} de ${deck.length}`}</AppText>
+          <AppText variant="caption" color={colors.violet300}>{`Cartão ${at + 1} de ${deck.length}`}</AppText>
           <Touchable
             onPress={() => setFlipped((f) => !f)}
             pressScale={0.98}
@@ -114,12 +114,12 @@ export function FlashcardsBlock({ source }: { source: string }) {
 
 const styles = StyleSheet.create({
   wrap: { gap: space.sm, marginBottom: space.lg },
-  card: { minHeight: 140, justifyContent: "center", gap: space.sm, padding: space.lg, borderRadius: radius.lg, backgroundColor: panels.stage, borderWidth: StyleSheet.hairlineWidth, borderColor: panels.border },
+  card: { minHeight: 140, justifyContent: "center", gap: space.sm, padding: space.lg, borderRadius: radius.md, backgroundColor: panels.stage, borderWidth: StyleSheet.hairlineWidth, borderColor: panels.border },
   cardBack: { borderColor: colors.violet700 },
   cardText: { fontWeight: "600", textAlign: "center" },
   row: { flexDirection: "row", gap: space.sm },
   button: { flex: 1, alignItems: "center", paddingVertical: space.sm, paddingHorizontal: space.md, borderRadius: radius.pill },
   knew: { backgroundColor: colors.violet600 },
   miss: { backgroundColor: panels.tile, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong },
-  score: { gap: space.sm, padding: space.md, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: panels.border },
+  score: { gap: space.sm, padding: space.md, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, borderColor: panels.border },
 });

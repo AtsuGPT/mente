@@ -27,11 +27,11 @@ export function EnvironmentHeader({ title, subtitle }: { title?: string; subtitl
       <Touchable accessibilityRole="button" accessibilityLabel={`Trocar de ambiente (atual: ${environment.name})`} onPress={goToEnvironments} haptic pressScale={0.97} style={styles.chip}>
         <LinearGradient colors={gradients.border} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[StyleSheet.absoluteFill, styles.chipBorder]} />
         <View style={styles.chipBody}>
-          <AppText variant="label" color={colors.violet200} numberOfLines={1} style={{ flexShrink: 1 }}>
+          <AppText variant="caption" color={colors.text} numberOfLines={1} style={{ flexShrink: 1 }}>
             {environment.name}
           </AppText>
-          <AppText variant="label" color={colors.faint} numberOfLines={1}>· {ROLE_LABEL[role] ?? role}</AppText>
-          <Icon name="swap" size={13} color={colors.violet300} />
+          <AppText variant="caption" color={colors.faint} numberOfLines={1}>· {ROLE_LABEL[role] ?? role}</AppText>
+          <Icon name="swap" size={13} color={colors.muted} />
         </View>
       </Touchable>
       </View>

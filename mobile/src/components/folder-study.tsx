@@ -62,7 +62,7 @@ export function FolderStudy({ category, topics, conversations }: { category: Cat
           {review ? (
             <Touchable onPress={() => openKally({ topico: review.title })} style={styles.review} accessibilityLabel={`Revisar ${review.title}`}>
               <View style={styles.cal}>
-                <AppText variant="label" color={colors.warning} style={{ fontSize: 10 }}>{new Date(review.nextReviewAt!).getTime() <= Date.now() ? "Hoje" : "Em breve"}</AppText>
+                <AppText variant="caption" color={colors.warning} style={{ fontSize: 12 }}>{new Date(review.nextReviewAt!).getTime() <= Date.now() ? "Hoje" : "Em breve"}</AppText>
                 <Icon name="clock" size={18} color={colors.text} />
               </View>
               <View style={{ flex: 1 }}>
@@ -75,7 +75,7 @@ export function FolderStudy({ category, topics, conversations }: { category: Cat
           ) : null}
 
           <View style={styles.sect}>
-            <AppText variant="label" color={colors.faint}>Tópicos</AppText>
+            <AppText variant="caption" color={colors.faint}>Tópicos</AppText>
             <AppText variant="small" color={colors.faint}>{topics.length} · toque para ver onde ainda erra</AppText>
           </View>
           <Animated.View layout={LinearTransition} style={styles.list}>
@@ -90,7 +90,7 @@ export function FolderStudy({ category, topics, conversations }: { category: Cat
                       <AppText variant="small" color={colors.faint}>{topicMeta(t)}</AppText>
                     </View>
                     <View style={[styles.pill, { borderColor: m.border, backgroundColor: m.bg }]}>
-                      <AppText variant="small" color={m.color} style={{ fontSize: 11.5 }}>{m.label}</AppText>
+                      <AppText variant="small" color={m.color} style={{ fontSize: 12 }}>{m.label}</AppText>
                     </View>
                     <Touchable onPress={() => openKally({ topico: t.title })} pressScale={0.92} hitSlop={6} style={styles.newChat} accessibilityLabel={`Nova conversa sobre ${t.title}`}>
                       <Icon name="plus" size={14} color={colors.violet200} />
@@ -99,7 +99,7 @@ export function FolderStudy({ category, topics, conversations }: { category: Cat
                   </Touchable>
                   {isOpen ? (
                     <View style={styles.openArea}>
-                      <AppText variant="label" color={colors.faint} style={{ fontSize: 11 }}>Onde ainda erra</AppText>
+                      <AppText variant="caption" color={colors.faint} style={{ fontSize: 12 }}>Onde ainda erra</AppText>
                       {(t.weakPoints.length ? t.weakPoints : [t.quizzes ? "Nenhum erro recente" : "Ainda sem quiz: faça um para medir o domínio"]).map((w, j) => (
                         <View key={j} style={styles.weak}>
                           <AppText variant="small" color={colors.muted}>{w}</AppText>
@@ -130,7 +130,7 @@ export function FolderStudy({ category, topics, conversations }: { category: Cat
       {conversations.length ? (
         <>
           <View style={styles.sect}>
-            <AppText variant="label" color={colors.faint}>Suas conversas</AppText>
+            <AppText variant="caption" color={colors.faint}>Suas conversas</AppText>
             <AppText variant="small" color={colors.faint}>só você vê</AppText>
           </View>
           <View style={styles.list}>
@@ -164,7 +164,7 @@ const styles = StyleSheet.create({
   review: { flexDirection: "row", alignItems: "center", gap: space.md, padding: space.lg, borderRadius: radius.lg, borderWidth: 1, borderColor: "rgba(232,192,125,0.28)", backgroundColor: "rgba(232,192,125,0.05)" },
   cal: { width: 46, alignItems: "center", gap: 2, paddingVertical: 6, borderRadius: 12, borderWidth: 1, borderColor: "rgba(232,192,125,0.35)" },
   sect: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", marginTop: space.md, paddingHorizontal: 2 },
-  list: { borderRadius: radius.lg, borderWidth: 1, borderColor: "rgba(255,255,255,0.08)", backgroundColor: colors.surface, overflow: "hidden" },
+  list: { borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, overflow: "hidden" },
   divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   row: { flexDirection: "row", alignItems: "center", gap: space.md, paddingVertical: 13, paddingHorizontal: 14 },
   pill: { paddingHorizontal: 9, paddingVertical: 2, borderRadius: 999, borderWidth: 1 },

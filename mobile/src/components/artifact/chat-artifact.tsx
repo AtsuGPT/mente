@@ -55,7 +55,7 @@ export const ChatArtifact = memo(function ChatArtifact({ body, complete }: { bod
       <View style={styles.frame} accessibilityLabel="Artefato sendo construído">
         <View style={styles.head}>
           <Icon name={info.icon} size={15} color={info.color} />
-          <AppText variant="label" color={colors.faint} style={{ flex: 1 }} numberOfLines={1}>
+          <AppText variant="caption" color={colors.faint} style={{ flex: 1 }} numberOfLines={1}>
             {block.title !== "Artefato" ? `Construindo: ${block.title}` : "Construindo o artefato"}
           </AppText>
           <ActivityIndicator size="small" color={colors.violet300} />
@@ -104,7 +104,7 @@ export const ChatArtifact = memo(function ChatArtifact({ body, complete }: { bod
         <Icon name={info.icon} size={15} color={info.color} />
         <View style={{ flex: 1 }}>
           <AppText variant="uiMedium" numberOfLines={1}>{block.title}</AppText>
-          <AppText variant="label" color={colors.faint}>
+          <AppText variant="caption" color={colors.faint}>
             {info.label}
             {block.category ? ` · ${block.category}` : ""}
           </AppText>
@@ -233,7 +233,7 @@ export function EmbeddedArtifact({ id, title }: { id: string; title: string }) {
 }
 
 const styles = StyleSheet.create({
-  frame: { marginBottom: space.lg, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong, backgroundColor: colors.surface, overflow: "hidden" },
+  frame: { marginBottom: space.lg, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong, backgroundColor: colors.surface, overflow: "hidden" },
   head: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   description: { paddingHorizontal: space.md, paddingVertical: space.sm },
   chip: { paddingHorizontal: space.sm, paddingVertical: 3, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong },

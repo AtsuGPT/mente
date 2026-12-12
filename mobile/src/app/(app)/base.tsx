@@ -153,5 +153,5 @@ export default function KnowledgeBaseScreen() {
 
 const styles = StyleSheet.create({
   chips: { flexDirection: "row", gap: space.sm },
-  row: { flexDirection: "row", alignItems: "center", gap: space.md, padding: space.md, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.violet800, backgroundColor: colors.glass },
+  row: { flexDirection: "row", alignItems: "center", gap: space.md, padding: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.glass },
 });

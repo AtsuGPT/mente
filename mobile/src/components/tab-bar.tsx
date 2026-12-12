@@ -259,6 +259,6 @@ const styles = StyleSheet.create({
   iconBottom: { width: 58, height: 32 },
   iconRail: { width: 54, height: 44 },
   iconSide: { width: 24, height: 24 },
-  label: { fontFamily: fonts.sansMedium, fontSize: 10.5, lineHeight: 13, letterSpacing: 0.1 },
+  label: { fontFamily: fonts.sansMedium, fontSize: 12, lineHeight: 13, letterSpacing: 0.1 },
   labelSide: { fontSize: 15, lineHeight: 20 },
 });
