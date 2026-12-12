@@ -352,7 +352,7 @@
       "goal": "Tirar a cara de IA: roxo só como destaque, hierarquia tipográfica, bordas visíveis, tokens únicos",
       "priority": "alta",
       "class": "complexa",
-      "state": "em-andamento",
+      "state": "em-validacao",
       "expected": "Tokens semânticos aplicados em P0/P1/P2, cada lote publicado e com capturas",
       "deps": [],
       "steps": [
@@ -370,17 +370,17 @@
         },
         {
           "text": "P2b: perguntar e chat da Kally",
-          "done": false
+          "done": true
         },
         {
           "text": "P2c: conta, configurações, editor (estados) e textos soltos",
-          "done": false
+          "done": true
         }
       ],
-      "next": "P2b: perguntar e chat da Kally; depois P2c (estados e números soltos)",
+      "next": "Usuário ver o visual com a conta real; ajustar o que apontar",
       "blocker": "",
       "created": "2026-12-12T12:41:58Z",
-      "updated": "2026-12-12T12:51:21Z"
+      "updated": "2026-12-12T14:33:41Z"
     }
   ]
 }
