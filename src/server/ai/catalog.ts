@@ -60,8 +60,20 @@ export const MANUAL_ONLY: CatalogModel[] = [
   { id: "openai/gpt-6-astra", label: "GPT-6 Astra", tier: "externa", roles: ["geral", "codigo", "documento"], price: [10, 50], context: 1_050 * M, reasoning: "effort", why: "o topo da OpenAI; 2,5× o Opus" },
 ];
 
+/**
+ * Professora (23/12/2026): modelos que podem dar as respostas de estudo com KALLY_TUTOR_MODEL (tutor.ts). Fora da disputa do
+ * LPF, que escolhe pelo preço. Preços e índice geral de inteligência (Artificial Analysis) da lista pública do OpenRouter em
+ * 23/12/2026; no mesmo índice, o DeepSeek de hoje (1017) tem 31. O índice é geral: ensinar bem em português só a bancada diz.
+ */
+export const TUTORS: CatalogModel[] = [
+  { id: "deepseek/deepseek-v4.1-flash-1214", label: "DeepSeek V4.1 Flash (dez.)", tier: "complexa", roles: ["geral"], price: [0.019, 0.13], context: 1_048 * M, reasoning: "toggle", why: "índice 38; a versão nova do modelo de hoje, mais barata" },
+  { id: "openai/gpt-6.1-terra", label: "GPT-6.1 Terra", tier: "externa", roles: ["geral"], price: [1, 5], context: 1_050 * M, reasoning: "effort", why: "índice 47 pela metade do preço do Sonnet" },
+  { id: "google/gemini-helium", label: "Gemini Helium", tier: "externa", roles: ["geral"], price: [1.5, 7.5], context: 1_048 * M, reasoning: "effort", why: "índice 55, 25% mais barato que o Sonnet" },
+  { id: "anthropic/claude-sonnet-5.6", label: "Claude Sonnet 5.6", tier: "externa", roles: ["geral"], price: [2, 10], context: 1_000 * M, reasoning: "effort", why: "índice 59, o mais alto até US$ 2 por milhão de entrada" },
+];
+
 export function catalogModel(id: string): CatalogModel | undefined {
-  return CATALOG.find((m) => m.id === id) ?? MANUAL_ONLY.find((m) => m.id === id);
+  return [...CATALOG, ...MANUAL_ONLY, ...TUTORS].find((m) => m.id === id);
 }
 
 /** Modelos em disputa agora (sem os desligados por KALLY_LPF_OFF). */

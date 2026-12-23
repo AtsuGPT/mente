@@ -60,6 +60,8 @@ import { choosePedagogy, stripUnearnedPraise, type Pedagogy } from "@/server/kal
 const NEW_SUBJECT = /^\s*(e )?(agora )?(me )?(explica|ensina|quero (aprender|entender|estudar)|vamos (para|pra)|muda(ndo)? de assunto)\b/i;
 import { relatedPracticed, weakPrerequisite } from "@/server/kally/concepts";
 import { db } from "@/lib/db";
+import { chargeTo } from "@/server/ai/person-spend";
+import { pickTutor } from "@/server/kally/tutor";
 import { asksSaveTopic, folderPromptFor } from "@/server/kally/folder-prompt";
 import { DEV_ENGINE_LABEL, parseDevSettings } from "@/server/kally-dev";
 import { findUserById } from "@/server/users";
@@ -109,6 +111,7 @@ export async function POST(request: Request, context: EnvContext) {
   if (access instanceof Response) return access;
   if (!access.userId) return error("Entre com sua conta para conversar com a Kally.", 401);
   const userId = access.userId;
+  chargeTo(userId);
   // A pergunta vai à IA de outras empresas: só com a permissão da pessoa (App Store 5.1.2(i)).
   const semConsentimento = exigirConsentimentoIa(request);
   if (semConsentimento) return semConsentimento;
@@ -806,10 +809,18 @@ export async function POST(request: Request, context: EnvContext) {
           // Estudo também vai ao DeepSeek (desliga com KALLY_STUDY_VIA_CODING=0) (bancada da T-008, 10/12/2026: com o mesmo código,
           // clareza +1,5 e adaptação +1,1 sobre o gpt-oss-120b). Respeita o teto do Kally Coding; passou dele, volta ao principal.
           const studyViaCoding = process.env.KALLY_STUDY_VIA_CODING !== "0" && studying && !casual;
+          // A professora (tutor.ts): nas respostas de estudo, o modelo mais capaz, dentro do limite do mês da pessoa.
+          // O seguimento no assunto da conversa também é dela, mesmo quando o interpretador falha: sem trocar de modelo no meio da aula.
+          if ((studying || (!!anchor && theme === anchor.title)) && !casual && !grill && !dev && chosen === "auto") {
+            const tutor = await pickTutor(userId);
+            t.tutor = tutor.model;
+            if (tutor.model) t.route = { target: "remote", reason: `professora: ${tutor.model.label}` };
+            else if (tutor.reason) t.route = { ...t.route, reason: `${t.route.reason}; sem a professora: ${tutor.reason}` };
+          }
           const codingTurn = !t.lpfApplied && t.route.target === "remote" && (asksForCode(message) || asksForMath(message) || studyViaCoding) && codingServes();
           // O modelo que deveria responder (para o LPF aprender com quedas e acertos).
-          t.intended = t.route.target === "remote" ? (t.lpfApplied && t.lpf ? t.lpf.model.id : codingTurn ? codingConfig().model : remoteConfig().model) : lightServes() ? lightConfig().model : null;
-          if (showStats) send({ model: t.route.target === "remote" ? (codingTurn ? codingConfig().model : remoteConfig().model) : localName, backend: codingTurn ? "coding" : t.route.target });
+          t.intended = t.tutor ? t.tutor.id : t.route.target === "remote" ? (t.lpfApplied && t.lpf ? t.lpf.model.id : codingTurn ? codingConfig().model : remoteConfig().model) : lightServes() ? lightConfig().model : null;
+          if (showStats) send({ model: t.tutor ? t.tutor.id : t.route.target === "remote" ? (codingTurn ? codingConfig().model : remoteConfig().model) : localName, backend: codingTurn ? "coding" : t.route.target });
           generationStarted = Date.now();
           // Com 800, o código pedido pelo Rafael e a conta da Sônia saíram cortados no meio (simulação, rodada 1). O modelo
           // para sozinho quando termina; só respostas longas usam o teto.
@@ -873,7 +884,8 @@ export async function POST(request: Request, context: EnvContext) {
           ].join("\n\n");
           // Turno de tutoria sem o verificador (T-008): ~24 s por turno com o deepseek e troca em só 19 de 76 respostas; a
           // tutoria é curta e a correção do que a pessoa escreveu já veio do corretor (assess.ts).
-          if (vMode !== "desligado" && !tutoringTurn && !grill && remoteConfig().enabled && !cancel.signal.aborted && worthVerifying({ casual, kind: understanding.kind, post: competence === "post", answerChars: t.answer.length, materialChars: usedMaterial.length })) {
+          // Com a professora também não: o verificador é a Kally 32, um modelo bem mais fraco corrigindo um mais forte.
+          if (vMode !== "desligado" && !tutoringTurn && !t.tutor && !grill && remoteConfig().enabled && !cancel.signal.aborted && worthVerifying({ casual, kind: understanding.kind, post: competence === "post", answerChars: t.answer.length, materialChars: usedMaterial.length })) {
             send({ status: "Conferindo se a resposta atende o que você pediu.", step: "conferindo" });
             const lpfRemote = t.lpfApplied && t.lpf && t.lpf.tier !== "economica" ? t.lpf.model : null;
             verifyReport = await verifyAnswer({

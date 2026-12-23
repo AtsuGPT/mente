@@ -1,6 +1,7 @@
 import type { GenerationStats } from "@/server/ai";
 import type { RouteDecision } from "@/server/kally/router";
 import type { LpfDecision } from "@/server/kally/lpf";
+import type { CatalogModel } from "@/server/ai/catalog";
 
 /**
  * Estado mutável de um turno da Kally (um pedido e a resposta dele). Antes eram variáveis soltas da rota que as funções
@@ -18,6 +19,8 @@ export type TurnState = {
   lpf: LpfDecision | null;
   /** a escolha do LPF vale neste pedido (KALLY_ROUTER=lpf); senão é só sombra no registro */
   lpfApplied: boolean;
+  /** a professora (tutor.ts) dá esta resposta de estudo; volta a null se ela falhar antes do 1º texto */
+  tutor: CatalogModel | null;
   /** o modelo que deveria responder (antes de qualquer queda) */
   intended: string | null;
   /** o texto já mandado à pessoa */
@@ -33,5 +36,5 @@ export type TurnState = {
 };
 
 export function newTurn(): TurnState {
-  return { route: { target: "local", reason: "fora do pipeline" }, remoteFallback: null, lpf: null, lpfApplied: false, intended: null, answer: "", continuations: 0, deepReport: null, postReview: null, modelName: null, stats: null, firstText: 0 };
+  return { route: { target: "local", reason: "fora do pipeline" }, remoteFallback: null, lpf: null, lpfApplied: false, tutor: null, intended: null, answer: "", continuations: 0, deepReport: null, postReview: null, modelName: null, stats: null, firstText: 0 };
 }

@@ -35,3 +35,7 @@ Decisão: identidade do conceito em duas etapas — vetor do título seleciona c
 ### 2026-12-10 — Segurança: versão de sessão no User e fim da leitura de privados pelo admin
 Decisão: coluna `User.sessionVersion` (Int, padrão 0), que vai no token do app (`sv`); "sair" soma 1 e invalida todos os tokens da pessoa. Motivo: o token valia 30 dias e não tinha como ser revogado; tokens antigos, sem `sv`, valem como versão 0, então ninguém é desconectado pela mudança.
 Decisão: o dev da plataforma (admin do .env) deixa de ler ambientes fechados, pensamentos privados e conversas de outras pessoas. Motivo: com só a senha do admin, alguém lia os pensamentos de todo mundo; o admin continua com tudo o que é dele e com as ferramentas da plataforma.
+
+### 2026-12-23 — Kally: modelo melhor só no estudo, com limite de IA por pessoa
+Decisão do usuário: modelo barato tem teto de qualidade; aceita cerca de R$ 30 de IA por pessoa por mês no plano mais barato (só IA, não é o preço do plano, que está em aberto). Kally apresentável vem antes do teste do app com pessoas.
+Implementação: `KALLY_TUTOR_MODEL` (desligado por padrão) nas respostas de estudo; tabela `KallyPersonSpend` (pessoa × mês) para o limite sobreviver a reinício e valer entre instâncias. Modelo a escolher pela bancada: `docs/kally/professora.md`.
