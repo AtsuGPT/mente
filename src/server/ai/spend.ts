@@ -1,7 +1,8 @@
 import "server-only";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
-import { CATALOG, MANUAL_ONLY } from "./catalog";
+import { CATALOG, MANUAL_ONLY, TUTORS } from "./catalog";
+import { addPersonSpend } from "./person-spend";
 import { brasiliaDay, withRedis } from "@/server/redis";
 
 /**
@@ -27,7 +28,7 @@ const FILE = () => path.join(process.cwd(), "logs", "kally-gasto.json");
  * US$ por milhão de tokens (entrada, saída), só para estimar quando a API não informa o custo. Vem do catálogo do
  * roteador LPF (catalog.ts, preços do OpenRouter de 27/11/2026; o DeepSeek estava aqui a 0,02/0,11, hoje 0,15/0,60).
  */
-const PRICES: Record<string, [number, number]> = Object.fromEntries([...CATALOG, ...MANUAL_ONLY].map((m) => [m.id, m.price]));
+const PRICES: Record<string, [number, number]> = Object.fromEntries([...CATALOG, ...MANUAL_ONLY, ...TUTORS].map((m) => [m.id, m.price]));
 
 export const dailyLimitUsd = () => {
   const v = Number(process.env.KALLY_API_MAX_USD_PER_DAY);
@@ -134,6 +135,7 @@ export function recordSpend(model: string, usage: Usage | null | undefined) {
   const entry = (l.models[model] ??= { usd: 0, requests: 0 });
   entry.usd += usd;
   entry.requests += 1;
+  addPersonSpend(usd);
   save();
   const key = dayKey(l.day);
   void withRedis((r) => r.multi().hIncrByFloat(key, usdField(model), usd).hIncrBy(key, countField(model), 1).expire(key, KEEP_S).exec());

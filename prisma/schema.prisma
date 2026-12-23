@@ -55,6 +55,7 @@ model User {
   kallyMemories      KallyMemory[]
   kallyLearning      KallyLearningTopic[]
   kallyProfile       KallyProfile?
+  kallySpend         KallyPersonSpend[]
   artifacts          Artifact[]
   artifactVersions   ArtifactVersion[]
   artifactFavorites  ArtifactFavorite[]
@@ -647,6 +648,19 @@ model KallyLpfScore {
   updatedAt DateTime @updatedAt
 
   @@id([model, taskClass])
+}
+
+/// Gasto de IA de cada pessoa por mês (person-spend.ts): o limite do plano. month = "2026-12", horário de Brasília.
+model KallyPersonSpend {
+  userId    String
+  month     String
+  usd       Float    @default(0)
+  requests  Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, month])
 }
 
 // ------------------------------ Integrações -----------------------------

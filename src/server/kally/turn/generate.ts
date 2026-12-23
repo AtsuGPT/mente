@@ -15,6 +15,7 @@ import type { ReferenceExample } from "@/server/kally/competences";
 import { remoteMaxTokens, remoteStyle, remoteThinks } from "@/server/kally/remote-style";
 import type { WebResult } from "@/server/web-search";
 import { BRIEF, continueFrom, MAX_CONTINUATIONS } from "./helpers";
+import { tutorLimitUsd } from "@/server/kally/tutor";
 import type { TurnState } from "./state";
 
 /**
@@ -62,10 +63,10 @@ export type GenerateInput = {
 
 export async function generateAnswer(t: TurnState, g: GenerateInput): Promise<void> {
   const { send, emit, cleaner, cancel, message, ownWords, mode, competence, casual, effort, plan, essential, prompt, fullPrompt, competenceArgs, withMemory, examples, web, canDraft, shortMaterial, bigPost, temperature, maxTokens, extra, codingTurn, dev, devLight } = g;
-  // Remoto: o modelo escolhido pelo LPF (KALLY_ROUTER=lpf), o Kally Coding ou a Kally 32.
-  const lpfModel = t.lpfApplied && t.lpf && t.lpf.tier !== "economica" ? t.lpf.model : null;
+  // Remoto: a professora (KALLY_TUTOR_MODEL), o modelo escolhido pelo LPF (KALLY_ROUTER=lpf), o Kally Coding ou a Kally 32.
+  let lpfModel = t.tutor ? t.tutor : t.lpfApplied && t.lpf && t.lpf.tier !== "economica" ? t.lpf.model : null;
   const remoteTarget = (coding: boolean): Pick<AiOptions, "target" | "api"> =>
-    lpfModel ? { target: "api", api: { model: lpfModel.id, reasoning: lpfModel.reasoning } } : { target: coding ? "coding" : "remote" };
+    lpfModel ? { target: "api", api: { model: lpfModel.id, reasoning: lpfModel.reasoning, ...(t.tutor ? { limitUsd: tutorLimitUsd() } : {}) } } : { target: coding ? "coding" : "remote" };
   const remoteModelId = (coding: boolean) => lpfModel?.id ?? (coding ? codingConfig().model : remoteConfig().model);
   const runLocal = async () => {
     let messages = prompt;
@@ -329,7 +330,13 @@ export async function generateAnswer(t: TurnState, g: GenerateInput): Promise<vo
   };
   try {
     if (t.route.target === "remote") {
-      const done = (deep && (await runDeep(true))) || (await runRemote());
+      let done = (deep && (await runDeep(true))) || (await runRemote());
+      // A professora não respondeu (e nada chegou à pessoa): o modelo de estudo de antes, não direto a Kally 1.5.
+      if (!done && t.tutor) {
+        t.tutor = null;
+        lpfModel = null;
+        done = await runRemote();
+      }
       if (!done) {
         // Modo dev com o 120B: sem trocar de modelo; o erro diz por que ele não respondeu.
         if (dev) throw new AiError(`A Kally 32 (GPT-OSS 120B) não conseguiu responder: ${t.remoteFallback ?? "falha sem detalhe"}.`, 502);

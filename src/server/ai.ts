@@ -146,7 +146,9 @@ function imageMime(b64: string) {
 }
 
 /** Mensagem no formato da API: texto puro, ou texto e imagens (conteúdo em partes). */
-function apiMessage({ role, content, images }: AiMessage) {
+function apiMessage({ role, content, images }: AiMessage, cache = false) {
+  // Claude: o cache do prompt só liga com a marca (os outros provedores ligam sozinhos). Lido do cache custa 5% do preço.
+  if (cache) return { role, content: [{ type: "text", text: content, cache_control: { type: "ephemeral" } }] };
   if (!images?.length) return { role, content };
   return { role, content: [{ type: "text", text: content }, ...images.map((b64) => ({ type: "image_url", image_url: { url: `data:${imageMime(b64)};base64,${b64}` } }))] };
 }
@@ -169,7 +171,8 @@ async function remoteRequest(messages: AiMessage[], options: AiOptions, stream: 
     model: cfg.model,
     stream,
     ...(stream ? { stream_options: { include_usage: true } } : {}),
-    messages: messages.map(apiMessage),
+    // O começo (regras da Kally) é igual entre os turnos da conversa; o resto muda a cada mensagem.
+    messages: messages.map((m, i) => apiMessage(m, stream && i === 0 && m.role === "system" && cfg.model.startsWith("anthropic/"))),
     temperature: options.temperature,
     max_tokens: options.maxTokens,
     ...(options.json ? { response_format: { type: "json_object" } } : {}),
